@@ -28,6 +28,11 @@
   & .post-toc { border-inline-start-color: var(--panel-border); }
   & .post-toc :is(a, strong) { color: var(--link-color); }
 
+  @media (max-width: 767px) {
+    & .header-menu { border-bottom: 0; }
+    & .site-header::after { content: none; }
+  }
+
   @media (min-width: 1680px) {
     & .site-sidebar { box-shadow: inset -5px 0 var(--christmas-cranberry); }
   }

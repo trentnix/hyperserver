@@ -52,6 +52,7 @@ func TestBrowserThemePreview(t *testing.T) {
 		{"thanksgiving", "default", "320"}, {"thanksgiving", "christmas", "1100"}, {"thanksgiving", "default", "2560"},
 		{"christmas", "default", "320"}, {"christmas", "thanksgiving", "1100"}, {"christmas", "default", "2560"},
 		{"default-dark", "christmas", "320"}, {"thanksgiving-dark", "default-dark", "1100"}, {"christmas-dark", "thanksgiving-dark", "2560"},
+		{"christmas-dark", "default", "390"},
 		{"thanksgiving", "christmas-dark", "320"}, {"christmas", "default-dark", "2560"},
 	} {
 		t.Run(sample.theme+"/"+sample.width, func(t *testing.T) {
