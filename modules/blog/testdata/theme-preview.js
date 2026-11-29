@@ -79,16 +79,15 @@
       assert(getComputedStyle(document.querySelector('.site-sidebar')).backgroundColor === 'rgb(23, 68, 52)', 'Christmas pine header is missing.');
       assert(getComputedStyle(document.querySelector('.profile-name')).color === 'rgb(255, 246, 232)', 'Christmas header text should use ivory.');
     }
-    if (baseTheme(expectedTheme) === 'christmas' && innerWidth < 1200) {
-      const divider = getComputedStyle(document.querySelector('.site-header'), '::after');
-      if (innerWidth < 768) {
-        const menu = getComputedStyle(document.querySelector('.header-menu'));
-        const sidebar = getComputedStyle(document.querySelector('.site-sidebar'));
-        assert(menu.borderBottomWidth === '0px' && divider.content === 'none', 'The Christmas mobile header must have no pale dividers.');
-        assert(sidebar.boxShadow.includes('inset') && sidebar.boxShadow.includes('-5px'), 'The cranberry accent must still separate the header from the page.');
-      } else {
-        assert(divider.content === '""' && divider.borderBottomWidth === '1px', 'The Christmas desktop header must retain its divider.');
-      }
+    const divider = getComputedStyle(document.querySelector('.site-header'), '::after');
+    if (innerWidth < 768) {
+      const menu = getComputedStyle(document.querySelector('.header-menu'));
+      assert(menu.borderBottomWidth === '0px' && divider.content === 'none', 'Mobile headers must have no dividers below the menu or profile.');
+      const accent = {christmas: '-5px', thanksgiving: '3px'}[baseTheme(expectedTheme)];
+      const shadow = getComputedStyle(document.querySelector('.site-sidebar')).boxShadow;
+      if (accent) assert(shadow.includes('inset') && shadow.includes(accent), 'Mobile seasonal headers must retain their accent.');
+    } else if (innerWidth < 1200) {
+      assert(divider.content === '""' && divider.borderBottomWidth === '1px', 'The desktop header must retain its divider.');
     }
     if (location.pathname === '/') {
       const link = Array.from(document.querySelectorAll('[href="/post/s/theme-preview"]')).find(element => element.getClientRects().length);
