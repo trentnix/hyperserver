@@ -174,7 +174,7 @@ body:has(> .setup-panel) { --theme-background: none; }
   .site-links > li:has(> .page-branch) { max-inline-size: min(100%, 13rem); }
   .site-links a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: .18em; }
   .site-links a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
-  .header-menu .child-links { margin: 2px 0 0 2px; padding-inline-start: 10px; border-color: var(--panel-border); }
+  .header-menu .child-links { margin: 2px 0 0; padding-inline-start: 13px; border: 0; }
   .footer-account { display: flex; justify-content: center; padding: 16px 40px 32px; font-size: 14px; }
   .footer-account .header-sign-in { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .footer-account .text-button { min-height: 44px; }

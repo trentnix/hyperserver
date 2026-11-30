@@ -232,6 +232,7 @@
       assert(children.getClientRects().length > 0 && children.querySelectorAll('a').length === 6, 'Middle navigation must show immediate children beneath Projects.');
       const parentLink = menu.querySelector('a[href="/projects"]').getBoundingClientRect();
       assert(children.getBoundingClientRect().top >= parentLink.bottom && children.querySelector('a').getBoundingClientRect().left > parentLink.left, 'Child links must be indented below their parent.');
+      assert(getComputedStyle(children).borderInlineStartWidth === '0px', 'Middle navigation should indent subpages without a vertical line.');
       const profile = document.querySelector('.profile').getBoundingClientRect();
       const navigation = menu.getBoundingClientRect();
       assert(navigation.left >= profile.right + 31, 'Middle navigation must sit to the right of the profile with a clear gap.');
