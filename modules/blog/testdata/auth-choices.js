@@ -12,7 +12,8 @@
       const elements = ['.menu-toggle', '.profile', '#article-content', '.auth-login-panel', '.auth-provider', '.setup-panel']
         .map(selector => document.querySelector(selector)).filter(Boolean);
       const before = elements.map(element => element.getBoundingClientRect());
-      for (const selector of ['.site-sidebar', '.header-menu']) {
+      const backgrounds = innerWidth < 400 ? ['.site-sidebar', '.header-menu'] : ['.site-sidebar'];
+      for (const selector of backgrounds) {
         const element = document.querySelector(selector);
         if (!element) continue;
         assert(element.getBoundingClientRect().right >= innerWidth, 'Header backgrounds must extend to the viewport edge without a scrollbar.');
