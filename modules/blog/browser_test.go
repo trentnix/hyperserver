@@ -99,7 +99,7 @@ func TestBrowserRefresh(t *testing.T) {
 	if browser == "" {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check first-paint stability")
 	}
-	for _, width := range []string{"320", "1100", "3440"} {
+	for _, width := range []string{"320", "430", "1100", "3440"} {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile:  "testdata/refresh.js",
@@ -152,7 +152,7 @@ func TestBrowserNavigation(t *testing.T) {
 	if browser == "" {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check article navigation")
 	}
-	for _, width := range []string{"320", "390", "767", "768", "1100", "1679", "3440"} {
+	for _, width := range []string{"320", "390", "430", "767", "768", "1100", "1679", "3440"} {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile:    "testdata/navigation.js",

@@ -1,3 +1,7 @@
 :root:is([data-theme|="default"]:not([data-theme-preview]), [data-theme-preview|="default"]) {
   --theme-background: url('/assets/img/site-bg.jpg');
+
+  @media (width < 768px) {
+    & :is(.site-sidebar, .header-menu) { background-color: var(--surface); }
+  }
 }

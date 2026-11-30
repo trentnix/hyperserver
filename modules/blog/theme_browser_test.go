@@ -49,11 +49,11 @@ func TestBrowserThemePreview(t *testing.T) {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check theme preview")
 	}
 	for _, sample := range []struct{ theme, savedTheme, width string }{
-		{"default", "thanksgiving", "390"}, {"thanksgiving-dark", "default", "390"},
+		{"default", "thanksgiving", "430"}, {"thanksgiving-dark", "default", "390"},
 		{"thanksgiving", "default", "320"}, {"thanksgiving", "christmas", "1100"}, {"thanksgiving", "default", "2560"},
 		{"christmas", "default", "320"}, {"christmas", "thanksgiving", "1100"}, {"christmas", "default", "2560"},
 		{"default-dark", "christmas", "320"}, {"thanksgiving-dark", "default-dark", "1100"}, {"christmas-dark", "thanksgiving-dark", "2560"},
-		{"christmas-dark", "default", "390"},
+		{"christmas-dark", "default", "430"},
 		{"thanksgiving", "christmas-dark", "320"}, {"christmas", "default-dark", "2560"},
 	} {
 		t.Run(sample.theme+"/"+sample.width, func(t *testing.T) {

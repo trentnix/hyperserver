@@ -16,11 +16,13 @@
 
   & body { background-color: var(--page-bg); background-blend-mode: multiply; }
   & .site-sidebar {
+    --site-menu-background: var(--christmas-pine);
     background: var(--christmas-pine);
     color: var(--christmas-ivory);
     box-shadow: inset 0 -5px var(--christmas-cranberry);
   }
-  & :is(.header-menu, .site-links, .child-toggle.text-button) { background: transparent; border-color: #86a394; }
+  & :is(.header-menu, .child-toggle.text-button) { background: transparent; border-color: #86a394; }
+  & .site-links { border-color: #86a394; }
   & .site-sidebar :is(.header-sign-in, .child-links a, .child-toggle, .archive-heading, .post-archive li a, .archive-links a) { color: inherit; }
   & .site-sidebar :is(a, .post-archive li a, .archive-links a):hover { color: #ffd69c; }
   & .site-sidebar :focus-visible { outline-color: #ffd69c; }

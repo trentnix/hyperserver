@@ -79,12 +79,27 @@
       assert(getComputedStyle(document.querySelector('.site-sidebar')).backgroundColor === 'rgb(23, 68, 52)', 'Christmas pine header is missing.');
       assert(getComputedStyle(document.querySelector('.profile-name')).color === 'rgb(255, 246, 232)', 'Christmas header text should use ivory.');
     }
-    const divider = getComputedStyle(document.querySelector('.site-header'), '::after');
+    const header = document.querySelector('.site-header');
+    const divider = getComputedStyle(header, '::after');
+    if (innerWidth < 1200) {
+      assert(getComputedStyle(header).paddingBottom === '24px', 'The header should leave 24px below the profile.');
+    }
     if (innerWidth < 768) {
       const menu = getComputedStyle(document.querySelector('.header-menu'));
+      const sidebar = getComputedStyle(document.querySelector('.site-sidebar'));
+      if (baseTheme(expectedTheme) === 'default') {
+        const gray = isDark(expectedTheme) ? 'rgb(35, 41, 51)' : 'rgb(243, 244, 248)';
+        assert(sidebar.backgroundColor === gray && menu.backgroundColor === gray, 'Default should use one gray background across the mobile header.');
+      }
       assert(menu.borderBottomWidth === '0px' && divider.content === 'none', 'Mobile headers must have no dividers below the menu or profile.');
+      if (innerWidth >= 400 && baseTheme(expectedTheme) === 'christmas') {
+        const toggle = header.querySelector('.menu-toggle');
+        toggle.click();
+        assert(getComputedStyle(header.querySelector('.site-links')).backgroundColor === sidebar.backgroundColor, 'Christmas navigation needs an opaque pine background.');
+        toggle.click();
+      }
       const accent = {christmas: '-5px', thanksgiving: '3px'}[baseTheme(expectedTheme)];
-      const shadow = getComputedStyle(document.querySelector('.site-sidebar')).boxShadow;
+      const shadow = sidebar.boxShadow;
       if (accent) assert(shadow.includes('inset') && shadow.includes(accent), 'Mobile seasonal headers must retain their accent.');
     } else if (innerWidth < 1200) {
       assert(divider.content === '""' && divider.borderBottomWidth === '1px', 'The desktop header must retain its divider.');

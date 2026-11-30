@@ -48,7 +48,7 @@
     &:hover:not(:disabled) { background: var(--highlight); }
   }
   @media (width < 768px) {
-    & .site-links { border-color: var(--panel-border); background: var(--surface); }
+    & .site-links { border-color: var(--panel-border); background: var(--site-menu-background, var(--surface)); }
     & .site-links > .site-sign-in { border-color: var(--panel-border); }
   }
   & :is(.site-menu-disclosure[open] > .menu-toggle:not([hidden]), .post-time-menu summary:focus-visible) { background: var(--highlight); color: var(--page-ink); }

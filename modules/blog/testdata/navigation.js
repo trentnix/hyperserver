@@ -135,13 +135,13 @@
     const menu = document.querySelector('#site-menu');
     const menuToggle = document.querySelector('.menu-toggle');
     assert(document.querySelectorAll('nav[aria-label="Site links"]').length === 1, 'Every viewport must share one page-navigation tree.');
-    if (innerWidth >= 768) {
+    if (innerWidth >= 1680) {
       const rows = [...menu.children];
-      assert(Math.abs(rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom) < 1, 'Non-mobile page links must have the same compact row spacing.');
+      assert(Math.abs(rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom) < 1, 'Ultrawide links must keep compact row spacing.');
       for (const link of menu.querySelectorAll('a')) {
         if (!link.getClientRects().length) continue;
         const style = getComputedStyle(link);
-        assert(style.fontSize === '14.4px' && Math.abs(parseFloat(style.lineHeight) - 20.16) < .1 && style.paddingTop === '2px' && style.paddingBottom === '2px', 'Page links and subpages must share ultrawide sizing and spacing at every non-mobile width.');
+        assert(style.fontSize === '14.4px' && Math.abs(parseFloat(style.lineHeight) - 20.16) < .1 && style.paddingTop === '2px' && style.paddingBottom === '2px', 'Ultrawide links and subpages must share sizing and spacing.');
       }
     }
     const projectLinks = document.querySelector('#site-menu .child-links');
@@ -165,6 +165,31 @@
     if (innerWidth < 768) {
       const toggleBox = menuToggle.getBoundingClientRect();
       assert(toggleBox.height >= 44 && toggleBox.width < 150, 'Native menu disclosure must remain a compact, touch-sized control.');
+      const profile = document.querySelector('.profile');
+      const profileBox = profile.getBoundingClientRect();
+      if (innerWidth >= 400) {
+        assert(toggleBox.left > profileBox.right && Math.abs(toggleBox.top + toggleBox.bottom - profileBox.top - profileBox.bottom) < 1, 'Menu must sit centered to the right of the profile.');
+        if (innerWidth === 430) {
+          for (const field of profile.querySelectorAll('.profile-name, .profile-details p')) {
+            const original = field.textContent;
+            field.textContent = 'A deliberately long profile field that must wrap on a phone-sized screen.';
+            assert(field.getBoundingClientRect().height > parseFloat(getComputedStyle(field).lineHeight), 'Long profile text must wrap.');
+            assert(field.getBoundingClientRect().right <= toggleBox.left, 'Long profile text must stay clear of Menu.');
+            field.textContent = original;
+          }
+        }
+        menuToggle.click();
+        const menuBox = menu.getBoundingClientRect();
+        assert(menuBox.width > toggleBox.width && menuBox.top >= profileBox.bottom, 'The open menu must span the content below the profile.');
+        assert(profile.getBoundingClientRect().top === profileBox.top && menuToggle.getBoundingClientRect().top === toggleBox.top, 'Opening Menu must keep the header in place.');
+        profile.querySelector('.profile-name').focus({preventScroll: true});
+        assert(!menu.parentElement.open, 'Moving focus outside must close the menu.');
+        menuToggle.click();
+        article.click();
+        assert(!menu.parentElement.open, 'Clicking outside must close the menu.');
+      } else {
+        assert(toggleBox.bottom <= profileBox.top, 'At narrow widths Menu must have its own row.');
+      }
       menuToggle.click();
       checkSignIn();
       assert(!projectToggle.hidden && !projectLinks.parentElement.open, 'Mobile project tree must start collapsed.');
@@ -205,15 +230,21 @@
       checkSubpageTitles(menu);
       const children = menu.querySelector('.child-links');
       assert(children.getClientRects().length > 0 && children.querySelectorAll('a').length === 6, 'Middle navigation must show immediate children beneath Projects.');
-      assert(children.getBoundingClientRect().top >= menu.querySelector('a[href="/projects"]').getBoundingClientRect().bottom, 'Child links must sit below their parent link.');
+      const parentLink = menu.querySelector('a[href="/projects"]').getBoundingClientRect();
+      assert(children.getBoundingClientRect().top >= parentLink.bottom && children.querySelector('a').getBoundingClientRect().left > parentLink.left, 'Child links must be indented below their parent.');
       const profile = document.querySelector('.profile').getBoundingClientRect();
       const navigation = menu.getBoundingClientRect();
       assert(navigation.left >= profile.right + 31, 'Middle navigation must sit to the right of the profile with a clear gap.');
-      assert(getComputedStyle(menu).textAlign === 'right', 'Middle navigation must align its text to the right.');
       assert(Math.abs((navigation.top + navigation.bottom) / 2 - (profile.top + profile.bottom) / 2) < 1, 'Middle navigation must be vertically centered beside the profile.');
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'Header navigation must fit the viewport.');
-      for (const link of menu.querySelectorAll(':scope > li:not(.site-sign-in) > a')) {
-        assert(getComputedStyle(link).fontWeight === '600', 'Top-level navigation links must stay bold.');
+      const rootLinks = [...menu.querySelectorAll(':scope > li:not(.site-sign-in) > a')];
+      const first = rootLinks[0].getBoundingClientRect();
+      const second = rootLinks[1].getBoundingClientRect();
+      assert(Math.abs(first.top - second.top) < 1 && second.left - first.right >= 15, 'Short links must sit side by side with breathing room.');
+      assert(rootLinks.at(-1).getBoundingClientRect().top > first.top, 'A longer navigation list must wrap to another row.');
+      for (const link of rootLinks) {
+        const style = getComputedStyle(link);
+        assert(style.fontSize === '16px' && style.fontWeight === '600' && style.textDecorationLine === 'underline', 'Top-level navigation links need readable, recognizable text.');
       }
       for (const link of children.querySelectorAll('a')) {
         assert(getComputedStyle(link).fontWeight === '400', 'Middle subpage links must use lighter text than their parent.');

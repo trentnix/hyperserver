@@ -110,8 +110,10 @@ document.removeEventListener = function(type, callback, options) {
       assert(getComputedStyle(footer).backgroundColor === 'rgba(0, 0, 0, 0)', 'Footer must have no background color.');
       if (innerWidth < 768) {
         assert(!menuToggle.hidden && !menu.open, 'Mobile menu must start collapsed.');
-        assert(document.querySelector('.header-menu').getBoundingClientRect().top === 0, 'Mobile navigation bar must sit at the top of the page.');
-        assert(menuToggle.getBoundingClientRect().bottom <= profile.getBoundingClientRect().top, 'Mobile menu must precede the profile.');
+        if (innerWidth < 400) {
+          assert(siteNavigation.getBoundingClientRect().top === 0, 'Narrow navigation bar must sit at the top of the page.');
+          assert(menuToggle.getBoundingClientRect().bottom <= profile.getBoundingClientRect().top, 'Narrow menu must precede the profile.');
+        }
         menuToggle.click();
         assert(menu.open, 'Menu disclosure must reveal links.');
         links.querySelector('a').focus();
@@ -125,7 +127,8 @@ document.removeEventListener = function(type, callback, options) {
         assert(siteNavigation.parentElement === header && navigation.left >= identity.right + 31, 'Desktop links must sit beside the profile on the right.');
         assert(Math.abs((navigation.top + navigation.bottom) / 2 - (identity.top + identity.bottom) / 2) < 1, 'Desktop links must be vertically centered beside the profile.');
         const rootLinks = [...links.querySelectorAll(':scope > li:not(.site-sign-in) > a')];
-        assert(rootLinks.every(link => Math.abs(link.getBoundingClientRect().right - navigation.right) < 1), 'Desktop links must share a right edge.');
+        assert(rootLinks.every(link => Math.abs(link.getBoundingClientRect().top - navigation.top) < 1), 'Short desktop navigation must fit in one row.');
+        assert(rootLinks[1].getBoundingClientRect().left > rootLinks[0].getBoundingClientRect().right, 'Desktop links need space between their click targets.');
         const account = document.querySelector('.footer-account .header-sign-in');
         if (account) assert(account.getClientRects().length > 0, 'Desktop account controls must appear in the footer.');
       } else {
@@ -135,8 +138,7 @@ document.removeEventListener = function(type, callback, options) {
       const siteLinks = links.querySelectorAll('a');
       if (innerWidth < 768) {
         assert(siteLinks[1].getBoundingClientRect().top >= siteLinks[0].getBoundingClientRect().bottom, 'Mobile links must form a vertical list.');
-        const nav = document.querySelector('.header-menu');
-        assert(getComputedStyle(nav).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle(sidebar).backgroundColor === 'rgb(255, 255, 255)', 'Mobile navigation must share the white header background.');
+        assert(getComputedStyle(siteNavigation).backgroundColor === 'rgb(243, 244, 248)' && getComputedStyle(sidebar).backgroundColor === 'rgb(243, 244, 248)', 'Mobile navigation must share the gray header background.');
         assert(parseFloat(getComputedStyle(menuToggle).borderTopWidth) > 0 && menuToggle.getBoundingClientRect().height >= 44, 'Mobile menu needs a bordered, touch-sized control.');
         assert(siteLinks[0].getBoundingClientRect().height >= 44, 'Mobile menu links need touch-sized targets.');
       }

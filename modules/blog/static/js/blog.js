@@ -1,6 +1,7 @@
 (() => {
   // Keep ordinary links available without JavaScript. Only mobile collapses them.
   const mobileLayout = matchMedia('(max-width: 767px)');
+  const menuArea = document.querySelector('.header-menu');
   const menuToggle = document.querySelector('.menu-toggle');
   const menu = document.querySelector('#site-menu');
   function closeMenu() {
@@ -18,12 +19,16 @@
       menuToggle.focus({preventScroll: true});
     }
   });
-  document.querySelector('.header-menu')?.addEventListener('keydown', event => {
+  menuArea?.addEventListener('keydown', event => {
     if (event.key === 'Escape' && mobileLayout.matches && menu.parentElement.open) {
       closeMenu();
       menuToggle.focus();
     }
   });
+  function dismissMenuOutside(event) {
+    if (mobileLayout.matches && menu?.parentElement.open && !menuArea.contains(event.target)) closeMenu();
+  }
+  document.addEventListener('focusin', dismissMenuOutside);
   mobileLayout.addEventListener('change', closeMenu);
   document.addEventListener('htmx:after:settle', event => {
     if (event.detail.task.target.id === 'site-menu') closeMenu();
@@ -32,6 +37,7 @@
   if (menu) menu.dataset.ready = '';
 
   document.addEventListener('click', event => {
+    dismissMenuOutside(event);
     const dismiss = event.target.closest('[data-dismiss-notification]');
     if (dismiss) dismiss.closest('.notification').remove();
   });
