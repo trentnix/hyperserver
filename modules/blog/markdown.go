@@ -147,18 +147,17 @@ func markdownComponents(source string, catalog componentCatalog, overrides ...re
 	return template.HTML(out.String()), nil
 }
 
-func (m *module) renderWriting(ctx context.Context, source, exclude string) (template.HTML, error) {
-	return m.renderWritingWithCatalog(ctx, source, exclude, postComponentCatalog)
+func (m *module) renderWriting(ctx context.Context, source, exclude string, readers ...renderer.NodeRenderer) (template.HTML, error) {
+	return m.renderWritingWithCatalog(ctx, source, exclude, postComponentCatalog, readers...)
 }
 
 // Components can resolve public content references for this render. Pure Markdown
 // rendering stays independent of storage for media extraction and other callers.
-func (m *module) renderWritingWithCatalog(ctx context.Context, source, exclude string, catalog componentCatalog) (template.HTML, error) {
+func (m *module) renderWritingWithCatalog(ctx context.Context, source, exclude string, catalog componentCatalog, readers ...renderer.NodeRenderer) (template.HTML, error) {
 	_, components, err := catalog.split(source)
 	if err != nil {
-		return markdownComponents(source, catalog)
+		return markdownComponents(source, catalog, readers...)
 	}
-	var readers []renderer.NodeRenderer
 	if len(m.embedOrigins) > 0 {
 		readers = append(readers, embedRenderer{origins: m.embedOrigins})
 	}
@@ -189,7 +188,7 @@ func prepareFeedHTML(rendered template.HTML, postURL *url.URL) (template.HTML, e
 }
 
 func (m *module) renderRevisionWriting(ctx context.Context, source, exclude string, base *url.URL) (template.HTML, error) {
-	rendered, err := m.renderWriting(ctx, source, exclude)
+	rendered, err := m.renderWriting(ctx, source, exclude, albumRenderer{Preview: true})
 	if err != nil {
 		return "", err
 	}

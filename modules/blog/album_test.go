@@ -2,6 +2,7 @@ package blog
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,6 +50,77 @@ func TestAlbumMarkdown(t *testing.T) {
 	feed, err := markdownAt(source, base)
 	if err != nil || !strings.Contains(string(feed), `href="https://blog.example/images/`+id) {
 		t.Fatal("feeds must resolve album links", feed, err)
+	}
+}
+
+func TestAlbumGridTemplate(t *testing.T) {
+	first, second := strings.Repeat("a", 64)+".png", strings.Repeat("b", 64)+".jpeg"
+	source, err := joinPostAlbum("Writing", `![A & <photo> "caption"](/images/`+first+")\n![](/images/"+second+")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"", "/post/id/album-test"} {
+		t.Run("reader="+path, func(t *testing.T) {
+			rendered, err := markdownComponents(source, postComponentCatalog, albumRenderer{URL: path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(rendered)
+			for _, want := range []string{
+				`data-album-id="photo-album"`,
+				`href="/images/` + first + `"`,
+				`data-caption="A &amp; &lt;photo&gt; &#34;caption&#34;"`,
+				`alt="A &amp; &lt;photo&gt; &#34;caption&#34;"`,
+				`<figcaption>A &amp; &lt;photo&gt; &#34;caption&#34;</figcaption>`,
+				`alt="Photo 2"`,
+			} {
+				if !strings.Contains(output, want) {
+					t.Fatalf("missing %q in %s", want, output)
+				}
+			}
+			if strings.Count(output, "<figcaption>") != 1 {
+				t.Fatal("uncaptioned photos must not render an empty caption", output)
+			}
+			if path == "" {
+				if strings.Contains(output, "hx-get=") || strings.Contains(output, "data-album-reader") {
+					t.Fatal("plain Markdown and feeds must keep ordinary image links", output)
+				}
+			} else {
+				for _, id := range []string{first, second} {
+					if !strings.Contains(output, `hx-get="`+path+`?album=photo-album&amp;photo=`+id+`"`) {
+						t.Fatal("saved album photos must request their viewer fragment", output)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAlbumGridPreviewPayload(t *testing.T) {
+	photos := []albumPhoto{{ID: strings.Repeat("a", 64) + ".png", Caption: `[Caption] & "quoted" <script> \\ path`}}
+	payload := albumSource(photos)
+	source, err := joinPostAlbum("Writing", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := markdownComponents(source, postComponentCatalog, albumRenderer{Preview: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`name="albumPreview" value="` + html.EscapeString(payload) + `" form="album-preview-payload"`,
+		`hx-include="closest .photo-album"`,
+		`hx-target="#album-reader-content"`,
+	} {
+		if !strings.Contains(string(rendered), want) {
+			t.Fatalf("missing %q in %s", want, rendered)
+		}
+	}
+	for _, renderer := range []albumRenderer{{}, {URL: "/post/id/example"}} {
+		rendered, err := markdownComponents(source, postComponentCatalog, renderer)
+		if err != nil || strings.Contains(string(rendered), `name="albumPreview"`) {
+			t.Fatalf("saved albums and feeds must not carry a preview payload: %s, %v", rendered, err)
+		}
 	}
 }
 

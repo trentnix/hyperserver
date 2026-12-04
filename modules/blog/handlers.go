@@ -110,7 +110,10 @@ func (m *module) post(w http.ResponseWriter, r *http.Request) {
 
 // renderPost converts stored Markdown through the shared renderer before display.
 func (m *module) renderPost(w http.ResponseWriter, r *http.Request, p Post) {
-	html, err := m.renderWriting(r.Context(), p.Markdown, p.ID)
+	if m.renderAlbumViewer(w, r, p.Markdown) {
+		return
+	}
+	html, err := m.renderWriting(r.Context(), p.Markdown, p.ID, albumRenderer{URL: "/post/id/" + p.ID})
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this post.", err, http.StatusInternalServerError)
 		return
@@ -396,7 +399,7 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		rendered, err = m.renderWriting(r.Context(), text, "")
+		rendered, err = m.renderWriting(r.Context(), text, "", albumRenderer{Preview: true})
 	}
 	if err != nil {
 		http.Error(w, "Unable to preview this content.", http.StatusInternalServerError)

@@ -334,6 +334,14 @@ func (catalog componentCatalog) searchText(source string) string {
 
 type componentsTransformer struct{ catalog componentCatalog }
 
+func componentNode(component postComponent) ast.Node {
+	node := component.Content.Node()
+	if album, ok := node.(*albumNode); ok {
+		album.ID = component.key()
+	}
+	return node
+}
+
 func (transformer componentsTransformer) Transform(document *ast.Document, reader text.Reader, _ parser.Context) {
 	source := reader.Source()
 	block := finalComponentsBlock(document, source)
@@ -353,7 +361,7 @@ func (transformer componentsTransformer) Transform(document *ast.Document, reade
 			next := node.NextSibling()
 			id := componentMarker(node, source)
 			if component, ok := pending[id]; ok {
-				document.ReplaceChild(document, node, component.Content.Node())
+				document.ReplaceChild(document, node, componentNode(component))
 				delete(pending, id)
 			}
 			node = next
@@ -361,7 +369,7 @@ func (transformer componentsTransformer) Transform(document *ast.Document, reade
 	}
 	for _, component := range components.Components {
 		if _, ok := pending[component.key()]; ok {
-			document.InsertBefore(document, block, component.Content.Node())
+			document.InsertBefore(document, block, componentNode(component))
 		}
 	}
 	document.RemoveChild(document, block)

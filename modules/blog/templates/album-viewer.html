@@ -1,0 +1,33 @@
+{{ define "blog.albumViewer" }}
+    <p id="album-reader-count" hx-swap-oob="innerHTML">Photo {{ .Data.Photo.Number }} of {{ len .Data.Photos }}</p>
+    {{ template "blog.albumViewerBody" .Data }}
+{{ end }}
+{{ define "blog.albumViewerToolbar" }}
+    <header>
+      <p aria-live="polite"></p>
+      <form method="dialog" hx-boost="false" class="album-viewer-tools">
+        <button type="button" id="album-zoom" data-album-zoom aria-label="Zoom in" title="Zoom in" disabled>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h6M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/><path data-album-zoom-in d="M10 7v6"/></svg>
+        </button>
+        <button type="button" id="album-captions" data-album-captions aria-label="Captions" title="Hide captions" aria-controls="album-viewer-caption" aria-pressed="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM7 9h10M7 13h7"/></svg></button>
+        <button type="button" id="album-thumbnails" data-album-thumbnails aria-label="Thumbnails" title="Hide thumbnails" aria-controls="album-viewer-thumbnails"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 14h18M9 14v5M15 14v5"/></svg></button>
+        <button type="submit" id="album-close" data-album-close aria-label="Close album" title="Close album" autofocus>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path data-album-close-icon d="M6 6l12 12M6 18L18 6"/><path data-album-collapse-icon d="M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5"/></svg>
+        </button>
+      </form>
+    </header>
+{{ end }}
+{{ define "blog.albumViewerBody" }}
+    {{ with . }}{{ with .PreviewSource }}<input type="hidden" name="albumPreview" value="{{ . }}">{{ end }}{{ end }}
+    <figure{{ with . }} class="{{ if .HasCaptions }}album-viewer-with-captions{{ end }}" data-album-selected="{{ .Photo.Number }}" data-album-count="{{ len .Photos }}"{{ end }}>
+      <div id="album-frame" class="album-viewer-image-frame" tabindex="0" role="group" aria-label="Photo. Use plus and minus to zoom. When zoomed, use arrow keys to pan.">
+        <img data-album-image draggable="false"{{ with . }} src="/images/{{ .Photo.ID }}" alt="{{ .Photo.Label }}"{{ else }} hidden{{ end }}>
+        <div class="album-viewer-status" hidden><span data-album-feedback role="status"></span><button type="button" class="album-viewer-retry" data-album-retry hidden>Retry</button></div>
+      </div>
+      <figcaption id="album-viewer-caption"{{ with . }}{{ if not .Photo.Caption }} hidden{{ end }}{{ else }} hidden{{ end }}><details><summary><span>{{ with . }}{{ .Photo.Caption }}{{ end }}</span></summary><div class="album-viewer-caption-text" tabindex="0">{{ with . }}{{ .Photo.Caption }}{{ end }}</div></details></figcaption>
+      <button type="button" id="album-prev"{{ with . }} {{ if .PreviewSource }}hx-post="{{ .Previous }}" hx-include="#album-reader [name=albumPreview]"{{ else }}hx-get="{{ .Previous }}"{{ end }} hx-target="#album-reader-content" hx-swap="innerHTML show:none settle:0" hx-sync="#album-reader:replace"{{ if eq (len .Photos) 1 }} hidden{{ end }}{{ end }} data-album-prev aria-label="Previous photo" title="Previous photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button type="button" id="album-next"{{ with . }} {{ if .PreviewSource }}hx-post="{{ .Next }}" hx-include="#album-reader [name=albumPreview]"{{ else }}hx-get="{{ .Next }}"{{ end }} hx-target="#album-reader-content" hx-swap="innerHTML show:none settle:0" hx-sync="#album-reader:replace"{{ if eq (len .Photos) 1 }} hidden{{ end }}{{ end }} data-album-next aria-label="Next photo" title="Next photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+    </figure>
+    <nav class="album-viewer-thumbnails" id="album-viewer-thumbnails" aria-label="Choose a photo">{{ with . }}{{ if gt (len .Photos) 1 }}{{ range .Photos }}<button type="button" id="album-thumbnail-{{ .Number }}" data-album-thumbnail {{ if $.PreviewSource }}hx-post="{{ .URL }}" hx-include="#album-reader [name=albumPreview]"{{ else }}hx-get="{{ .URL }}"{{ end }} hx-target="#album-reader-content" hx-swap="innerHTML show:none settle:0" hx-sync="#album-reader:replace" aria-label="{{ .Label }}"{{ if .Selected }} aria-current="true"{{ else }} tabindex="-1"{{ end }}><img src="/images/{{ .ID }}?variant=thumbnail" alt="" loading="lazy"><span>{{ .Number }}</span></button>{{ end }}{{ end }}{{ end }}</nav>
+{{ end }}
+

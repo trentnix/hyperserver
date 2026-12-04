@@ -16,13 +16,19 @@
 {{ define "blog.dialogs" }}
 <div id="dialog-host"></div>
 {{ template "blog.albumTemplates" . }}
+{{ if .LayoutData.Writer }}
+<template id="upload-recovery-template"><span class="image-upload-recovery"><a target="_blank" rel="noopener" hx-boost="false"></a></span></template>
+<template id="upload-retry-template"><button type="button" class="button-secondary" data-upload-retry>Retry upload</button></template>
+{{ end }}
 {{ if .LayoutData.Admin }}<template id="media-browser-template">
   <dialog class="media-browser" aria-labelledby="media-browser-title">
     <div class="media-browser-layout">
       <header class="page-manager-heading"><h2 id="media-browser-title">Choose an image</h2><button type="button" data-close-dialog autofocus>Cancel</button></header>
-      <p role="status" data-media-status></p>
+      <p data-media-status><span class="media-browser-status" data-media-browse-status></span><span class="media-browser-status" data-media-choice-status></span></p>
       <div id="media-results" data-media-results hx-get="/media?pick=1" hx-trigger="load" hx-target="this" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace"></div>
     </div>
   </dialog>
-</template>{{ end }}
+</template>
+<template id="media-retry-template"><button type="button" class="button-secondary" data-media-retry hx-target="#media-results" hx-swap="innerHTML show:none settle:0" hx-sync="#media-results:replace">Retry</button></template>
+{{ end }}
 {{ end }}

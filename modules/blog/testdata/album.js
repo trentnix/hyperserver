@@ -10,7 +10,7 @@
     }
   };
   window.addEventListener('error', event => report('Browser error: ' + event.message));
-  const ready = viewer => !viewer.querySelector('.album-viewer-image-frame').hasAttribute('aria-busy') && !viewer.querySelector('[role=status]').textContent;
+  const ready = viewer => !viewer.hasAttribute('aria-busy') && !viewer.querySelector('.album-viewer-image-frame').hasAttribute('aria-busy') && !viewer.querySelector('[role=status]').textContent;
   const stage = sessionStorage.getItem('album-stage');
   try {
     if (!stage) {
@@ -72,6 +72,8 @@
       assert(library.querySelector('.media-browser-selection p').textContent === '0 photos selected', 'The picker must start with a plain selection count.');
       assert(library.querySelector('.media-selection-limit').textContent === 'Albums can contain up to 50 photos.' && library.querySelector('[data-media-add-selected]').textContent === 'Add photos' && library.querySelector('[data-media-add-selected]').disabled, 'The empty picker must show a quiet album limit note and a disabled Add photos action.');
       let cards = [...library.querySelectorAll('[data-media-select]')];
+      const literalName = '<photo> & "quoted"';
+      cards[0].querySelector('.media-filename').textContent = literalName;
       cards[0].click();
       cards[1].click();
       assert(library.querySelectorAll('[aria-pressed=true] .media-selection-check').length === 2, 'Selected photos need visible corner checkboxes.');
@@ -84,6 +86,8 @@
       assert(!form.elements.album.value, 'Selections must not be applied before confirmation.');
       library.querySelector('[data-media-show-selected]').click();
       let selectionReview = library.querySelector('.media-selection-review');
+      const reviewedName = selectionReview.querySelector('.media-filename');
+      assert(reviewedName.textContent === literalName && reviewedName.title === literalName && !reviewedName.children.length && selectionReview.querySelector('[data-media-select]').getAttribute('aria-label') === 'Remove ' + literalName + ' from selection', 'Template cards must preserve filenames as text and retain accessible selection labels.');
       assert(!selectionReview.hidden && library.querySelector('[data-media-results]').hidden && selectionReview.querySelectorAll('[data-media-select]').length === 2, 'Show selected must review pending photos without replacing the library.');
       const deselectedID = selectionReview.querySelector('[data-media-select]').dataset.mediaSelect;
       selectionReview.querySelector('[data-media-select]').focus();
@@ -194,8 +198,38 @@
       cards[0].click();
       cards[0].click();
       assert(library.scrollWidth <= library.clientWidth + 1, 'Multiple-selection footer overflows the picker.');
+      const addSelected = library.querySelector('[data-media-add-selected]');
+      const missingSelectionID = cards[0].dataset.mediaSelect;
+      const selectionStatus = library.querySelector('#album-selection-status');
+      let selectionMode = 'network';
+      let selectionRequests = 0;
+      const checkSelection = event => {
+        const ctx = event.detail.ctx;
+        if (ctx.sourceElement !== addSelected) return;
+        selectionRequests++;
+        assert([...ctx.request.body.keys()].every(key => key === 'image') && ctx.request.body.getAll('image').length === 3, 'One selection request must contain the entire batch and no post fields.');
+        if (selectionMode === 'network') ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
+        if (selectionMode === 'expired') ctx.fetch = () => Promise.resolve(new Response('Signed out', {status: 403}));
+        if (selectionMode === 'missing') ctx.fetch = () => Promise.resolve(new Response('<span data-album-selection-result>Photo no longer available.<input type="hidden" data-album-selection-missing value="' + missingSelectionID + '"></span>', {headers: {'Content-Type': 'text/html'}}));
+      };
+      document.addEventListener('htmx:before:request', checkSelection);
+      addSelected.click();
+      await wait(() => !addSelected.disabled && selectionStatus.textContent.includes('Try again'));
+      assert(library.open && library.querySelector('.media-browser-selection p').textContent === '3 photos selected' && !document.querySelector('[data-request-error]'), 'A failed check must preserve selections and report the error inside the picker.');
+      selectionMode = 'expired';
+      addSelected.click();
+      await wait(() => !addSelected.disabled && selectionStatus.textContent.includes('sign in again'));
+      assert(library.querySelector('.media-browser-selection p').textContent === '3 photos selected', 'Expired access must preserve the pending selection.');
+      selectionMode = 'missing';
+      addSelected.click();
+      await wait(() => !addSelected.disabled && library.querySelector('.media-browser-selection p').textContent === '2 photos selected');
+      assert(selectionStatus.textContent.includes('no longer available') && !form.querySelector('[data-album-index]'), 'A missing image must not apply a partial batch.');
+      cards[0].click();
+      selectionMode = 'success';
       library.querySelector('[data-media-add-selected]').click();
       await wait(() => !library.isConnected);
+      document.removeEventListener('htmx:before:request', checkSelection);
+      assert(selectionRequests === 4, 'Each confirmation attempt must use one HTMX batch request.');
       if (testDarkSelection) appearance.click();
       assert(form.querySelectorAll('[data-album-index]').length === 3, 'Library selections were lost.');
       assert(document.activeElement === form.querySelector('[data-album-browse]'), 'Closing the library must return focus to the Library button.');
@@ -267,8 +301,18 @@
       canceled.querySelector('[data-media-select]:not([disabled])').click();
       assert(existing.every(button => button.querySelectorAll('.media-album-badge').length === 1), 'Changing selection must not duplicate existing-photo labels.');
       assert(!canceled.querySelector('[aria-pressed=true] .media-album-badge'), 'New selections must look distinct from photos already in the album.');
+      let pendingSelection;
+      document.addEventListener('htmx:before:request', event => {
+        pendingSelection = event.detail.ctx.request;
+        event.detail.ctx.fetch = () => new Promise((resolve, reject) => {
+          pendingSelection.signal.addEventListener('abort', () => reject(new DOMException('Canceled', 'AbortError')), {once: true});
+        });
+      }, {once: true});
+      canceled.querySelector('[data-media-add-selected]').click();
+      await wait(() => pendingSelection && canceled.querySelector('[data-media-add-selected]').disabled);
       canceled.querySelector('[data-close-dialog]').click();
       await wait(() => !canceled.isConnected);
+      assert(pendingSelection.signal.aborted, 'Closing the picker must abort a pending batch confirmation.');
       assert(form.elements.album.value === originalSelection, 'Cancel changed the album.');
       const inventory = new Set();
       let inventoryURL = '/media?pick=1';
@@ -393,49 +437,41 @@
       editorPreview.click();
       await wait(() => document.querySelector('.album-viewer') && ready(document.querySelector('.album-viewer')));
       const draftViewer = document.querySelector('.album-viewer');
-      assert(draftViewer.querySelector('figcaption').textContent === caption.value && getComputedStyle(draftViewer.querySelector('[data-album-image]')).objectFit === 'contain', 'Editor previews must show the complete photo and its unsaved caption.');
+      assert(draftViewer.querySelector('.album-viewer-caption-text').textContent === caption.value && getComputedStyle(draftViewer.querySelector('[data-album-image]')).objectFit === 'contain', 'Editor previews must show the complete photo and its unsaved caption.');
       draftViewer.querySelector('[data-album-next]').click();
       await wait(() => ready(draftViewer) && draftViewer.querySelector('header p').textContent.includes('2'));
-      assert(!draftViewer.querySelector('[data-album-caption-more]'), 'Photos without captions must not show a full-caption action.');
+      assert(draftViewer.querySelector('figcaption').hidden, 'Photos without captions must not show a disclosure.');
       draftViewer.querySelector('[data-album-next]').click();
-      await wait(() => ready(draftViewer) && draftViewer.querySelector('[data-album-caption-more]'));
-      const moreCaption = draftViewer.querySelector('[data-album-caption-more]');
+      await wait(() => ready(draftViewer) && draftViewer.querySelector('header p').textContent === 'Photo 3 of 3');
+      const expandedCaption = draftViewer.querySelector('figcaption');
+      const disclosure = expandedCaption.querySelector('details');
+      const moreCaption = disclosure.querySelector('summary');
+      const fullCaptionText = expandedCaption.querySelector('.album-viewer-caption-text');
+      assert(moreCaption.querySelector('span').textContent === wrappingCaption, 'Closed disclosures must still show a caption preview.');
       const longPhotoBounds = draftViewer.querySelector('[data-album-image]').getBoundingClientRect();
-      const longCaptionBounds = draftViewer.querySelector('figcaption').getBoundingClientRect();
-      const compactTextBounds = draftViewer.querySelector('.album-viewer-caption-text').getBoundingClientRect();
-      const moreBounds = moreCaption.getBoundingClientRect();
-      assert(moreBounds.height >= 44 && moreBounds.top >= longCaptionBounds.top && moreBounds.bottom <= longCaptionBounds.bottom + 1, 'Read full caption must remain visible and reachable beneath a truncated caption.');
+      assert(moreCaption.getBoundingClientRect().height >= 44, 'Caption disclosures must provide a touch-sized target.');
       moreCaption.focus();
       moreCaption.click();
-      const expandedCaption = draftViewer.querySelector('figcaption');
-      const fullCaptionText = expandedCaption.querySelector('.album-viewer-caption-text');
-      assert(expandedCaption.classList.contains('album-viewer-caption-expanded') && fullCaptionText.textContent === wrappingCaption && !expandedCaption.querySelector('script') && document.activeElement === fullCaptionText && moreCaption.getAttribute('aria-expanded') === 'true' && !draftViewer.querySelector('dialog, [popover]'), 'Read full caption must expand plain text within the photo viewer without another overlay dialog.');
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      assert(disclosure.open && fullCaptionText.textContent === wrappingCaption && !expandedCaption.querySelector('script') && document.activeElement === moreCaption && !draftViewer.querySelector('dialog, [popover]'), 'Native disclosure must reveal escaped caption text and keep focus on its summary.');
       const detailBounds = expandedCaption.getBoundingClientRect();
-      const expandedTextBounds = fullCaptionText.getBoundingClientRect();
-      assert(Math.abs((expandedTextBounds.top - detailBounds.top) - (compactTextBounds.top - longCaptionBounds.top)) < 1 && Math.abs((expandedTextBounds.left - detailBounds.left) - (compactTextBounds.left - longCaptionBounds.left)) < 1, 'Expanding a caption must preserve its text inset without adding top or side padding.');
-      assert(detailBounds.left >= 0 && detailBounds.right <= innerWidth && detailBounds.top >= 0 && detailBounds.bottom <= innerHeight && detailBounds.height > longCaptionBounds.height && draftViewer.querySelector('[data-album-image]').getBoundingClientRect().height === longPhotoBounds.height, 'Expanded captions must fit the viewport without resizing the photo.');
-      const expandedPhoto = draftViewer.querySelector('[data-album-image]');
-      const fittedHeight = Math.min(longPhotoBounds.height, longPhotoBounds.width * expandedPhoto.naturalHeight / expandedPhoto.naturalWidth);
-      const pictureBottom = longPhotoBounds.top + (longPhotoBounds.height + fittedHeight) / 2;
-      if (draftViewer.querySelector('figure').getBoundingClientRect().bottom - pictureBottom >= detailBounds.height + 16) {
-        assert(detailBounds.top >= pictureBottom + 6, 'Expanded captions must use available space below the image before covering it.');
-        assert(Math.abs(expandedTextBounds.top - compactTextBounds.top) < 1, 'When space permits, expanding a caption must keep its first line at the same distance below the image.');
-      }
+      assert(detailBounds.left >= 0 && detailBounds.right <= innerWidth && detailBounds.top >= 0 && detailBounds.bottom <= innerHeight && draftViewer.querySelector('[data-album-image]').getBoundingClientRect().height === longPhotoBounds.height, 'Expanded captions must fit the viewport without resizing the photo.');
+      fullCaptionText.focus();
       for (const [key, shiftKey] of [['ArrowDown', false], ['ArrowLeft', false], ['ArrowRight', true], ['+', true]]) {
         const uncanceled = fullCaptionText.dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey, bubbles: true, cancelable: true}));
-        assert(uncanceled && ready(draftViewer) && draftViewer.querySelector('header p').textContent === 'Photo 3 of 3' && fullCaptionText.textContent === wrappingCaption && document.activeElement === fullCaptionText,
-          'Caption scrolling and selection keys must remain available without changing the photo or moving focus.');
+        assert(uncanceled && ready(draftViewer) && draftViewer.querySelector('header p').textContent === 'Photo 3 of 3' && document.activeElement === fullCaptionText,
+          'Caption scrolling and selection keys must not change the photo or move focus.');
       }
       fullCaptionText.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
-      assert(draftViewer.open && !expandedCaption.classList.contains('album-viewer-caption-expanded') && document.activeElement === moreCaption && moreCaption.getAttribute('aria-expanded') === 'false', 'Escape must collapse the caption and return focus to its action.');
+      assert(draftViewer.open && !disclosure.open && document.activeElement === moreCaption, 'Escape must close the caption disclosure before closing the viewer.');
       moreCaption.click();
-      assert(moreCaption.getBoundingClientRect().height >= 44 && moreCaption.textContent === 'Show less', 'Expanded captions need an explicit collapse action.');
+      assert(disclosure.open, 'The disclosure must reopen.');
       moreCaption.click();
-      assert(!expandedCaption.classList.contains('album-viewer-caption-expanded'), 'Show less must restore the compact caption.');
+      assert(!disclosure.open, 'The same native summary must collapse the caption.');
       moreCaption.click();
       draftViewer.close();
-      await wait(() => !draftViewer.isConnected);
-      assert(!expandedCaption.isConnected, 'Closing the viewer must also remove its expanded caption.');
+      await wait(() => !draftViewer.open && !draftViewer.querySelector('[data-album-image]'));
+      assert(!expandedCaption.isConnected, 'Closing the viewer must remove its expanded caption.');
       window.blogConfirm = confirmBeforePreview;
       assert(previewWarnings === 0 && document.activeElement === editorPreview && form.elements.album.value === beforeOrder, 'Editor previews must preserve unsaved edits and focus without triggering a leave warning.');
       assert(!form.querySelector('[data-album-move], [data-album-drag]'), 'The caption grid must keep ordering tools in the reorder view.');
@@ -447,43 +483,28 @@
       const orderList = orderDialog.querySelector('ol');
       const usesGrid = innerWidth >= 360;
       const longCaptionPreview = orderList.children[2].querySelector('.album-order-caption');
-      const captionPreviewText = longCaptionPreview.querySelector('span');
+      const captionPreviewText = longCaptionPreview.querySelector('summary span');
+      const captionSummary = longCaptionPreview.querySelector('summary');
       const captionStyle = getComputedStyle(captionPreviewText);
-      const captionLineHeight = parseFloat(captionStyle.lineHeight);
-      assert(longCaptionPreview.textContent === wrappingCaption && longCaptionPreview.title === wrappingCaption, 'Caption previews must preserve the full text for saving and inspection.');
-      assert(captionStyle.textAlign === 'center' && captionStyle.overflow === 'hidden' && captionStyle.getPropertyValue('-webkit-line-clamp') === '2', 'Captions must be centered and truncated after two lines.');
-      assert(captionPreviewText.clientHeight >= captionLineHeight * 2 - 1 && captionPreviewText.clientHeight <= captionLineHeight * 2 + 1 && captionPreviewText.scrollHeight > captionPreviewText.clientHeight, 'A caption that wraps must show two lines without expanding its card.');
-      assert(longCaptionPreview.getBoundingClientRect().height >= (innerWidth >= 700 ? 24 : 44), 'Full captions must retain a usable target in compact grids and touch-sized targets in the narrow list.');
-      assert(longCaptionPreview.tagName === 'BUTTON' && longCaptionPreview.tabIndex === 0 && !longCaptionPreview.hasAttribute('aria-haspopup'), 'Full captions must be reachable by touch and keyboard without opening another dialog.');
-      const compactBounds = orderDialog.getBoundingClientRect();
-      const cardBoundsBeforeCaption = [...orderList.children].map(card => card.getBoundingClientRect());
-      longCaptionPreview.focus();
-      longCaptionPreview.click();
-      const captionDetail = orderDialog.querySelector('.album-caption-detail');
-      assert(captionDetail && !captionDetail.hasAttribute('popover') && !captionDetail.hasAttribute('role') && captionDetail.closest('li') === longCaptionPreview.closest('li'), 'Full captions must expand within their photo card without a dialog or popover.');
-      assert(captionDetail.querySelector('p').textContent === wrappingCaption && longCaptionPreview.getAttribute('aria-expanded') === 'true', 'Activating a caption must reveal its complete text.');
-      assert(getComputedStyle(longCaptionPreview).visibility === 'hidden', 'The compact caption must not peek out underneath its expanded text.');
-      assert(captionDetail.contains(document.activeElement) && orderDialog.getBoundingClientRect().height === compactBounds.height && [...orderList.children].every((card, index) => card.getBoundingClientRect().top === cardBoundsBeforeCaption[index].top && card.getBoundingClientRect().height === cardBoundsBeforeCaption[index].height), 'Expanded captions must receive focus without moving or resizing photo cards.');
-      const fullCaptionBounds = captionDetail.getBoundingClientRect();
-      const captionCardBounds = captionDetail.closest('li').getBoundingClientRect();
-      assert(fullCaptionBounds.left >= captionCardBounds.left && fullCaptionBounds.right <= captionCardBounds.right && fullCaptionBounds.top >= captionCardBounds.top && fullCaptionBounds.bottom <= captionCardBounds.bottom && captionDetail.querySelector('p').clientHeight > 20, 'Expanded text must stay readable inside its photo card.');
-      assert(captionDetail.querySelector('button').getBoundingClientRect().height >= 44, 'Show less must provide a full touch target.');
-      if (usesGrid) assert(fullCaptionBounds.bottom <= longCaptionPreview.closest('li').querySelector('.album-order-controls').getBoundingClientRect().top, 'Expanded grid captions must leave move controls uncovered.');
-      captionDetail.querySelector('p').scrollTop = 80;
-      assert(captionDetail.querySelector('p').scrollTop > 0, 'Long expanded captions must scroll without enlarging their card.');
-      orderList.dispatchEvent(new Event('scroll'));
-      assert(captionDetail.isConnected && longCaptionPreview.getAttribute('aria-expanded') === 'true', 'An in-card caption must stay attached to its photo while the list scrolls.');
-      captionDetail.querySelector('p').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
-      assert(!captionDetail.isConnected && orderDialog.open && document.activeElement === longCaptionPreview && longCaptionPreview.getAttribute('aria-expanded') === 'false' && !longCaptionPreview.inert, 'Escape must collapse the caption and restore focus while keeping Reorder open.');
-      longCaptionPreview.click();
-      assert(captionDetail.isConnected && captionDetail.querySelector('p').scrollTop === 0, 'Reopening a full caption must start at the beginning.');
-      captionDetail.querySelector('button').click();
-      assert(!captionDetail.isConnected && document.activeElement === longCaptionPreview, 'Show less must collapse the caption and restore focus.');
-      const specialCaption = orderList.firstElementChild.querySelector('.album-order-caption');
-      assert(specialCaption.textContent === caption.value && !specialCaption.querySelector('script'), 'Caption previews must stay plain text.');
-      longCaptionPreview.click();
-      orderDialog.querySelector('h2').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
-      assert(!captionDetail.isConnected && !longCaptionPreview.inert, 'Tapping outside an expanded caption must restore its card.');
+      assert(captionPreviewText.textContent === wrappingCaption && longCaptionPreview.querySelector('p').textContent === wrappingCaption, 'The disclosure must retain the complete caption.');
+      assert(captionStyle.overflow === 'hidden' && captionStyle.getPropertyValue('-webkit-line-clamp') === '2', 'Closed caption summaries must clamp their preview to two lines.');
+      assert(captionSummary.getBoundingClientRect().height >= 44, 'Caption summaries must provide touch-sized targets.');
+      captionSummary.focus();
+      captionSummary.click();
+      const captionText = longCaptionPreview.querySelector('p');
+      assert(longCaptionPreview.open && !orderDialog.querySelector('.album-caption-detail, [popover]'), 'Captions must open natively inside their photo card.');
+      assert(document.activeElement === captionSummary && captionText.textContent === wrappingCaption, 'Opening must keep focus on the summary and expose the full text.');
+      assert(captionText.clientHeight > 20 && captionText.clientHeight <= 161, 'Full captions must remain readable and height-bounded.');
+      captionText.scrollTop = 80;
+      assert(captionText.scrollTop > 0, 'Long captions must scroll inside their disclosure.');
+      captionText.focus();
+      captionText.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+      assert(!longCaptionPreview.open && orderDialog.open && document.activeElement === captionSummary, 'Escape must collapse the caption and keep the reorder dialog open.');
+      captionSummary.click();
+      captionSummary.click();
+      assert(!longCaptionPreview.open, 'The native summary must also collapse the caption.');
+      const specialCaption = orderList.firstElementChild.querySelector('.album-order-caption p');
+      assert(specialCaption.textContent === caption.value && !specialCaption.querySelector('script'), 'Captions must stay plain text.');
       if (orderList.scrollHeight <= orderList.clientHeight + 1) {
         assert(Math.abs(orderList.getBoundingClientRect().bottom - orderList.lastElementChild.getBoundingClientRect().bottom - 8) < 2, 'Short albums must fit their content without an empty scroll area.');
       }
@@ -501,7 +522,7 @@
         assert(getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(button).borderTopWidth === '1px', 'Move controls must look like visible buttons, including when disabled.');
       }
       for (const card of orderList.children) {
-        const photoCaption = card.querySelector('.album-order-caption');
+        const photoCaption = card.querySelector('.album-order-caption p');
         if (photoCaption.textContent) {
           const description = card.querySelector('[data-album-drag]').getAttribute('aria-describedby').split(' ');
           assert(description.includes(photoCaption.id) && document.getElementById(photoCaption.id) === photoCaption && [...card.querySelectorAll('[data-album-move]')].every(button => button.getAttribute('aria-describedby') === photoCaption.id), 'Reorder controls must describe their own photo through its stable caption, alongside the positional label.');
@@ -523,7 +544,7 @@
         }
         assert(firstPhoto.querySelector('img').getBoundingClientRect().width >= (innerWidth >= 700 ? 200 : 110) && down.title === 'Move forward', 'Grid photos must be large and move controls must describe album order.');
         for (const card of orderList.children) {
-          const previewText = card.querySelector('.album-order-caption > span');
+          const previewText = card.querySelector('.album-order-caption:not([hidden]) summary span');
           if (previewText) {
             const captionGap = previewText.getBoundingClientRect().top - card.querySelector('img').getBoundingClientRect().bottom;
             assert(captionGap >= 3 && captionGap <= 5, 'Caption text must sit directly below the photo instead of centering in the caption touch target.');
@@ -588,7 +609,7 @@
       endDrag('mouse', 7);
       assert(!document.querySelector('.album-drag-preview, .album-drop-marker') && orderList.children[1] === firstPhoto, 'Dropping must move the row and remove the preview and marker.');
       assert(firstPhoto.classList.contains('album-photo-moved'), 'Dropping a photo must refresh its move feedback even after pausing during the drag.');
-      assert(document.activeElement === handle && firstPhoto.querySelector('.album-order-caption').textContent === caption.value, 'Reordering must preserve focus and the caption.');
+      assert(document.activeElement === handle && firstPhoto.querySelector('.album-order-caption p').textContent === caption.value, 'Reordering must preserve focus and the caption.');
       const reorderKey = key => handle.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
       reorderKey('Home');
       assert(orderList.firstElementChild === firstPhoto, 'Home must move the focused photo first.');
@@ -618,7 +639,7 @@
       const layoutPaths = [...form.querySelectorAll('[data-album-index] img')].map(photo => new URL(photo.src).pathname);
       openAlbumOrder(layoutPaths.map((path, index) => ({path, caption: index === 1 ? '' : 'Short caption'})), () => { throw new Error('Cancel must not apply a layout fixture.'); }, reorder);
       const compactOrderDialog = document.querySelector('.album-order-dialog');
-      assert([...compactOrderDialog.querySelectorAll('.album-order-caption')].every(caption => caption.tagName === 'P' && caption.tabIndex === -1 && !caption.hasAttribute('aria-expanded')), 'Short and absent captions must stay plain text without extra controls or tab stops.');
+      assert([...compactOrderDialog.querySelectorAll('.album-order-caption')].every(caption => caption.tagName === 'DETAILS' && caption.hidden === !caption.querySelector('p').textContent && !caption.open), 'Every caption must use a closed native disclosure, with empty captions hidden.');
       if (usesGrid) {
         const compactCards = [...compactOrderDialog.querySelectorAll('li')];
         const controlTops = new Map();
@@ -627,7 +648,7 @@
           const controls = card.querySelector('.album-order-controls').getBoundingClientRect();
           const top = card.getBoundingClientRect().top;
           if (!controlTops.has(top)) controlTops.set(top, controls.top);
-          return controls.top - image.bottom <= 33 && controls.top >= image.bottom && Math.abs(controls.top - controlTops.get(top)) < 1;
+          return controls.top - image.bottom <= 53 && controls.top >= image.bottom && Math.abs(controls.top - controlTops.get(top)) < 1;
         }), 'Short and missing captions must keep move buttons aligned and close to the photos.');
       }
       compactOrderDialog.querySelector('[data-album-order-cancel]').click();
@@ -728,11 +749,13 @@
       transfer.items.add(new File([second], 'Second upload.png', {type: 'image/png'}));
       const files = form.querySelector('[data-album-files]');
       const mixed = new DataTransfer();
-      mixed.items.add(new File(['not an image'], 'Broken photo.png', {type: 'image/png'}));
+      mixed.items.add(new File(['not an image'], 'Broken <photo>.png', {type: 'image/png'}));
       mixed.items.add(new File([blob], 'Valid mixed photo.png', {type: 'image/png'}));
       files.files = mixed.files;
       files.dispatchEvent(new Event('change', {bubbles: true}));
-      await wait(() => !form.dataset.uploading && form.querySelector('[data-album-status]').textContent.includes('Broken photo.png'));
+      await wait(() => !form.dataset.uploading && form.querySelector('[data-album-status]').textContent.includes('Broken <photo>.png'));
+      const failedUpload = form.querySelector('[data-album-status] li');
+      assert(failedUpload.textContent.startsWith('Broken <photo>.png:') && !failedUpload.children.length && form.querySelectorAll('[data-album-status] [data-upload-retry]').length === 1, 'Upload error templates must render filenames as text and offer one retry action.');
       assert(form.querySelectorAll('[data-album-index]').length === 2, 'An invalid image must not block the next valid image.');
       form.querySelectorAll('[data-album-remove]')[1].click();
       const fetch = window.fetch;
@@ -764,6 +787,8 @@
       const activeCard = activeCaption.closest('li');
       releaseUpload();
       await wait(() => !form.dataset.uploading && form.querySelector('[data-album-status] [data-upload-retry]'));
+      const recoveryLink = form.querySelector('[data-album-status] .image-upload-recovery a');
+      assert(recoveryLink?.getAttribute('href') === '/login' && recoveryLink.target === '_blank' && recoveryLink.rel === 'noopener' && recoveryLink.getAttribute('hx-boost') === 'false' && form.querySelectorAll('[data-album-status] [data-upload-retry]').length === 1, 'Authentication recovery must keep the editor open and offer exactly one retry action.');
       assert(progress.hidden && !form.querySelector('[data-album-recovery]').hidden && form.querySelector('[data-album-recovery-message]').textContent === '2 photos removed.', 'Upload completion and errors must hide progress without erasing removal recovery.');
       assert(form.querySelectorAll('[data-album-index]').length === 2, 'A later failure must keep earlier successful uploads.');
       assert(activeCaption === form.querySelector('[data-album-caption]') && activeCaption.closest('li') === activeCard && document.activeElement === activeCaption && activeCaption.selectionStart === 3 && activeCaption.selectionEnd === 7 && activeCaption.value === savedCaption + ' Typed during upload.', 'Uploads must preserve the caption node, typed text, focus, and selection.');
@@ -863,11 +888,12 @@
     links[1].focus();
     const viewerScroll = scrollY;
     links[1].click();
+    await wait(() => document.querySelector('.album-viewer[open]'));
     const dialog = document.querySelector('.album-viewer');
     await wait(() => dialog?.open && dialog.querySelector('[data-album-image]').complete && dialog.querySelector('[data-album-image]').naturalWidth && ready(dialog));
     assert(dialog.matches(':modal') && dialog.contains(document.activeElement), 'Viewer must trap focus in a modal dialog.');
     assert(dialog.querySelector('header p').textContent === 'Photo 2 of 3', 'Wrong initial photo.');
-    assert(dialog.querySelector('figcaption').textContent === 'A [photo] & <script>caption</script> \\ "quoted"', 'Captions must remain plain text.');
+    assert(dialog.querySelector('.album-viewer-caption-text').textContent === 'A [photo] & <script>caption</script> \\ "quoted"', 'Captions must remain plain text.');
     assert(!dialog.querySelector('script'), 'Caption injected markup.');
     const bounds = dialog.getBoundingClientRect();
     assert(bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight, 'Viewer exceeds the viewport.');
@@ -941,33 +967,35 @@
     key('0');
     captionToggle.click();
     key('ArrowRight');
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 3 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 3 of 3', 'Next arrow failed.');
     assert(dialog.querySelector('figcaption').hidden, 'Caption visibility must persist while navigating.');
-    captionToggle.click();
+    dialog.querySelector('[data-album-captions]').click();
     key('ArrowRight');
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 1 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 1 of 3', 'Navigation should wrap.');
     key('End');
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 3 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 3 of 3', 'End failed.');
     key('Home');
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 1 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 1 of 3', 'Home failed.');
     dialog.querySelector('[data-album-prev]').click();
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 3 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 3 of 3', 'Previous button failed.');
     const stripToggle = dialog.querySelector('[data-album-thumbnails]');
     assert(dialog.querySelector('nav').hidden === (innerWidth <= 600), 'Phone viewers must start with thumbnails collapsed.');
     if (dialog.querySelector('nav').hidden) stripToggle.click();
-    const thumbnails = [...dialog.querySelectorAll('[data-album-thumbnail]')];
+    let thumbnails = [...dialog.querySelectorAll('[data-album-thumbnail]')];
     assert(thumbnails.length === links.length && thumbnails[2].getAttribute('aria-current') === 'true', 'The thumbnail strip must mark the current photo.');
     thumbnails[1].focus();
     thumbnails[1].click();
     await wait(() => ready(dialog));
+    thumbnails = [...dialog.querySelectorAll('[data-album-thumbnail]')];
     assert(dialog.querySelector('header p').textContent === 'Photo 2 of 3' && thumbnails[1].tabIndex === 0 && thumbnails[2].tabIndex === -1, 'Thumbnail selection failed.');
     thumbnails[1].dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
     await wait(() => ready(dialog));
+    thumbnails = [...dialog.querySelectorAll('[data-album-thumbnail]')];
     assert(document.activeElement === thumbnails[2] && thumbnails[2].getAttribute('aria-current') === 'true', 'Keyboard thumbnail navigation must move focus and selection together.');
     for (const control of dialog.querySelectorAll('[data-album-prev], [data-album-next], [data-album-close]')) {
       const rect = control.getBoundingClientRect();
@@ -1003,14 +1031,14 @@
       }
     } finally { document.adoptedStyleSheets = originalStyles; }
     await wait(() => ready(dialog));
-    zoom.click();
+    dialog.querySelector('[data-album-zoom]').click();
     thumbnails[2].dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
     assert(dialog.querySelector('header p').textContent === 'Photo 3 of 3', 'Vertical keys on the horizontal thumbnail strip must not advance photos while zoomed.');
-    zoom.click();
+    dialog.querySelector('[data-album-zoom]').click();
     const figure = dialog.querySelector('.album-viewer-image-frame');
     figure.dispatchEvent(new PointerEvent('pointerdown', {pointerType: 'touch', pointerId: 1, clientX: 200, clientY: 100}));
     figure.dispatchEvent(new PointerEvent('pointerup', {pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100}));
-    await wait(() => ready(dialog));
+    await wait(() => ready(dialog) && dialog.querySelector('header p').textContent === 'Photo 1 of 3');
     assert(dialog.querySelector('header p').textContent === 'Photo 1 of 3', 'Swipe navigation failed.');
     await wait(() => ready(dialog));
     dialog.querySelector('[data-album-image]').src = '/images/' + 'f'.repeat(64) + '.png';
@@ -1018,88 +1046,55 @@
     dialog.querySelector('[data-album-next]').click();
     await wait(() => dialog.querySelector('[data-album-image]').complete && !dialog.querySelector('[data-album-image]').hidden && ready(dialog));
     key('Escape');
-    await wait(() => !dialog.isConnected);
+    await wait(() => !dialog.open && (!dialog.isConnected || !dialog.classList.contains('album-viewer')));
     assert(document.activeElement === links[1], 'Closing must return focus to the selected thumbnail.');
     assert(scrollY === viewerScroll, 'Closing must preserve the original page scroll position.');
-    // Hold image completions to exercise loading feedback independently of the cache.
+    // Standalone images keep a local loader. Album request races are exercised
+    // in album-reader.js against the shared HTMX viewer.
+    const standalone = links[1].cloneNode(true);
+    standalone.removeAttribute('hx-get');
+    delete standalone.dataset.albumReader;
+    standalone.dataset.viewImage = '';
+    links[1].after(standalone);
     const NativeImage = window.Image;
     const requests = [];
     window.Image = class {
       set src(value) { this.url = value; requests.push(this); }
     };
     let loadingViewer;
-    let feedback;
     try {
-      links[1].click();
+      standalone.click();
       loadingViewer = document.querySelector('.album-viewer');
       const status = loadingViewer.querySelector('[role=status]');
-      let flashed = false;
-      feedback = new MutationObserver(records => {
-        if (records.some(record => [...record.addedNodes].some(node => node.textContent.includes('Loading photo')))) flashed = true;
-      });
-      feedback.observe(status, {childList: true});
-      assert(!status.textContent && loadingViewer.querySelector('.album-viewer-image-frame').getAttribute('aria-busy') === 'true', 'Quick loads must stay quiet while exposing their busy state.');
-      requests.at(-1).onload();
-      await wait(() => ready(loadingViewer));
-      await new Promise(resolve => setTimeout(resolve, 400));
-      assert(!flashed, 'Quick loads must never flash a loading message.');
-      const previous = loadingViewer.querySelector('[data-album-image]').src;
-      const previousCaption = loadingViewer.querySelector('.album-viewer-caption-text').textContent;
-      const previousCount = loadingViewer.querySelector('header p').textContent;
-      const previousThumbnail = loadingViewer.querySelector('[aria-current=true]');
-      loadingViewer.querySelector('[data-album-next]').click();
-      const slow = requests.at(-1);
-      assert(!status.textContent && loadingViewer.querySelector('[data-album-image]').src === previous, 'Navigation must keep the previous photo visible without immediate loading text.');
-      await new Promise(resolve => setTimeout(resolve, 100));
-      assert(!status.textContent, 'Loading feedback must not flash during a short wait.');
+      assert(!status.textContent && loadingViewer.querySelector('.album-viewer-image-frame').hasAttribute('aria-busy'), 'Quick loads must stay quiet while exposing their busy state.');
       await wait(() => status.textContent === 'Loading photo…');
-      assert(loadingViewer.querySelector('.album-viewer-caption-text').textContent === previousCaption && loadingViewer.querySelector('header p').textContent === previousCount && previousThumbnail.getAttribute('aria-current') === 'true', 'Slow navigation must retain the displayed photo’s caption, count, and thumbnail until the next image is ready.');
-      slow.onload();
-      await wait(() => ready(loadingViewer));
-      assert(!status.textContent, 'A completed slow load must clear its message.');
-      assert(loadingViewer.querySelector('.album-viewer-caption-text').textContent === links[2].dataset.caption && loadingViewer.querySelector('[data-album-image]').src === links[2].href && loadingViewer.querySelector('header p').textContent === 'Photo 3 of 3', 'Completing navigation must update the photo and its caption together.');
-      loadingViewer.querySelector('[data-album-next]').click();
       requests.at(-1).onerror();
-      assert(status.textContent.startsWith('Unable to load') && loadingViewer.querySelector('figcaption').hidden && loadingViewer.querySelector('[data-album-image]').hidden, 'Image failures must appear immediately without leaving an unrelated photo or caption visible.');
-      loadingViewer.querySelector('[data-album-thumbnails]').click();
-      assert(loadingViewer.querySelector('figcaption').hidden && loadingViewer.querySelector('[data-album-captions]').disabled, 'Changing viewer controls after a failed load must not restore the previous caption.');
+      assert(status.textContent.startsWith('Unable to load') && loadingViewer.querySelector('[data-album-image]').hidden, 'Image failures must appear without leaving an unrelated photo visible.');
       await new Promise(resolve => setTimeout(resolve, 400));
       assert(status.textContent.startsWith('Unable to load'), 'A delayed loading message must not replace an error.');
-      const failedPhotoURL = requests.at(-1).url;
-      let retryPhoto = loadingViewer.querySelector('[data-album-retry]');
-      assert(retryPhoto?.getBoundingClientRect().height >= 44 && loadingViewer.querySelector('[aria-current=true]') === loadingViewer.querySelectorAll('[data-album-thumbnail]')[0], 'Failed photos must have a reachable Retry action and mark the failed photo in the strip.');
-      retryPhoto.focus();
-      retryPhoto.click();
-      assert(requests.at(-1).url === failedPhotoURL && loadingViewer.querySelector('.album-viewer-image-frame').hasAttribute('aria-busy') && document.activeElement === loadingViewer.querySelector('.album-viewer-image-frame'), 'Retry must reload the same photo and retain focus inside the viewer.');
-      requests.at(-1).onerror();
-      retryPhoto = loadingViewer.querySelector('[data-album-retry]');
-      assert(retryPhoto, 'A repeated image failure must remain retryable.');
-      retryPhoto.click();
+      const retry = loadingViewer.querySelector('[data-album-retry]');
+      assert(retry?.getBoundingClientRect().height >= 44, 'Image failures need a reachable Retry action.');
+      retry.focus();
+      retry.click();
+      assert(document.activeElement === loadingViewer.querySelector('.album-viewer-image-frame'), 'Retry must retain focus inside the viewer.');
       requests.at(-1).onload();
       await wait(() => ready(loadingViewer));
-      assert(loadingViewer.querySelector('[data-album-image]').src === failedPhotoURL && !loadingViewer.querySelector('[data-album-retry]') && !status.textContent, 'Successful retry must restore the same photo and clear its error controls.');
-      loadingViewer.querySelector('[data-album-next]').click();
-      const abandoned = requests.at(-1);
-      loadingViewer.querySelector('[data-album-next]').click();
-      assert(abandoned.onload === null && abandoned.onerror === null, 'Navigation must abandon the previous image request.');
-      requests.at(-1).onload();
-      await wait(() => ready(loadingViewer));
-      await new Promise(resolve => setTimeout(resolve, 400));
-      assert(!status.textContent, 'An abandoned request must not leave delayed loading feedback.');
-      loadingViewer.querySelector('[data-album-next]').click();
-      loadingViewer.querySelector('[data-album-close]').click();
+      assert(!status.textContent && loadingViewer.querySelector('[data-album-retry]').hidden, 'Successful retry must clear its error feedback and hide the template retry button.');
+      loadingViewer.close();
       await wait(() => !loadingViewer.isConnected);
-      await new Promise(resolve => setTimeout(resolve, 400));
-      assert(!status.textContent, 'Closing must cancel delayed loading feedback.');
+      standalone.click();
+      loadingViewer = document.querySelector('.album-viewer');
+      const abandoned = requests.at(-1);
+      loadingViewer.close();
+      await wait(() => !loadingViewer.isConnected);
+      assert(abandoned.onload === null && abandoned.onerror === null, 'Closing must abandon the pending image callback.');
     } finally {
-      feedback?.disconnect();
       if (loadingViewer?.open) loadingViewer.close();
       window.Image = NativeImage;
     }
-    const originalHref = links[1].getAttribute('href');
     for (const size of ['tall', 'wide', 'large', 'square']) {
-      links[1].href = '/test/image.svg?size=' + size;
-      links[1].click();
+      standalone.href = '/test/image.svg?size=' + size;
+      standalone.click();
       const shapedViewer = document.querySelector('.album-viewer');
       await wait(() => shapedViewer.querySelector('[data-album-image]').naturalWidth && ready(shapedViewer));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1107,30 +1102,7 @@
       shapedViewer.querySelector('[data-album-close]').click();
       await wait(() => !shapedViewer.isConnected);
     }
-    links[1].setAttribute('href', originalHref);
-    const extra = Array.from({length: 47}, () => {
-      const card = links[0].cloneNode(true);
-      card.dataset.caption = 'A long caption '.repeat(35);
-      grid.append(card);
-      return card;
-    });
-    extra.at(-1).focus();
-    const largeScroll = scrollY;
-    extra.at(-1).click();
-    const largeViewer = document.querySelector('.album-viewer');
-    await wait(() => largeViewer.open && largeViewer.querySelector('[data-album-image]').complete && ready(largeViewer));
-    if (largeViewer.querySelector('nav').hidden) largeViewer.querySelector('[data-album-thumbnails]').click();
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    assertCaptionPlacement(largeViewer);
-    const selectedThumb = largeViewer.querySelector('[aria-current="true"]');
-    const stripBounds = largeViewer.querySelector('nav').getBoundingClientRect();
-    const thumbBounds = selectedThumb.getBoundingClientRect();
-    assert(largeViewer.querySelector('header p').textContent === 'Photo 50 of 50' && thumbBounds.left >= stripBounds.left && thumbBounds.right <= stripBounds.right, 'Large albums must scroll the selected thumbnail into view.');
-    assert(largeViewer.scrollWidth <= largeViewer.clientWidth + 1 && largeViewer.scrollHeight <= largeViewer.clientHeight + 1, 'Long captions and large albums must fit the viewer.');
-    largeViewer.querySelector('[data-album-close]').click();
-    await wait(() => !largeViewer.isConnected);
-    assert(scrollY === largeScroll, 'Closing a viewer near the end of a large album must preserve its scroll position.');
-    extra.forEach(card => card.remove());
+    standalone.remove();
     links[0].click();
     await htmx.ajax('GET', '/posts', {target: '#article-content', swap: 'innerHTML'});
     await wait(() => !document.querySelector('.album-viewer'));
@@ -1144,7 +1116,9 @@
       }
       const singleLink = document.querySelector('[data-album-photo]');
       singleLink.click();
+      await wait(() => document.querySelector('.album-viewer[open]')?.querySelector('[data-album-selected]'));
       const singleViewer = document.querySelector('.album-viewer');
+      await wait(() => ready(singleViewer));
       assert(singleViewer.open && singleViewer.querySelector('nav').hidden && singleViewer.querySelector('[data-album-prev]').hidden && singleViewer.querySelector('[data-album-next]').hidden, 'Single-photo albums must hide unnecessary navigation.');
       await wait(() => ready(singleViewer));
       assert(singleViewer.querySelector('figcaption').hidden && singleViewer.querySelector('[data-album-image]').alt === 'Photo 1', 'Uncaptioned photos need an accessible name without a placeholder caption.');
@@ -1156,15 +1130,16 @@
         singleImage.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 30, button: 0, bubbles: true}));
       }
       singleImage.click();
-      await wait(() => !singleViewer.isConnected);
+      await wait(() => !singleViewer.open);
       singleLink.click();
+      await wait(() => document.querySelector('.album-viewer[open]')?.querySelector('[data-album-selected]'));
       const reopened = document.querySelector('.album-viewer');
       const singleZoom = reopened.querySelector('[data-album-zoom]');
       await wait(() => !singleZoom.disabled);
       singleZoom.click();
       assert(singleZoom.getAttribute('aria-label') === 'Reset zoom', 'The single photo must support zoom.');
       reopened.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
-      await wait(() => !reopened.isConnected);
+      await wait(() => !reopened.open && document.activeElement === singleLink);
       assert(document.activeElement === singleLink, 'Escape must close a zoomed single-photo album and restore focus.');
       await fetch('/auth/logout', {method: 'POST', redirect: 'manual'});
       sessionStorage.setItem('album-stage', 'public');

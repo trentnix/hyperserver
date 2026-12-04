@@ -154,8 +154,11 @@ func (m *module) page(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
+	if m.renderAlbumViewer(w, r, p.Markdown) {
+		return
+	}
 
-	html, err := m.renderWriting(r.Context(), p.Markdown, relatedContentID("page", p.ID))
+	html, err := m.renderWriting(r.Context(), p.Markdown, relatedContentID("page", p.ID), albumRenderer{URL: p.URL()})
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this page.", err, http.StatusInternalServerError)
 		return

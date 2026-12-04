@@ -1,0 +1,10 @@
+<section class="photo-album" data-album-id="{{ .ID }}" aria-label="Photo album">
+  <h2>Photos</h2>
+  {{/* An unmatched form ID excludes the payload from an enclosing editor form. hx-include submits it explicitly. */}}
+  {{ with .PreviewSource }}<input type="hidden" name="albumPreview" value="{{ . }}" form="album-preview-payload">{{ end }}
+  <div class="photo-album-grid">
+    {{ range .Photos }}
+    <a href="/images/{{ .ID }}" data-album-photo data-caption="{{ .Caption }}" hx-boost="false"{{ if .ViewerURL }} data-album-reader {{ if $.Preview }}hx-post="{{ .ViewerURL }}" hx-include="closest .photo-album"{{ else }}hx-get="{{ .ViewerURL }}"{{ end }} hx-target="#album-reader-content" hx-swap="innerHTML show:none settle:0" hx-sync="#album-reader:replace"{{ end }}><figure><img src="/images/{{ .ID }}?variant=thumbnail" alt="{{ .Label }}" loading="lazy" decoding="async">{{ with .Caption }}<figcaption>{{ . }}</figcaption>{{ end }}</figure></a>
+    {{ end }}
+  </div>
+</section>

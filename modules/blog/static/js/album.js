@@ -1,5 +1,12 @@
 import {enableAlbumGestures} from './album-gestures.js';
 
+function viewerStatus(dialog, message, retry = false) {
+  const status = dialog.querySelector('.album-viewer-status');
+  status.hidden = !message;
+  status.querySelector('[data-album-feedback]').textContent = message;
+  status.querySelector('[data-album-retry]').hidden = !retry;
+}
+
 function enableMarkdownImageLinks(root) {
   const template = document.querySelector('#markdown-image-link-template');
   if (!template || typeof HTMLDialogElement === 'undefined') return;
@@ -18,7 +25,7 @@ function enableMarkdownImageLinks(root) {
 document.addEventListener('htmx:after:process', event => enableMarkdownImageLinks(event.target.parentElement || event.target));
 enableMarkdownImageLinks(document);
 
-function fadeImageTools(dialog, tools, openEvent) {
+function fadeImageTools(dialog, tools, openEvent, signal) {
   let mouse = openEvent.pointerType === 'mouse' || (!openEvent.pointerType && openEvent.detail > 0 && matchMedia('(pointer: fine)').matches);
   let timer;
   function reveal(withMouse = mouse) {
@@ -30,11 +37,11 @@ function fadeImageTools(dialog, tools, openEvent) {
     }, 3000);
   }
   const pointer = event => reveal(event.pointerType === 'mouse');
-  dialog.addEventListener('pointermove', pointer);
-  dialog.addEventListener('pointerdown', pointer);
-  dialog.addEventListener('keydown', () => reveal(false));
-  dialog.addEventListener('wheel', () => reveal(), {passive: true});
-  dialog.addEventListener('close', () => clearTimeout(timer), {once: true});
+  dialog.addEventListener('pointermove', pointer, {signal});
+  dialog.addEventListener('pointerdown', pointer, {signal});
+  dialog.addEventListener('keydown', () => reveal(false), {signal});
+  dialog.addEventListener('wheel', () => reveal(), {passive: true, signal});
+  signal.addEventListener('abort', () => clearTimeout(timer), {once: true});
   return reveal;
 }
 
@@ -43,73 +50,70 @@ function fadeImageTools(dialog, tools, openEvent) {
 (() => {
   let active;
   let activeSource;
-  document.addEventListener('click', event => {
+  let dispose = () => {};
+  function openViewer(event, reader) {
     const opener = event.target.closest('[data-album-photo], [data-view-image]');
-    if (!opener || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!opener || (!reader && !opener.hasAttribute('data-view-image')) || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const standalone = opener.hasAttribute('data-view-image');
     const source = standalone ? opener : opener.closest('.photo-album, [data-album-editor]');
     const template = document.querySelector('#album-viewer-template');
     if (!source || !template || typeof HTMLDialogElement === 'undefined') return;
-    event.preventDefault();
-    active?.close();
-    const scroll = {x: scrollX, y: scrollY};
-    const photos = standalone ? [opener] : [...source.querySelectorAll('[data-album-photo]')];
-    let index = photos.indexOf(opener);
-    const photoCount = () => standalone ? '' : `Photo ${index + 1} of ${photos.length}`;
-    let captionsVisible = true;
-    let captionExpanded = false;
-    let thumbnailsVisible = !matchMedia('(max-width: 600px)').matches;
+    if (!reader) event.preventDefault();
+    if (!reader) active?.close();
+    const scroll = reader ? readerScroll : {x: scrollX, y: scrollY};
+    const renderedRequest = readerRequest;
+    const ownsStatus = () => !reader || readerRequest === renderedRequest;
+    const total = reader ? Number(reader.querySelector('[data-album-count]').dataset.albumCount) : 1;
+    const index = reader ? Number(reader.querySelector('[data-album-selected]').dataset.albumSelected) - 1 : 0;
     let request = 0;
     let pending;
-    let neighbors = [];
     let loading = true;
     let loadingTimer;
-    const dialog = template.content.firstElementChild.cloneNode(true);
+    const dialog = reader || template.content.firstElementChild.cloneNode(true);
+    const events = new AbortController();
     const header = dialog.querySelector('header');
-    const count = header.querySelector('p');
     const zoom = dialog.querySelector('[data-album-zoom]');
     const captionToggle = dialog.querySelector('[data-album-captions]');
     const thumbnailsToggle = dialog.querySelector('[data-album-thumbnails]');
-    thumbnailsToggle.hidden = photos.length < 2;
+    let captionsVisible = captionToggle.getAttribute('aria-pressed') !== 'false';
+    let thumbnailsVisible = thumbnailsToggle.hasAttribute('aria-pressed') ? thumbnailsToggle.getAttribute('aria-pressed') === 'true' : !matchMedia('(max-width: 600px)').matches;
+    captionToggle.hidden = false;
+    captionToggle.disabled = false;
+    thumbnailsToggle.disabled = false;
+    thumbnailsToggle.hidden = total < 2;
     const close = dialog.querySelector('[data-album-close]');
-    close.addEventListener('click', () => dialog.close());
     function label(button, text) { button.setAttribute('aria-label', text); button.title = text; }
-    const singleImage = photos.length === 1;
+    const singleImage = total === 1;
+    dialog.classList.toggle('album-viewer-single', singleImage);
+    label(close, singleImage ? 'Collapse image' : 'Close album');
+    dialog.querySelector('.album-viewer-tools').removeAttribute('data-idle');
     let revealTools;
     if (singleImage) {
-      dialog.classList.add('album-viewer-single');
       const tools = header.querySelector('.album-viewer-tools');
-      dialog.append(tools);
-      revealTools = fadeImageTools(dialog, tools, event);
-      header.hidden = true;
-      captionToggle.hidden = !opener.dataset.caption;
-      const icon = close.querySelector('path');
-      icon.setAttribute('d', icon.dataset.collapsePath);
-      label(close, 'Collapse image');
+      revealTools = fadeImageTools(dialog, tools, event, events.signal);
+      captionToggle.hidden = reader ? !dialog.querySelector('.album-viewer-caption-text').textContent : !opener.dataset.caption;
     }
     if (standalone) {
       dialog.setAttribute('aria-label', 'Image viewer');
     }
     const figure = dialog.querySelector('figure');
-    figure.classList.toggle('album-viewer-with-captions', photos.some(photo => photo.dataset.caption));
+    if (!reader) figure.classList.toggle('album-viewer-with-captions', Boolean(opener.dataset.caption));
     const frame = dialog.querySelector('.album-viewer-image-frame');
     frame.toggleAttribute('data-dismiss-on-tap', singleImage);
     const image = dialog.querySelector('[data-album-image]');
     const caption = dialog.querySelector('figcaption');
     const captionText = caption.querySelector('.album-viewer-caption-text');
-    const moreCaption = caption.querySelector('[data-album-caption-more]');
-    moreCaption.remove();
-    function setCaptionExpanded(expanded, focus = false) {
-      captionExpanded = expanded;
-      caption.classList.toggle('album-viewer-caption-expanded', expanded);
-      captionText.tabIndex = expanded ? 0 : -1;
-      moreCaption.setAttribute('aria-expanded', String(expanded));
-      moreCaption.textContent = expanded ? 'Show less' : 'Read full caption';
-      positionCaption();
-      if (focus) (expanded ? captionText : moreCaption.isConnected ? moreCaption : caption).focus({preventScroll: true});
-    }
-    moreCaption.addEventListener('click', () => setCaptionExpanded(!captionExpanded, true));
-    const status = dialog.querySelector('.album-viewer-status');
+    const captionDetails = caption.querySelector('details');
+    captionDetails.addEventListener('toggle', positionCaption, {signal: events.signal});
+    const retry = dialog.querySelector('[data-album-retry]');
+    retry.addEventListener('click', () => {
+      frame.focus({preventScroll: true});
+      if (reader) {
+        beginImageLoad();
+        image.hidden = false;
+        image.src = image.src;
+      } else show(index);
+    }, {signal: events.signal});
     function positionCaption() {
       if (!image.naturalWidth || !image.naturalHeight) return;
       const box = image.getBoundingClientRect();
@@ -125,49 +129,25 @@ function fadeImageTools(dialog, tools, openEvent) {
       caption.style.left = left - container.left + 'px';
       caption.style.top = bottom - container.top + 8 + 'px';
       caption.style.width = Math.max(0, right - left) + 'px';
-      caption.classList.remove('album-viewer-caption-truncated');
-      const available = parseFloat(getComputedStyle(caption).maxHeight);
-      const truncated = !caption.hidden && (captionExpanded || captionText.scrollHeight > available + 1);
-      caption.classList.toggle('album-viewer-caption-truncated', truncated);
-      if (truncated && !moreCaption.isConnected) caption.append(moreCaption);
-      if (!truncated && moreCaption.isConnected) {
-        if (document.activeElement === moreCaption) caption.focus({preventScroll: true});
-        moreCaption.remove();
-      }
-      if (captionExpanded) {
+      if (captionDetails.open) {
         const top = Math.min(bottom + 8, container.bottom - 8 - caption.getBoundingClientRect().height);
         caption.style.top = Math.max(8, top - container.top) + 'px';
       }
     }
     const captionLayout = new ResizeObserver(positionCaption);
     captionLayout.observe(frame);
-    image.addEventListener('load', positionCaption);
+    image.addEventListener('load', positionCaption, {signal: events.signal});
     const navigation = dialog.querySelector('.album-viewer-thumbnails');
-    const thumbnails = (photos.length > 1 ? photos : []).map((photo, position) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.albumThumbnail = '';
-      button.setAttribute('aria-label', `Photo ${position + 1}${photo.dataset.caption ? ': ' + photo.dataset.caption : ''}`);
-      const preview = document.createElement('img');
-      preview.src = photo.querySelector('img').src;
-      preview.alt = '';
-      preview.loading = 'lazy';
-      const number = document.createElement('span');
-      number.textContent = position + 1;
-      button.append(preview, number);
-      button.addEventListener('click', () => show(position));
-      navigation.append(button);
-      return button;
-    });
+    const thumbnails = [...navigation.querySelectorAll('[data-album-thumbnail]')];
     function scrollThumbnail() {
       if (dialog.open && !navigation.hidden) thumbnails[index].scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
     function presentation() {
       caption.hidden = image.hidden || !captionsVisible || !captionText.textContent;
       captionToggle.disabled = image.hidden || !captionText.textContent;
-      captionToggle.setAttribute('aria-pressed', String(captionsVisible && Boolean(captionText.textContent)));
+      captionToggle.setAttribute('aria-pressed', String(captionsVisible));
       captionToggle.title = !captionText.textContent ? 'No caption for this photo' : captionsVisible ? 'Hide captions' : 'Show captions';
-      navigation.hidden = !thumbnailsVisible || photos.length < 2;
+      navigation.hidden = !thumbnailsVisible || total < 2;
       thumbnailsToggle.setAttribute('aria-pressed', String(thumbnailsVisible));
       thumbnailsToggle.title = thumbnailsVisible ? 'Hide thumbnails' : 'Show thumbnails';
       scrollThumbnail();
@@ -175,20 +155,30 @@ function fadeImageTools(dialog, tools, openEvent) {
     }
     const gestures = enableAlbumGestures(frame, image, {
       enabled: () => !loading,
-      navigate: direction => { if (photos.length > 1) show(index + direction); },
+      navigate: direction => { if (total > 1) show(index + direction); },
       dismiss: singleImage ? () => dialog.close() : undefined,
       changed: scale => {
         label(zoom, scale > 1 ? 'Reset zoom' : 'Zoom in');
         positionCaption();
       }
     });
-    image.addEventListener('load', gestures.refresh);
-    zoom.addEventListener('click', () => gestures.zoom(gestures.scale > 1 ? 1 : 2));
-    captionToggle.addEventListener('click', () => { captionsVisible = !captionsVisible; if (!captionsVisible) setCaptionExpanded(false); presentation(); });
-    thumbnailsToggle.addEventListener('click', () => { thumbnailsVisible = !thumbnailsVisible; presentation(); });
+    image.addEventListener('load', gestures.refresh, {signal: events.signal});
+    zoom.addEventListener('click', () => gestures.zoom(gestures.scale > 1 ? 1 : 2), {signal: events.signal});
+    captionToggle.addEventListener('click', () => { captionsVisible = !captionsVisible; if (!captionsVisible) captionDetails.open = false; presentation(); }, {signal: events.signal});
+    thumbnailsToggle.addEventListener('click', () => { thumbnailsVisible = !thumbnailsVisible; presentation(); }, {signal: events.signal});
     function clearLoadingMessage() {
       clearTimeout(loadingTimer);
-      status.textContent = '';
+      if (ownsStatus()) viewerStatus(dialog, '');
+    }
+    function beginImageLoad() {
+      clearLoadingMessage();
+      loading = true;
+      zoom.disabled = true;
+      frame.setAttribute('aria-busy', 'true');
+      // Keep quick loads quiet, including retries. Slow loads need feedback.
+      loadingTimer = setTimeout(() => {
+        if (loading && dialog.open && ownsStatus()) viewerStatus(dialog, 'Loading photo…');
+      }, 300);
     }
     function failed() {
       clearLoadingMessage();
@@ -197,85 +187,57 @@ function fadeImageTools(dialog, tools, openEvent) {
       image.hidden = true;
       caption.hidden = true;
       captionToggle.disabled = true;
-      count.textContent = photoCount();
-      thumbnails.forEach((button, position) => {
-        button.tabIndex = position === index ? 0 : -1;
-        if (position === index) button.setAttribute('aria-current', 'true');
-        else button.removeAttribute('aria-current');
-      });
       scrollThumbnail();
       zoom.disabled = true;
-      frame.removeAttribute('aria-busy');
-      status.textContent = 'Unable to load this photo.';
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'album-viewer-retry';
-      retry.dataset.albumRetry = '';
-      retry.textContent = 'Retry';
-      retry.addEventListener('click', () => { frame.focus({preventScroll: true}); show(index); });
-      status.append(retry);
+      if (ownsStatus()) frame.removeAttribute('aria-busy');
+      if (!ownsStatus()) return;
+      viewerStatus(dialog, 'Unable to load this photo.', true);
     }
-    image.addEventListener('error', failed);
-    function show(next) {
-      index = (next + photos.length) % photos.length;
-      const selected = photos[index];
+    image.addEventListener('error', failed, {signal: events.signal});
+    function show(next, focusThumbnail = false) {
+      if (reader) {
+        const position = (next + thumbnails.length) % thumbnails.length;
+        if (focusThumbnail) thumbnails[position]?.focus({preventScroll: true});
+        thumbnails[position]?.click();
+        return;
+      }
       if (image.hidden) {
-        count.textContent = photoCount();
         caption.hidden = true;
         captionToggle.disabled = true;
       }
-      clearLoadingMessage();
-      frame.setAttribute('aria-busy', 'true');
-      loading = true;
-      zoom.disabled = true;
+      beginImageLoad();
       const currentRequest = ++request;
-      // Keep quick image changes quiet. Slow loads still need visible feedback.
-      loadingTimer = setTimeout(() => {
-        if (currentRequest === request && dialog.open && loading) status.textContent = 'Loading photo…';
-      }, 300);
       if (pending) pending.onload = pending.onerror = null;
       pending = new Image();
       pending.onload = () => {
         if (currentRequest !== request || !dialog.open) return;
         gestures.reset();
-        image.alt = standalone ? selected.querySelector('img').alt || 'Image' : selected.dataset.caption || `Photo ${index + 1}`;
-        image.src = selected.href;
+        image.alt = opener.querySelector('img').alt || 'Image';
+        image.src = opener.href;
         image.hidden = false;
-        setCaptionExpanded(false);
-        captionText.textContent = selected.dataset.caption || '';
+        captionDetails.open = false;
+        captionText.textContent = opener.dataset.caption || '';
+        captionDetails.querySelector('summary span').textContent = captionText.textContent;
         captionText.scrollTop = 0;
-        count.textContent = photoCount();
-        thumbnails.forEach((button, position) => {
-          button.tabIndex = position === index ? 0 : -1;
-          if (position === index) button.setAttribute('aria-current', 'true');
-          else button.removeAttribute('aria-current');
-        });
         presentation();
         loading = false;
         zoom.disabled = false;
         revealTools?.();
         clearLoadingMessage();
-        frame.removeAttribute('aria-busy');
-        // Only adjacent photos are prefetched. The browser owns its image cache.
-        neighbors = photos.length > 1 ? [...new Set([(index + 1) % photos.length, (index - 1 + photos.length) % photos.length])].map(position => {
-          const neighbor = new Image();
-          neighbor.src = photos[position].href;
-          return neighbor;
-        }) : [];
+        if (ownsStatus()) frame.removeAttribute('aria-busy');
       };
       pending.onerror = () => { if (currentRequest === request && dialog.open) failed(); };
-      pending.src = selected.href;
+      pending.src = opener.href;
     }
-    for (const [direction, selector] of [[-1, '[data-album-prev]'], [1, '[data-album-next]']]) {
-      const button = dialog.querySelector(selector);
-      button.hidden = photos.length < 2;
-      button.addEventListener('click', () => show(index + direction));
-    }
+    if (!reader) dialog.querySelectorAll('[data-album-prev], [data-album-next]').forEach(button => { button.hidden = true; });
     dialog.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.target.matches('input, textarea, select')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (captionExpanded) setCaptionExpanded(false, true);
+        if (captionDetails.open) {
+          captionDetails.open = false;
+          captionDetails.querySelector('summary').focus({preventScroll: true});
+        }
         else if (!singleImage && gestures.scale > 1) gestures.reset();
         else dialog.close();
         return;
@@ -295,19 +257,24 @@ function fadeImageTools(dialog, tools, openEvent) {
         gestures.pan(event.key === 'ArrowLeft' ? 60 : event.key === 'ArrowRight' ? -60 : 0, event.key === 'ArrowUp' ? 60 : event.key === 'ArrowDown' ? -60 : 0);
       } else if (!singleImage && !vertical) {
         event.preventDefault();
-        show(event.key === 'Home' ? 0 : event.key === 'End' ? photos.length - 1 : index + (event.key === 'ArrowRight' ? 1 : -1));
-        if (thumbnail) thumbnails[index].focus({preventScroll: true});
+        show(event.key === 'Home' ? 0 : event.key === 'End' ? total - 1 : index + (event.key === 'ArrowRight' ? 1 : -1), Boolean(thumbnail));
       }
-    });
-    dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
-    dialog.addEventListener('close', () => {
+    }, {signal: events.signal});
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); }, {signal: events.signal});
+    const cleanup = () => {
+      events.abort();
       ++request;
       clearLoadingMessage();
       if (pending) pending.onload = pending.onerror = null;
-      neighbors = [];
       gestures.destroy();
       captionLayout.disconnect();
-      dialog.remove();
+      if (dispose === cleanup) dispose = () => {};
+    };
+    dispose = cleanup;
+    dialog.addEventListener('close', () => {
+      cleanup();
+      if (reader?.open) return; // A queued close event must not clear a reopened reader.
+      if (!reader) dialog.remove();
       if (active === dialog) {
         active = null;
         activeSource = null;
@@ -316,13 +283,118 @@ function fadeImageTools(dialog, tools, openEvent) {
           window.scrollTo(scroll.x, scroll.y);
         }
       }
-    }, {once: true});
-    document.body.append(dialog);
+    }, {once: true, signal: events.signal});
+    if (!reader) document.body.append(dialog);
     active = dialog;
     activeSource = source;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     presentation();
-    show(index);
+    if (reader) {
+      const loaded = () => {
+        if (!image.naturalWidth) return;
+        loading = false;
+        image.hidden = false;
+        zoom.disabled = false;
+        clearLoadingMessage();
+        if (ownsStatus()) frame.removeAttribute('aria-busy');
+        presentation();
+        gestures.refresh();
+        revealTools?.();
+      };
+      image.addEventListener('load', loaded, {signal: events.signal});
+      beginImageLoad();
+      if (image.complete) image.naturalWidth ? loaded() : failed();
+    } else show(index);
+  }
+  document.addEventListener('click', event => {
+    if (!event.target.closest('[data-album-reader]')) openViewer(event);
+  });
+  const reader = document.querySelector('#album-reader-template')?.content.firstElementChild.cloneNode(true);
+  if (reader) document.body.append(reader);
+  const readerContent = reader?.querySelector('#album-reader-content');
+  let readerEvent, readerRequest, readerFocus, readerTimer, readerScroll;
+  const targetsReader = ctx => reader && ctx && (ctx.target === readerContent || ctx.target === '#album-reader-content');
+  const readerResponse = ctx => ctx.response?.status >= 200 && ctx.response.status < 300 && ctx.text?.includes('data-album-selected=');
+  document.addEventListener('htmx:config:request', event => {
+    const ctx = event.detail.ctx;
+    if (!targetsReader(ctx) || ctx.request.method !== 'POST') return;
+    const editor = ctx.sourceElement.closest('[data-album-editor]');
+    const source = editor ? editor.querySelector('textarea[name]').value : ctx.request.body.get('albumPreview');
+    // HTMX 4 collects the enclosing form too. Keep only this album's payload.
+    ctx.request.body = new FormData();
+    ctx.request.body.set('albumPreview', source);
+  });
+  document.addEventListener('htmx:before:request', event => {
+    const ctx = event.detail.ctx;
+    if (!targetsReader(ctx)) return;
+    readerRequest = ctx;
+    clearTimeout(readerTimer);
+    readerFocus = readerContent.contains(document.activeElement) ? document.activeElement.id : '';
+    if (!reader.open) {
+      active?.close();
+      dispose();
+      readerEvent = {target: ctx.sourceElement, button: 0};
+      readerScroll = {x: scrollX, y: scrollY};
+      reader.className = 'album-viewer';
+      const shell = document.querySelector('#album-viewer-template').content.firstElementChild.cloneNode(true);
+      shell.querySelectorAll('button:not([data-album-close])').forEach(button => { button.disabled = true; });
+      const header = shell.querySelector('header');
+      header.querySelector('p').id = 'album-reader-count';
+      reader.querySelector('header')?.remove();
+      reader.prepend(header);
+      readerContent.replaceChildren(...shell.querySelector('.album-viewer-content').childNodes);
+      reader.showModal();
+    }
+    reader.setAttribute('aria-busy', 'true');
+    reader.querySelector('.album-viewer-image-frame').setAttribute('aria-busy', 'true');
+    viewerStatus(reader, '');
+    readerTimer = setTimeout(() => { if (reader.open && readerRequest === ctx) viewerStatus(reader, 'Loading photo…'); }, 300);
+  });
+  document.addEventListener('htmx:before:swap', event => {
+    const ctx = event.detail.ctx;
+    if (!targetsReader(ctx)) return;
+    if (!reader.open || ctx !== readerRequest || !readerResponse(ctx)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    dispose();
+  }, {capture: true});
+  document.addEventListener('htmx:after:swap', event => {
+    if (!targetsReader(event.detail.ctx) || !reader.open) return;
+    openViewer(readerEvent, reader);
+    // Keep keyboard navigation on the equivalent control after a fragment swap.
+    if (readerFocus) reader.querySelector('#' + CSS.escape(readerFocus))?.focus({preventScroll: true});
+    if (!reader.contains(document.activeElement) || document.activeElement.disabled) reader.querySelector('.album-viewer-image-frame').focus({preventScroll: true});
+  });
+  document.addEventListener('htmx:error', event => {
+    if (readerRequest && event.detail.ctx === readerRequest) event.stopImmediatePropagation();
+  }, {capture: true});
+  document.addEventListener('htmx:finally:request', event => {
+    const ctx = event.detail.ctx;
+    if (ctx !== readerRequest || !reader.open) return;
+    clearTimeout(readerTimer);
+    reader.removeAttribute('aria-busy');
+    if (!readerResponse(ctx)) {
+      reader.querySelector('.album-viewer-image-frame').removeAttribute('aria-busy');
+      viewerStatus(reader, ctx.response?.status === 403 ? 'Your access may have expired. Close the viewer and sign in again to preview this album.' : ctx.response?.status === 404 ? 'This album is no longer available. Close the viewer and reload the page.' : 'Unable to load this photo. Close the viewer and try again.');
+    }
+  });
+  reader?.addEventListener('close', () => {
+    if (reader.open) return;
+    clearTimeout(readerTimer);
+    readerRequest?.request.abort();
+    readerRequest = null;
+    reader.removeAttribute('aria-busy');
+    reader.className = '';
+    reader.querySelector('header')?.remove();
+    readerContent.replaceChildren();
+    if (!active || active === reader) {
+      readerEvent?.target.focus({preventScroll: true});
+      if (readerScroll) window.scrollTo(readerScroll.x, readerScroll.y);
+    }
+    readerEvent = null;
+    readerScroll = null;
   });
   function navigationTarget(event) {
     const candidate = event.detail.ctx.target;
@@ -333,6 +405,7 @@ function fadeImageTools(dialog, tools, openEvent) {
   });
   document.addEventListener('htmx:before:swap', event => {
     if (active && navigationTarget(event)?.contains(activeSource)) active.close();
+    if (reader?.open && navigationTarget(event)?.contains(readerEvent?.target)) reader.close();
   });
   document.addEventListener('htmx:after:swap', () => {
     if (active && !activeSource.isConnected) active.close();

@@ -5,19 +5,15 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   const opener = document.activeElement;
   const dialog = document.querySelector('#media-browser-template').content.firstElementChild.cloneNode(true);
   const results = dialog.querySelector('[data-media-results]');
-  const feedback = dialog.querySelector('[data-media-status]');
-  feedback.removeAttribute('role');
-  const browseStatus = document.createElement('span');
-  browseStatus.className = 'media-browser-status';
-  const status = document.createElement('span');
-  status.className = 'media-browser-status';
-  feedback.append(browseStatus, status);
+  const browseStatus = dialog.querySelector('[data-media-browse-status]');
+  const status = dialog.querySelector('[data-media-choice-status]');
   const selection = new AbortController();
   const choices = new Map();
   const excludedIDs = new Set(excluded.map(path => path.split('/').pop()));
   let count;
   let limitNote;
   let confirm;
+  let confirming;
   let review;
   let reviewList;
   let reviewToggle;
@@ -26,6 +22,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   let browseScroll = 0;
   if (multiple) {
     dialog.classList.add('media-browser-multiple');
+    status.id = 'album-selection-status';
     dialog.querySelector('h2').textContent = 'Choose album photos';
     const controls = document.querySelector('#media-selection-template').content.cloneNode(true);
     count = controls.querySelector('[data-media-selection-count]');
@@ -65,32 +62,16 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     const focused = reviewList.contains(document.activeElement) ? document.activeElement.closest('[data-media-select]') : null;
     const focusedIndex = focused ? [...reviewList.children].indexOf(focused.closest('li')) : -1;
     reviewList.replaceChildren(...[...choices].map(([id, name]) => {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'media-card';
+      const item = document.querySelector('#media-selected-photo-template').content.firstElementChild.cloneNode(true);
+      const button = item.querySelector('[data-media-select]');
       button.dataset.mediaSelect = id;
-      button.setAttribute('aria-pressed', 'true');
       button.setAttribute('aria-label', 'Remove ' + name + ' from selection');
       button.disabled = choosing;
-      const image = document.createElement('img');
+      const image = item.querySelector('img');
       image.src = '/images/' + id + '?variant=thumbnail';
-      image.alt = '';
-      image.loading = 'lazy';
-      image.width = 240;
-      image.height = 160;
-      const check = document.createElement('span');
-      check.className = 'media-selection-check';
-      check.setAttribute('aria-hidden', 'true');
-      const caption = document.createElement('span');
-      caption.className = 'media-card-caption';
-      const filename = document.createElement('span');
-      filename.className = 'media-filename';
+      const filename = item.querySelector('.media-filename');
       filename.textContent = name;
       filename.title = name;
-      caption.append(filename);
-      button.append(image, check, caption);
-      item.append(button);
       return item;
     }));
     if (focusedIndex >= 0) {
@@ -133,20 +114,14 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
         else button.removeAttribute('aria-describedby');
       }
       if (!excludedIDs.has(id) && !button.querySelector('.media-selection-check')) {
-        const check = document.createElement('span');
-        check.className = 'media-selection-check';
-        check.setAttribute('aria-hidden', 'true');
-        button.prepend(check);
+        button.prepend(document.querySelector('#media-selection-check-template').content.cloneNode(true));
       }
       if (excludedIDs.has(id)) {
         button.classList.add('media-card-in-album');
         button.title = 'Added to album';
         button.setAttribute('aria-label', button.querySelector('.media-filename').textContent + ' — added to album, cannot be selected again');
         if (!button.querySelector('.media-album-badge')) {
-          const badge = document.createElement('span');
-          badge.className = 'media-album-badge';
-          badge.textContent = 'Added to album';
-          button.prepend(badge);
+          button.prepend(document.querySelector('#media-album-badge-template').content.cloneNode(true));
         }
       }
     }
@@ -162,7 +137,20 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
       (previousPhoto || results.querySelector('[data-media-select]:not(:disabled), [data-media-filters] input:not([type=hidden])') || dialog.querySelector('[data-close-dialog]')).focus();
     }
   }
+  dialog.addEventListener('htmx:config:request', event => {
+    if (event.detail.ctx.sourceElement !== confirm) return;
+    event.detail.ctx.request.body = new FormData();
+    for (const id of choices.keys()) event.detail.ctx.request.body.append('image', id);
+  });
   dialog.addEventListener('htmx:before:request', event => {
+    if (event.detail.ctx.sourceElement === confirm) {
+      if (choosing || choices.size === 0 || results.hasAttribute('aria-busy')) { event.preventDefault(); return; }
+      confirming = event.detail.ctx;
+      choosing = true;
+      updateChoices();
+      setMediaStatus(status, 'Checking selected photos…');
+      return;
+    }
     if (choosing) { event.preventDefault(); return; }
     browsing = event.detail.ctx;
     filtering = browsing.sourceElement.matches('[data-media-filters]');
@@ -173,15 +161,31 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   // Keep failed responses out of the gallery. This chooser owns its Retry
   // feedback, including requests whose source was removed while loading.
   document.addEventListener('htmx:before:swap', event => {
+    if (confirming && event.detail.ctx === confirming) {
+      if (!dialog.open || confirming.response?.status !== 200 || !confirming.text?.includes('data-album-selection-result')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
     if (!browsing || event.detail.ctx !== browsing || !(browsing.response?.status >= 400)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, {capture: true, signal: selection.signal});
   document.addEventListener('htmx:error', event => {
-    if (browsing && event.detail.ctx === browsing && browsing.text === undefined) event.stopImmediatePropagation();
+    if ((confirming && event.detail.ctx === confirming) || (browsing && event.detail.ctx === browsing && browsing.text === undefined)) event.stopImmediatePropagation();
   }, {capture: true, signal: selection.signal});
   // A search replaces its source form, so completion may dispatch on document.
   document.addEventListener('htmx:finally:request', event => {
+    if (confirming && event.detail.ctx === confirming) {
+      choosing = false;
+      if (dialog.open && (confirming.response?.status !== 200 || !confirming.text?.includes('data-album-selection-result'))) {
+        setMediaStatus(status, confirming.response?.status === 403 ? 'Your access may have expired. Keep this page open, sign in again, then retry adding the selected photos.' : 'Unable to check the selected photos. Try again.', true);
+      }
+      confirming = null;
+      if (dialog.open) updateChoices();
+      return;
+    }
     if (event.detail.ctx !== browsing) return;
     results.removeAttribute('aria-busy');
     const statusCode = browsing.response?.status || 0;
@@ -189,15 +193,8 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     const restoreFocus = !failed && document.activeElement === browseStatus;
     setMediaStatus(browseStatus, failed ? 'Unable to load images. Try again.' : '', failed);
     if (failed) {
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'button-secondary';
-      retry.dataset.mediaRetry = '';
-      retry.textContent = 'Retry';
+      const retry = document.querySelector('#media-retry-template').content.firstElementChild.cloneNode(true);
       retry.setAttribute('hx-get', browsing.request.action);
-      retry.setAttribute('hx-target', '#media-results');
-      retry.setAttribute('hx-swap', 'innerHTML show:none settle:0');
-      retry.setAttribute('hx-sync', '#media-results:replace');
       retry.addEventListener('click', () => { browseStatus.tabIndex = -1; browseStatus.focus({preventScroll: true}); });
       browseStatus.append(' ', retry);
       htmx.process(retry);
@@ -206,6 +203,16 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     if (restoreFocus) (showingSelected ? reviewToggle : results.querySelector('[data-media-filters] input:not([type=hidden]), [data-media-select]:not(:disabled)') || dialog.querySelector('[data-close-dialog]')).focus({preventScroll: true});
   }, {signal: selection.signal});
   dialog.addEventListener('htmx:after:swap', event => {
+    if (confirming && event.detail.ctx === confirming) {
+      if (!dialog.open) return;
+      const checked = status.querySelector('[data-album-selection-result]');
+      for (const input of checked.querySelectorAll('[data-album-selection-missing]')) choices.delete(input.value);
+      if (checked.hasAttribute('data-album-selection-ready')) {
+        select([...checked.querySelectorAll('[data-album-selection-image]')].map(input => '/images/' + input.value));
+        dialog.close();
+      }
+      return;
+    }
     updateChoices();
     results.scrollTop = 0;
     if (filtering) {
@@ -248,30 +255,6 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
       button.disabled = false;
     }
   });
-  confirm?.addEventListener('click', async () => {
-    if (choosing || choices.size === 0 || results.hasAttribute('aria-busy')) return;
-    choosing = true;
-    updateChoices();
-    try {
-      for (const [id, name] of choices) {
-        setMediaStatus(status, 'Checking ' + name + '…');
-        const response = await fetch('/images/' + id, {method: 'HEAD', signal: selection.signal});
-        if (response.status === 404) {
-          choices.delete(id);
-          throw new Error(name + ' is no longer available. The other photos remain selected.');
-        }
-        if (!response.ok) throw new Error('Unable to check the selected photos. Try again, or sign in again if your session has expired.');
-      }
-      if (!dialog.open) return;
-      select([...choices.keys()].map(id => '/images/' + id));
-      dialog.close();
-    } catch (error) {
-      if (error.name !== 'AbortError') setMediaStatus(status, error.message, true);
-    } finally {
-      choosing = false;
-      updateChoices();
-    }
-  });
   document.addEventListener('htmx:before:cleanup', event => {
     if (event.target.contains?.(opener)) dialog.close();
   }, {signal: selection.signal});
@@ -280,7 +263,8 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   }, {signal: selection.signal});
   dialog.addEventListener('close', () => {
     selection.abort();
-    htmx.trigger(results, 'htmx:abort');
+    browsing?.request.abort();
+    confirming?.request.abort();
     dialog.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   }, {once: true});
@@ -357,20 +341,12 @@ export function showUploadFailure(status, error, retry, preserved = 'Your edits 
   const verify = error.code === 'verification_required';
   if (error.code !== 'authentication_required' && !verify) return;
   status.append(' Keep this page open. After ' + (verify ? 'verifying your email' : 'signing in') + ', return here and retry.');
-  const actions = document.createElement('span');
-  actions.className = 'image-upload-recovery';
-  const link = document.createElement('a');
+  const actions = document.querySelector('#upload-recovery-template').content.firstElementChild.cloneNode(true);
+  const link = actions.querySelector('a');
   link.href = verify ? '/auth/request/verify' : '/login';
-  link.target = '_blank';
-  link.rel = 'noopener';
-  link.setAttribute('hx-boost', 'false');
   link.textContent = verify ? 'Verify email in a new tab' : 'Sign in in a new tab';
-  actions.append(link);
   if (retry) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button-secondary';
-    button.dataset.uploadRetry = '';
+    const button = document.querySelector('#upload-retry-template').content.firstElementChild.cloneNode(true);
     button.textContent = retryLabel;
     button.addEventListener('click', retry);
     actions.append(button);

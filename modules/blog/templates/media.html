@@ -156,3 +156,10 @@
   <a class="button-secondary" href="/media">Back to Media</a>
 </section>
 {{ end }}
+{{ define "blog.albumSelection" }}
+<span data-album-selection-result{{ if .Data.Missing }} class="upload-error" role="alert"{{ else }} data-album-selection-ready{{ end }}>
+{{ if .Data.Missing }}Some selected photos are no longer available. The other photos remain selected.
+{{ range .Data.Missing }}<input type="hidden" data-album-selection-missing value="{{ . }}">{{ end }}
+{{ else }}{{ range .Data.IDs }}<input type="hidden" data-album-selection-image value="{{ . }}">{{ end }}{{ end }}
+</span>
+{{ end }}

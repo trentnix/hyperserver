@@ -2,9 +2,11 @@ package blog
 
 import (
 	"fmt"
-	"html"
+	"html/template"
+	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
@@ -109,6 +111,7 @@ var albumKind = ast.NewNodeKind("PhotoAlbum")
 type albumNode struct {
 	ast.BaseBlock
 	Photos []albumPhoto
+	ID     string
 }
 
 func (*albumNode) Kind() ast.NodeKind              { return albumKind }
@@ -128,30 +131,57 @@ func (albumTransformer) Transform(document *ast.Document, reader text.Reader, _ 
 	document.ReplaceChild(document, block, &albumNode{Photos: photos})
 }
 
-type albumRenderer struct{}
+type albumRenderer struct {
+	URL     string
+	Preview bool
+}
 
-func (albumRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
+type albumGridPhoto struct {
+	albumPhoto
+	Label, ViewerURL string
+}
+
+type albumGrid struct {
+	ID            string
+	Photos        []albumGridPhoto
+	Preview       bool
+	PreviewSource string
+}
+
+// Reuse the immutable template across Markdown renders, including editor previews.
+var albumGridTemplate = sync.OnceValues(func() (*template.Template, error) {
+	return template.ParseFS(blogModuleFS, "templates/album-grid.html")
+})
+
+func (r albumRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
 	register.Register(albumKind, func(writer util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		// Only fixed markup and escaped captions cross the Markdown trust boundary.
-		writer.WriteString(`<section class="photo-album" aria-label="Photo album"><h2>Photos</h2><div class="photo-album-grid">`)
-		for index, photo := range node.(*albumNode).Photos {
-			caption := photo.Caption
-			if caption == "" {
-				caption = fmt.Sprintf("Photo %d", index+1)
-			}
-			alt := html.EscapeString(caption)
-			caption = html.EscapeString(photo.Caption)
-			path := "/images/" + photo.ID // parseAlbum accepts only validated upload IDs.
-			fmt.Fprintf(writer, `<a href="%s" data-album-photo data-caption="%s" hx-boost="false"><figure><img src="%s?variant=thumbnail" alt="%s" loading="lazy" decoding="async">`, path, caption, path, alt)
-			if photo.Caption != "" {
-				fmt.Fprintf(writer, `<figcaption>%s</figcaption>`, caption)
-			}
-			writer.WriteString(`</figure></a>`)
+		tmpl, err := albumGridTemplate()
+		if err != nil {
+			return ast.WalkStop, err
 		}
-		writer.WriteString(`</div></section>`)
-		return ast.WalkSkipChildren, nil
+		album := node.(*albumNode)
+		grid := albumGrid{ID: album.ID, Photos: make([]albumGridPhoto, 0, len(album.Photos)), Preview: r.Preview}
+		if r.Preview {
+			grid.PreviewSource = albumSource(album.Photos)
+		}
+		if grid.ID == "" {
+			grid.ID = "photo-album"
+		}
+		for index, photo := range album.Photos {
+			item := albumGridPhoto{albumPhoto: photo, Label: photo.Caption}
+			if item.Label == "" {
+				item.Label = fmt.Sprintf("Photo %d", index+1)
+			}
+			if r.URL != "" {
+				item.ViewerURL = r.URL + "?" + url.Values{"album": {grid.ID}, "photo": {photo.ID}}.Encode()
+			} else if r.Preview {
+				item.ViewerURL = "/post/album-preview?" + url.Values{"photo": {photo.ID}}.Encode()
+			}
+			grid.Photos = append(grid.Photos, item)
+		}
+		return ast.WalkSkipChildren, tmpl.Execute(writer, grid)
 	})
 }

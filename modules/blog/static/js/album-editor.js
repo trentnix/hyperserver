@@ -22,22 +22,6 @@ function initialize(root) {
     let removed = [];
     const cards = new Map();
 
-    function icon(line) {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.setAttribute('width', '20');
-      svg.setAttribute('height', '20');
-      const path = document.createElementNS(svg.namespaceURI, 'path');
-      path.setAttribute('d', line);
-      path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', 'currentColor');
-      path.setAttribute('stroke-width', '2');
-      path.setAttribute('stroke-linecap', 'round');
-      svg.append(path);
-      return svg;
-    }
-
     function updatePositions() {
       [...list.children].forEach((item, index) => {
         item.dataset.albumIndex = index;
@@ -90,47 +74,19 @@ function initialize(root) {
           if (list.children[index] !== existing) list.insertBefore(existing, list.children[index] || null);
           return;
         }
-        const item = document.createElement('li');
-        item.dataset.albumIndex = index;
-        const image = document.createElement('img');
+        const item = section.querySelector('[data-album-photo-template]').content.firstElementChild.cloneNode(true);
+        const image = item.querySelector('img');
         image.src = photo.path + '?variant=thumbnail';
         image.srcset = `${photo.path}?variant=thumbnail 1x, ${photo.path} 2x`;
-        image.alt = photo.caption || 'Photo ' + (index + 1);
-        image.loading = 'lazy';
-        image.draggable = false;
-        const preview = document.createElement('div');
-        preview.className = 'album-photo-preview';
-        const open = document.createElement('a');
-        open.className = 'album-photo-open';
+        const open = item.querySelector('[data-album-photo]');
         open.href = photo.path;
-        open.dataset.albumPhoto = '';
-        open.setAttribute('hx-boost', 'false');
-        open.title = 'Preview photo';
-        const hint = document.createElement('span');
-        hint.className = 'album-preview-hint';
-        hint.setAttribute('aria-hidden', 'true');
-        hint.append(icon('M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5'));
-        open.append(image, hint);
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'album-photo-remove';
-        remove.dataset.albumRemove = '';
-        remove.title = 'Remove from album';
+        open.setAttribute('hx-post', '/post/album-preview?photo=' + encodeURIComponent(photo.path.slice('/images/'.length)));
+        const remove = item.querySelector('[data-album-remove]');
         remove.disabled = Boolean(form.dataset.uploading);
-        remove.append(icon('m6 6 12 12M6 18 18 6'));
-        preview.append(open, remove);
-        const caption = document.createElement('textarea');
-        caption.rows = 1;
-        caption.maxLength = 500;
-        caption.value = photo.caption;
-        caption.placeholder = 'Add a caption…';
-        caption.dataset.albumCaption = '';
-        const captionEditor = document.createElement('div');
-        captionEditor.className = 'album-caption-editor';
-        captionEditor.append(caption);
-        item.append(preview, captionEditor);
+        item.querySelector('[data-album-caption]').value = photo.caption;
         cards.set(photo.path, item);
         list.insertBefore(item, list.children[index] || null);
+        htmx.process(item);
       });
       updatePositions();
       updateRecovery();
@@ -229,23 +185,22 @@ function initialize(root) {
       const retry = () => upload(remaining);
       const error = failed.find(result => ['authentication_required', 'verification_required'].includes(result.error.code))?.error || failed[0].error;
       showUploadFailure(status, {...error, message: `${added} ${added === 1 ? 'photo added' : 'photos added'}. ${remaining.length} not uploaded.`}, retry, 'Photos already added are kept.');
-      const failures = document.createElement('ul');
+      const failures = section.querySelector('[data-album-upload-errors]').content.firstElementChild.cloneNode(true);
+      const failure = failures.firstElementChild;
+      failure.remove();
       for (const {file, error} of failed) {
-        const item = document.createElement('li');
+        const item = failure.cloneNode(true);
         item.textContent = file.name + ': ' + error.message;
         failures.append(item);
       }
       if (interrupted?.length) {
-        const item = document.createElement('li');
+        const item = failure.cloneNode(true);
         item.textContent = interrupted.length + ' remaining photos were not attempted.';
         failures.append(item);
       }
       status.append(failures);
       if (!status.querySelector('[data-upload-retry]')) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'button-secondary';
-        button.dataset.uploadRetry = '';
+        const button = document.querySelector('#upload-retry-template').content.firstElementChild.cloneNode(true);
         button.textContent = 'Retry remaining uploads';
         button.addEventListener('click', retry);
         status.append(button);

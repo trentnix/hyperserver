@@ -32,7 +32,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 	if err := cm.ApplyDefaults("blog", func(cm *contentservice.ContentManagerService) {
 		cm.RegisterLayouts(contentservice.PageType, blogModuleFS, "templates/layout.html")
 		cm.RegisterLayouts(contentservice.HtmxType, blogModuleFS, "templates/fragment.html")
-		cm.RegisterComponents(contentservice.PageType, blogModuleFS, "templates/page-components.html", "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html", "templates/album.html")
+		cm.RegisterComponents(contentservice.PageType, blogModuleFS, "templates/page-components.html", "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html", "templates/album.html", "templates/album-viewer.html")
 		cm.RegisterComponents(contentservice.HtmxType, blogModuleFS, "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html")
 		// Authentication returns through setup before selecting login, profile, or home.
 		cm.AppTitle, cm.HomeURL, cm.AuthURL = "", authReturnURL, loginURL
@@ -107,7 +107,11 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 // prepareTemplates parses the blog's feature templates together at startup so
 // named components can be shared without rereading files for each request.
 func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templates, error) {
+	if _, err := albumGridTemplate(); err != nil {
+		return nil, err
+	}
 	files := []content.TemplatePath{
+		{FS: blogModuleFS, Path: "templates/album-viewer.html"},
 		{FS: blogModuleFS, Path: responsesFile},
 		{FS: blogModuleFS, Path: "templates/mastodon-embed.html"},
 		{FS: blogModuleFS, Path: "templates/users.html"},
