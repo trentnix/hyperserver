@@ -1,4 +1,4 @@
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS build
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -20,7 +20,9 @@ FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d
 ARG VERSION=development
 ARG COMMIT=unknown
 LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.revision=$COMMIT
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get -o Acquire::Retries=3 update --error-on=any && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/web /out/cleanup /usr/local/bin/
 WORKDIR /app
 USER 10001:10001
@@ -28,7 +30,9 @@ ENTRYPOINT ["/usr/local/bin/web"]
 
 FROM runtime AS maintenance
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get -o Acquire::Retries=3 update --error-on=any && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends sqlite3 && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=migrationtools /out/migrate /usr/local/bin/
 COPY pkg/services/user/sqlite/migrations /migrations/accounts
 COPY modules/blog/migrations /migrations/blog

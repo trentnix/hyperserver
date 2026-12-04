@@ -15,7 +15,7 @@ x-limits: &limits
 services:
   edge:
     <<: *limits
-    image: nginx:stable-alpine@sha256:970364228b1e4f932abc22d321932816782cca8a20b85a77552a7cfe9acfb3b5
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     entrypoint: [sh, -c, "nginx -t && exec nginx -g 'daemon off;'"]
     ports:
       - "127.0.0.1:18443:8443"
@@ -26,7 +26,7 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
   mail:
     <<: *limits
-    image: axllent/mailpit@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     network_mode: service:edge
     environment:
       MP_SMTP_BIND_ADDR: 127.0.0.1:1025
