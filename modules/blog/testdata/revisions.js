@@ -102,7 +102,7 @@
       return;
     }
     if (phase === 'history' || phase === 'current-return' || phase === 'selected') {
-      assert(location.pathname === target.history && !document.querySelector('dialog'), 'History opened as a dialog.');
+      assert(location.pathname === target.history && !document.querySelector('dialog[open]'), 'History opened as a dialog.');
       const list = document.querySelector('.revision-list');
       const preview = document.querySelector('.revision-preview');
       assert(document.querySelector('.page-manager-heading > a').getAttribute('href') === target.view, 'History must return to the content, not the editor.');

@@ -60,6 +60,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleFunc("GET /social/mastodon", m.requireSetup(m.mastodonEmbed))
 	routes.HandleFunc("GET "+embedFramePath, m.requireSetup(m.embedFrame))
 	routes.HandleFunc("GET /post/files", m.downloadLibrary)
+	routes.HandleFunc("GET /post/files/pick", m.filePicker)
 	routes.Handle("GET /post/related", m.requireWriter(m.relatedChoices))
 	routes.HandleWithBodyLimit("POST /post/link-preview", http.HandlerFunc(m.fetchLink), 16*1024)
 	routes.HandleWithBodyLimit("POST /post/video-details", http.HandlerFunc(m.fetchVideoDetails), 16*1024)

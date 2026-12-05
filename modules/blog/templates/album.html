@@ -1,5 +1,5 @@
 {{ define "blog.albumTemplates" }}
-<template id="album-reader-template"><dialog id="album-reader" aria-label="Photo album"><div id="album-reader-content" class="album-viewer-content"></div></dialog></template>
+<dialog id="album-reader" aria-label="Photo album"><div id="album-reader-content" class="album-viewer-content"></div></dialog>
 <template id="album-viewer-template">
   <dialog class="album-viewer" aria-label="Photo album">
     {{ template "blog.albumViewerToolbar" . }}
@@ -19,7 +19,7 @@
     <h2 id="album-order-title">Reorder photos</h2>
     <p id="album-order-instructions" class="form-hint" role="status">Loading photos…</p>
     <input type="hidden" name="albumOrder">
-    <form method="dialog" hx-boost="false" class="album-order-actions"><button type="submit" class="button-secondary" data-album-order-cancel>Cancel</button><button type="button" data-album-order-load hx-post="/post/album-order" hx-target="closest dialog" hx-include="closest dialog" hx-swap="innerHTML show:none settle:0" hx-sync="closest dialog:drop" hidden>Retry</button></form>
+    <form method="dialog" hx-boost="false" class="album-order-actions"><button type="submit" class="button-secondary" data-album-order-cancel>Cancel</button><button type="button" data-album-order-load hx-post="/post/album-order" hx-trigger="load, click" hx-target="closest dialog" hx-include="closest dialog" hx-swap="innerHTML show:none settle:0" hx-sync="closest dialog:drop" hidden>Retry</button></form>
   </dialog>
 </template>
 {{ end }}

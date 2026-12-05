@@ -232,6 +232,9 @@ func TestAlbumAuthoringAndVisibility(t *testing.T) {
 			if !strings.Contains(editor, `>Post body</textarea>`) || !strings.Contains(editor, line+"\n</textarea>") {
 				t.Fatal("editor must separate the body from the album", editor)
 			}
+			if !hx && (strings.Count(editor, `id="album-reader"`) != 1 || strings.Contains(editor, `id="album-reader-template"`)) {
+				t.Fatal("the page must contain one persistent reader dialog without a mounting template")
+			}
 			post, err = setPostPublication(h.blog.posts, t.Context(), post.ID, true)
 			if err != nil {
 				t.Fatal(err)

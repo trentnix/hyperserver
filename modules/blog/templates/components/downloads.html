@@ -15,8 +15,38 @@
     {{ if eq .Kind "pdf-preview" }}<div class="pdf-editor-fields" data-downloads-list></div>{{ else }}<ol class="downloads-editor-list" data-downloads-list></ol>
     <p class="form-hint downloads-limits">{{ .Limits }}{{ template "blog.fileStorageLimit" .FileStorageLimit }}</p>{{ end }}
     <div data-downloads-status role="status"></div>
+    <template data-download-upload-errors><p></p></template>
+    <template data-download-row-template>
+      {{ if eq .Kind "pdf-preview" }}<div>{{ template "blog.fileEditorFields" . }}</div>{{ else }}
+      <li>
+        <a class="download-type" hx-boost="false" download></a>
+        {{ template "blog.fileEditorFields" . }}
+        <div class="download-actions">
+          <button type="button" class="text-button" data-direction="up">↑</button>
+          <button type="button" class="text-button" data-direction="down">↓</button>
+          <button type="button" class="text-button" data-download-remove>×</button>
+        </div>
+      </li>
+      {{ end }}
+    </template>
     <div class="album-removal-recovery" data-downloads-recovery role="status" hidden><span>File removed.</span><button type="button" class="text-button" data-download-undo>Undo</button></div>
   </section>
+{{ end }}
+
+{{ define "blog.fileEditorFields" }}
+  <div class="download-fields">
+    <label>Display name<input data-download-name maxlength="240" pattern=".*\S.*" required></label>
+    <label>Description (optional)<textarea data-download-description rows="{{ if eq .Kind "pdf-preview" }}2{{ else }}1{{ end }}" maxlength="1000"></textarea></label>
+    {{ if eq .Kind "pdf-preview" }}
+    <fieldset class="pdf-editor-options" aria-label="Viewer options">
+      <label class="file-download-option"><input type="checkbox" data-pdf-show-download>Show download link</label>
+      <label class="file-download-option pdf-editor-presentation-option">
+        <input type="checkbox" data-pdf-presentation-toggle>
+        <span><span data-pdf-presentation-title>Presentation mode</span><small class="form-hint" data-pdf-presentation-help>One page at a time, with Previous and Next buttons.</small></span>
+      </label>
+    </fieldset>
+    {{ else }}<small class="form-hint" data-download-size></small>{{ end }}
+  </div>
 {{ end }}
 
 {{ define "blog.fileStorageLimit" }}{{ with . }} Shared upload limit is {{ . }}.{{ end }}{{ end }}

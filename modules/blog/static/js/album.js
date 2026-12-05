@@ -309,8 +309,7 @@ function fadeImageTools(dialog, tools, openEvent, signal) {
   document.addEventListener('click', event => {
     if (!event.target.closest('[data-album-reader]')) openViewer(event);
   });
-  const reader = document.querySelector('#album-reader-template')?.content.firstElementChild.cloneNode(true);
-  if (reader) document.body.append(reader);
+  const reader = document.querySelector('#album-reader');
   const readerContent = reader?.querySelector('#album-reader-content');
   let readerEvent, readerRequest, readerFocus, readerTimer, readerScroll;
   const targetsReader = ctx => reader && ctx && (ctx.target === readerContent || ctx.target === '#album-reader-content');

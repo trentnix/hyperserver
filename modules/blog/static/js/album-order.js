@@ -63,7 +63,6 @@ export function openAlbumOrder(photos, source, apply, opener = document.activeEl
   document.body.append(dialog);
   dialog.showModal();
   htmx.process(dialog);
-  load.click();
 }
 
 function enableAlbumOrder(dialog, photos, apply, signal) {

@@ -256,27 +256,42 @@ func (m *module) downloadLibrary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	files, err := m.media.List(r.Context())
+	entries, err := m.availableDownloads(r.Context(), account.ID, permission)
 	if err != nil {
 		logger.LogRequestError(r, err)
 		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "Unable to load files."})
 		return
 	}
+	writeJSON(w, r, http.StatusOK, entries)
+}
+
+// The JSON metadata and HTML chooser use the same file visibility rules.
+func (m *module) availableDownloads(ctx context.Context, accountID string, permission role) ([]postDownload, error) {
+	files, err := m.media.List(ctx)
+	if err != nil {
+		return nil, err
+	}
 	slices.SortFunc(files, func(a, b mediaFile) int { return b.Modified.Compare(a.Modified) })
-	metadata, err := m.mediaMetadata.ListMediaMetadata(r.Context())
+	metadata, err := m.mediaMetadata.ListMediaMetadata(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var entries []postDownload
 	for _, file := range files {
-		if err != nil || !validDownloadID(file.ID) {
+		if !validDownloadID(file.ID) {
 			continue
 		}
 		allowed := permission == roleAdmin
 		if !allowed {
-			allowed, err = m.privateMediaForWriter(r.Context(), file.ID, account.ID)
+			allowed, err = m.privateMediaForWriter(ctx, file.ID, accountID)
 			if err == nil && !allowed {
-				allowed, err = m.publicMedia(r.Context(), file.ID)
+				allowed, err = m.publicMedia(ctx, file.ID)
 			}
 		}
-		if allowed && err == nil {
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
 			name := metadata[file.ID].Filename
 			if name == "" {
 				name = file.ID
@@ -284,10 +299,5 @@ func (m *module) downloadLibrary(w http.ResponseWriter, r *http.Request) {
 			entries = append(entries, postDownload{ID: file.ID, Label: name, Size: file.Size})
 		}
 	}
-	if err != nil {
-		logger.LogRequestError(r, err)
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "Unable to load files."})
-		return
-	}
-	writeJSON(w, r, http.StatusOK, entries)
+	return entries, nil
 }

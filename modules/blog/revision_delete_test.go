@@ -210,7 +210,7 @@ func TestDeleteRevisionHTTP(t *testing.T) {
 				if hx && !strings.Contains(confirm.Body.String(), `hx-sync="#revision-preview:replace"`) {
 					t.Fatal("revision deletion must synchronize with preview navigation")
 				}
-				if !strings.Contains(confirm.Body.String(), "This cannot be undone.") || !strings.Contains(confirm.Body.String(), "Cancel") || strings.Contains(activeMarkup(confirm.Body.String()), "<dialog") != hx {
+				if !strings.Contains(confirm.Body.String(), "This cannot be undone.") || !strings.Contains(confirm.Body.String(), "Cancel") || strings.Contains(activeMarkup(confirm.Body.String()), "<dialog data-admin-dialog") != hx {
 					t.Fatal("missing confirmation or incorrect presentation", confirm.Body.String())
 				}
 				afterGET, err := h.blog.history.ListRevisions(t.Context(), kind, id)

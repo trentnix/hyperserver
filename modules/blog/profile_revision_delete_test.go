@@ -145,7 +145,7 @@ func TestDeleteProfileRevisionHTTP(t *testing.T) {
 			}
 			confirm := h.request("GET", path(versions[1].ID), nil, hx)
 			requireStatus(t, confirm, http.StatusOK)
-			if !strings.Contains(confirm.Body.String(), "This cannot be undone.") || strings.Contains(activeMarkup(confirm.Body.String()), "<dialog") != hx {
+			if !strings.Contains(confirm.Body.String(), "This cannot be undone.") || strings.Contains(activeMarkup(confirm.Body.String()), "<dialog data-admin-dialog") != hx {
 				t.Fatal("incorrect confirmation", confirm.Body.String())
 			}
 			s := h.blog.profileStore

@@ -5,21 +5,6 @@ import {requestFiles, validEntry, openFileLibrary, sizeLabel} from './file-picke
 
 const initialized = new WeakSet();
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-function button(text, label) {
-  const node = element('button', text, 'text-button');
-  node.type = 'button';
-  if (label) node.setAttribute('aria-label', label);
-  return node;
-}
-
-
 function initialize(root) {
   root.querySelectorAll('[data-downloads-editor]').forEach(section => {
     if (initialized.has(section)) return;
@@ -40,6 +25,7 @@ function initialize(root) {
     const pdfRow = section.querySelector('[data-pdf-document-row]');
     let entries = [];
     let removed = [];
+    const rows = new WeakMap();
 
     function serialize() {
       source.value = entries.length ? JSON.stringify(entries) : '';
@@ -47,6 +33,7 @@ function initialize(root) {
     }
 
     function render() {
+      if (!source.hidden) return;
       const busy = Boolean(form.dataset.uploading);
       const count = section.querySelector('[data-downloads-count]');
       if (count) count.textContent = entries.length ? `${entries.length} ${entries.length === 1 ? 'file' : 'files'}` : '';
@@ -66,51 +53,31 @@ function initialize(root) {
       recovery.hidden = !removed.length;
       recovery.querySelector('span').textContent = pdfOnly ? 'PDF replaced.' : `${removed.length} ${removed.length === 1 ? 'file' : 'files'} removed.`;
       recovery.querySelector('button').disabled = busy || !pdfOnly && entries.length >= maxFiles;
-      list.replaceChildren(...entries.map((entry, index) => {
-        const item = element(pdfOnly ? 'div' : 'li');
-        const fields = element('div', '', 'download-fields');
-        const label = element('label', 'Display name');
-        const name = element('input');
+      const items = entries.map(entry => {
+        if (rows.has(entry)) return rows.get(entry);
+        const item = section.querySelector('[data-download-row-template]').content.firstElementChild.cloneNode(true);
+        const name = item.querySelector('[data-download-name]');
         name.value = entry.label;
-        name.maxLength = 240;
         name.id = source.name + '-name-' + entry.id;
-        name.pattern = '.*\\S.*';
-        name.required = true;
-        name.setAttribute('aria-label', 'Name for ' + entry.label);
-        label.append(name);
-        const detail = element('label', 'Description (optional)');
-        const description = element('textarea');
+        const description = item.querySelector('[data-download-description]');
         description.value = entry.description || '';
-        description.rows = pdfOnly ? 2 : 1;
-        description.maxLength = 1000;
-        detail.append(description);
         const update = () => { entry.label = name.value; entry.description = description.value; serialize(); };
         name.addEventListener('input', () => { markField(name, false); update(); });
         name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); name.blur(); } });
         description.addEventListener('input', update);
-        fields.append(label, detail);
         if (pdfOnly) {
-          const options = element('fieldset', '', 'pdf-editor-options');
-          options.setAttribute('aria-label', 'Viewer options');
-          const option = element('label', '', 'file-download-option');
-          const showDownload = element('input');
-          showDownload.type = 'checkbox';
+          const showDownload = item.querySelector('[data-pdf-show-download]');
           showDownload.checked = !entry.hideDownload;
           showDownload.addEventListener('change', () => {
             if (showDownload.checked) delete entry.hideDownload;
             else entry.hideDownload = true;
             serialize();
           });
-          option.append(showDownload, document.createTextNode('Show download link'));
-
-          const presentationOption = element('label', '', 'file-download-option pdf-editor-presentation-option');
-          const copy = element('span');
-          const presentationTitle = element('span', 'Presentation mode');
+          const presentationTitle = item.querySelector('[data-pdf-presentation-title]');
           presentationTitle.id = source.id + '-presentation-title';
-          const hint = element('small', 'One page at a time, with Previous and Next buttons.', 'form-hint');
+          const hint = item.querySelector('[data-pdf-presentation-help]');
           hint.id = source.id + '-presentation-help';
-          const presentation = element('input');
-          presentation.type = 'checkbox';
+          const presentation = item.querySelector('[data-pdf-presentation-toggle]');
           presentation.checked = Boolean(entry.presentation);
           presentation.setAttribute('aria-labelledby', presentationTitle.id);
           presentation.setAttribute('aria-describedby', hint.id);
@@ -119,45 +86,53 @@ function initialize(root) {
             else delete entry.presentation;
             serialize();
           });
-          copy.append(presentationTitle, hint);
-          presentationOption.append(presentation, copy);
-          options.append(option, presentationOption);
-          fields.append(options);
-          item.append(fields);
+          rows.set(entry, item);
           return item;
         }
-        const badge = element('a', entry.id.split('.').pop().toUpperCase(), 'download-type');
+        const badge = item.querySelector('.download-type');
+        badge.textContent = entry.id.split('.').pop().toUpperCase();
         badge.href = '/files/' + entry.id;
-        badge.setAttribute('hx-boost', 'false');
-        badge.setAttribute('download', '');
-        badge.setAttribute('aria-label', 'Download ' + entry.label);
-        fields.append(element('small', sizeLabel(entry.size), 'form-hint'));
-        const actions = element('div', '', 'download-actions');
-        for (const [direction, delta, text] of (maxFiles > 1 ? [['up', -1, '↑'], ['down', 1, '↓']] : [])) {
-          const move = button(text, `Move ${entry.label} ${direction}`);
-          move.disabled = busy || index + delta < 0 || index + delta >= entries.length;
+        item.querySelector('[data-download-size]').textContent = sizeLabel(entry.size);
+        for (const move of item.querySelectorAll('[data-direction]')) {
+          const direction = move.dataset.direction;
+          const delta = direction === 'up' ? -1 : 1;
           move.addEventListener('click', () => {
+            if (form.dataset.uploading) return;
+            const index = entries.indexOf(entry);
             const target = index + delta;
+            if (index < 0 || target < 0 || target >= entries.length) return;
             [entries[index], entries[target]] = [entries[target], entries[index]];
             serialize(); render();
             (list.children[target].querySelector(`button[data-direction="${direction}"]:not(:disabled)`) || list.children[target].querySelector('input')).focus();
           });
-          move.dataset.direction = direction;
-          actions.append(move);
         }
-        const remove = button('×', 'Remove ' + entry.label);
-        remove.disabled = busy;
+        const remove = item.querySelector('[data-download-remove]');
         remove.addEventListener('click', () => {
+          if (form.dataset.uploading) return;
+          const index = entries.indexOf(entry);
+          if (index < 0) return;
           removed.push({entry: entries.splice(index, 1)[0], index});
           serialize(); render();
           const next = list.children[Math.min(index, entries.length - 1)];
           (next?.querySelector('input') || (uploadButton.disabled ? browseButton : uploadButton)).focus();
           setMediaStatus(status, 'File removed. Save to apply changes.');
         });
-        actions.append(remove);
-        item.append(badge, fields, actions);
+        rows.set(entry, item);
         return item;
-      }));
+      });
+      for (const item of [...list.children]) {
+        if (!items.includes(item)) item.remove();
+      }
+      items.forEach((item, index) => {
+        if (list.children[index] !== item) list.insertBefore(item, list.children[index] || null);
+        item.querySelector('input').setAttribute('aria-label', 'Name for ' + entries[index].label);
+        item.querySelector('.download-type')?.setAttribute('aria-label', 'Download ' + entries[index].label);
+        for (const action of item.querySelectorAll('button')) {
+          const direction = action.dataset.direction;
+          action.disabled = busy || direction === 'up' && index === 0 || direction === 'down' && index === entries.length - 1;
+          action.setAttribute('aria-label', direction ? `Move ${entries[index].label} ${direction}` : 'Remove ' + entries[index].label);
+        }
+      });
     }
 
     function read() {
@@ -223,7 +198,7 @@ function initialize(root) {
           } catch (error) {
             lastError = error;
             failed.push(files[index]);
-            if (['authentication_required', 'verification_required', 'access_denied'].includes(error.code)) {
+            if (error.status === 0 || error.status >= 500 || [401, 403, 429].includes(error.status) || ['authentication_required', 'verification_required', 'access_denied', 'invalid_response'].includes(error.code)) {
               failed.push(...files.slice(index + 1));
               break;
             }
@@ -236,10 +211,12 @@ function initialize(root) {
         }
         const retry = () => upload(failed);
         showUploadFailure(status, lastError, retry, pdfOnly ? 'Your edits are preserved.' : 'Files already added and your edits are preserved.');
-        status.append(element('p', 'Not added: ' + failed.map(file => file.name).join(', ')));
+        const errors = section.querySelector('[data-download-upload-errors]').content.firstElementChild.cloneNode(true);
+        errors.textContent = 'Not added: ' + failed.map(file => file.name).join(', ');
+        status.append(errors);
         if (!status.querySelector('[data-upload-retry]')) {
-          const retryButton = button(pdfOnly ? 'Retry upload' : 'Retry remaining uploads');
-          retryButton.dataset.uploadRetry = '';
+          const retryButton = document.getElementById('upload-retry-template').content.firstElementChild.cloneNode(true);
+          retryButton.textContent = pdfOnly ? 'Retry upload' : 'Retry remaining uploads';
           retryButton.addEventListener('click', retry);
           status.append(retryButton);
         }
@@ -275,6 +252,5 @@ function initialize(root) {
     read();
   });
 }
-
 
 initializeComponentPanels(initialize);

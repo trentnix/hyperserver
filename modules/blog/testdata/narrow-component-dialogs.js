@@ -155,7 +155,7 @@
           browse.focus();
           browse.click();
           const library = document.querySelector('.download-library');
-          const cancel = library.querySelector('.form-actions button');
+          const cancel = library.querySelector('[data-file-cancel]');
           checkScroll(library.querySelector('.download-library-body'), cancel);
           await close(library, cancel, browse);
         }

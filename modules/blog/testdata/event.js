@@ -81,20 +81,20 @@
       imageLink.focus();
       const imageScroll = scrollY;
       imageLink.click();
-      const viewer = document.querySelector('.album-viewer');
+      const viewer = document.querySelector('.album-viewer[open]');
       const fullImage = viewer?.querySelector('[data-album-image]');
       await wait(() => viewer?.matches(':modal') && fullImage?.naturalWidth > 0);
       const collapse = viewer.querySelector('[data-album-close]');
       assert(fullImage.src === imageLink.href && fullImage.alt === image.alt && getComputedStyle(fullImage).objectFit === 'contain', 'The viewer must show the uncropped image and preserve its description.');
       assert(getComputedStyle(fullImage).cursor === 'pointer', 'The cursor must indicate that the enlarged image can be clicked to dismiss it.');
-      const collapseIcon = collapse.querySelector('path');
-      assert(collapse === document.activeElement && collapse.getAttribute('aria-label') === 'Collapse image' && collapseIcon.getAttribute('d') === collapseIcon.dataset.collapsePath, 'The image viewer must focus a visible collapse button with the collapse icon.');
+      const collapseIcon = collapse.querySelector('[data-album-collapse-icon]');
+      assert(collapse === document.activeElement && collapse.getAttribute('aria-label') === 'Collapse image' && getComputedStyle(collapseIcon).display !== 'none' && getComputedStyle(collapse.querySelector('[data-album-close-icon]')).display === 'none', 'The image viewer must focus a visible collapse button with the collapse icon.');
       assert([...viewer.querySelectorAll('nav, [data-album-prev], [data-album-next], [data-album-captions], [data-album-thumbnails]')].every(control => control.hidden), 'An event image must hide album controls.');
       const point = viewer.querySelector('.album-viewer-image-frame').getBoundingClientRect();
       const viewerBox = viewer.getBoundingClientRect();
       const collapseBox = collapse.getBoundingClientRect();
       assert(viewerBox.width === innerWidth && viewerBox.height === innerHeight, 'The event image viewer must cover the viewport.');
-      assert(viewer.querySelector('header').hidden && point.top > viewerBox.top &&
+      assert(getComputedStyle(viewer.querySelector('header')).display === 'contents' && point.top > viewerBox.top &&
         Math.abs(point.top - viewerBox.top - (viewerBox.bottom - point.bottom)) < 1,
         'The single-image viewer must balance its margins without adding a top toolbar.');
       assert(viewerBox.bottom - collapseBox.bottom <= 16 && viewerBox.right - collapseBox.right <= 16 && collapseBox.width >= 44 && collapseBox.height >= 44, 'The collapse button must be reachable at the lower right.');
@@ -108,7 +108,7 @@
       await wait(() => !viewer.isConnected);
       assert(document.activeElement === imageLink && scrollY === imageScroll, 'Clicking the image must close the viewer and restore focus and scroll position.');
       imageLink.click();
-      const reopened = document.querySelector('.album-viewer');
+      const reopened = document.querySelector('.album-viewer[open]');
       const zoom = reopened.querySelector('[data-album-zoom]');
       await wait(() => !zoom.disabled);
       const zoomIn = zoom.querySelector('[data-album-zoom-in]');
@@ -131,7 +131,7 @@
       await wait(() => !reopened.isConnected);
       assert(document.activeElement === imageLink, 'Escape must close the image even when zoomed.');
       imageLink.click();
-      const expanded = document.querySelector('.album-viewer');
+      const expanded = document.querySelector('.album-viewer[open]');
       expanded.querySelector('[data-album-close]').click();
       await wait(() => !expanded.isConnected);
       assert(document.activeElement === imageLink && scrollY === imageScroll, 'The collapse button must return to the image in the post.');

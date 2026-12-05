@@ -3,27 +3,17 @@ import {showUploadFailure, setMediaStatus, updateUploadStorage} from './media.js
 const validID = /^[a-f0-9]{64}\.(pdf|zip|txt|mp3)$/;
 export const sizeLabel = size => size >= 1048576 ? (size / 1048576).toFixed(1) + ' MiB' : size >= 1024 ? (size / 1024).toFixed(1) + ' KiB' : size + ' B';
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-function button(text, label) {
-  const node = element('button', text, 'text-button');
-  node.type = 'button';
-  if (label) node.setAttribute('aria-label', label);
-  return node;
-}
-
 export async function requestFiles(path, options, form) {
-  const response = await fetch(path, {...options, redirect: 'error'});
+  let response;
+  try { response = await fetch(path, {...options, redirect: 'error'}); }
+  catch { throw Object.assign(new Error('Unable to reach the server. Try again.'), {status: 0}); }
   if (form) updateUploadStorage(form, response);
   if (response.status === 401) throw Object.assign(new Error('Sign in again to upload or choose files.'), {code: 'authentication_required'});
-  if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('Unable to load files. Try again.');
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result?.error || 'Unable to load files.'), {code: result?.code});
+  const invalid = () => Object.assign(new Error('Unable to read the file response. Try again.'), {status: response.status, code: 'invalid_response'});
+  if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw invalid();
+  let result;
+  try { result = await response.json(); } catch { throw invalid(); }
+  if (!response.ok) throw Object.assign(new Error(result?.error || 'Unable to load files.'), {code: result?.code, status: response.status});
   return result;
 }
 
@@ -33,100 +23,120 @@ export function validEntry(entry) {
     (entry.hideDownload === undefined || typeof entry.hideDownload === 'boolean') && Number.isSafeInteger(entry.size) && entry.size >= 0 && entry.size <= 33554432;
 }
 
-export async function openFileLibrary(existing, add, status, form, {maxFiles, extension}) {
+// HTMX owns searching and HTML results. Choices remain local until the editor
+// accepts them, so searches and failed requests cannot discard unsaved edits.
+export function openFileLibrary(existing, add, status, form, {maxFiles, extension}) {
   if (document.querySelector('.download-library')) return;
   const single = Boolean(extension);
   const kind = extension === 'mp3' ? 'MP3' : 'PDF';
   const opener = document.activeElement;
   const replacing = single && existing.length > 0;
-  const dialog = element('dialog', '', 'download-library');
-  dialog.setAttribute('aria-labelledby', 'download-library-title');
-  const title = element('h2', single ? (replacing ? `Choose a replacement ${kind}` : `Choose ${kind === 'MP3' ? 'an' : 'a'} ${kind}`) : 'Choose files');
-  title.id = 'download-library-title';
-  const close = button('Cancel');
+  const dialog = document.querySelector('#file-picker-template').content.firstElementChild.cloneNode(true);
+  const filters = dialog.querySelector('#file-library-search');
+  const search = filters.querySelector('[type=search]');
+  const results = dialog.querySelector('#file-library-results');
+  const feedback = dialog.querySelector('[data-file-status]');
+  const count = dialog.querySelector('[data-file-selection]');
+  const retry = dialog.querySelector('[data-upload-retry]');
+  const confirm = dialog.querySelector('[data-file-confirm]');
   const singleAction = replacing ? `Replace ${kind}` : `Use ${kind}`;
-  const confirm = button(single ? singleAction : 'Add files');
-  confirm.disabled = true;
-  const searchLabel = element('label', 'Search files');
-  const search = element('input');
-  search.type = 'search';
-  searchLabel.append(search);
-  const feedback = element('p', '', 'form-hint');
-  feedback.setAttribute('role', 'status');
-  const list = element('ul', '', 'download-library-list');
-  const actions = element('footer', '', 'form-actions');
-  actions.append(close, confirm);
-  const body = element('div', '', 'download-library-body');
-  const fields = element('div', '', 'download-library-fields');
-  fields.append(searchLabel, feedback, list);
-  body.append(fields);
-  dialog.append(title, body, actions);
-  document.body.append(dialog);
-  const controller = new AbortController();
+  dialog.querySelector('h2').textContent = single ? (replacing ? `Choose a replacement ${kind}` : `Choose ${kind === 'MP3' ? 'an' : 'a'} ${kind}`) : 'Choose files';
+  confirm.textContent = single ? singleAction : 'Add files';
+  filters.elements.extension.value = extension || '';
+  const events = new AbortController();
   const selected = new Map();
-  const selectionSummary = () => selected.size ? `${selected.size} ${selected.size === 1 ? 'file' : 'files'} selected` : '';
   const room = single ? 1 : maxFiles - existing.length;
-  document.addEventListener('htmx:before:cleanup', event => { if (event.target.contains?.(form)) dialog.close(); }, {signal: controller.signal});
-  document.addEventListener('htmx:after:swap', () => { if (!form.isConnected) dialog.close(); }, {signal: controller.signal});
-  close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); if (opener?.isConnected) opener.focus(); }, {once: true});
-  confirm.addEventListener('click', () => {
-    if (!form.isConnected || form.dataset.uploading) return;
-    try { add([...selected.values()]); dialog.close(); setMediaStatus(status, single ? `${kind} selected.` : 'Files added. Save to apply changes.'); }
-    catch (error) { feedback.textContent = error.message; }
-  });
-  function filterChoices() {
-    const query = search.value.trim().toLowerCase();
-    let hasMatches = false;
-    for (const row of list.children) {
-      row.hidden = !row.textContent.toLowerCase().includes(query);
-      hasMatches ||= !row.hidden;
+  let request;
+  const valid = ctx => ctx.response?.status === 200 && ctx.text?.includes('data-file-results');
+
+  function updateChoices() {
+    confirm.disabled = !selected.size;
+    confirm.textContent = single ? singleAction : selected.size ? `Add ${selected.size} ${selected.size === 1 ? 'file' : 'files'}` : 'Add files';
+    count.textContent = `${selected.size} ${selected.size === 1 ? 'file' : 'files'} selected`;
+    for (const check of results.querySelectorAll('input[name=download-library-choice]')) {
+      check.disabled = existing.some(entry => entry.id === check.value);
+      check.checked = selected.has(check.value);
+      if (check.disabled) check.closest('label').querySelector('small').textContent = single ? `Current ${kind}` : 'Already added';
     }
-    if (list.childElementCount) feedback.textContent = hasMatches ? selectionSummary() : 'No matching files.';
   }
-  search.addEventListener('input', filterChoices);
+  results.addEventListener('change', event => {
+    const check = event.target.closest('input[name=download-library-choice]');
+    if (!check || check.disabled) return;
+    if (single) selected.clear();
+    if (check.checked && selected.size >= room) {
+      check.checked = false;
+      setMediaStatus(feedback, `This component can hold ${maxFiles} files. Deselect a file to choose another.`);
+      return;
+    }
+    if (check.checked) selected.set(check.value, {id: check.value, label: check.dataset.fileLabel, size: Number(check.dataset.fileSize)});
+    else selected.delete(check.value);
+    updateChoices();
+  });
+  confirm.addEventListener('click', () => {
+    if (!form.isConnected || form.dataset.uploading || !selected.size) return;
+    try {
+      add([...selected.values()]);
+      dialog.close();
+      setMediaStatus(status, single ? `${kind} selected.` : 'Files added. Save to apply changes.');
+    } catch (error) { setMediaStatus(feedback, error.message, true); }
+  });
+  dialog.addEventListener('htmx:before:request', event => {
+    if (!dialog.open || !form.isConnected) { event.preventDefault(); return; }
+    request = event.detail.ctx;
+    if (document.activeElement === retry) search.focus({preventScroll: true});
+    retry.hidden = true;
+    results.setAttribute('aria-busy', 'true');
+    setMediaStatus(feedback, 'Loading files…');
+  });
+  document.addEventListener('htmx:before:swap', event => {
+    if (event.detail.ctx !== request) return;
+    if (!dialog.open || !valid(request)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, {capture: true, signal: events.signal});
+  document.addEventListener('htmx:error', event => {
+    if (event.detail.ctx === request) event.stopImmediatePropagation();
+  }, {capture: true, signal: events.signal});
+  dialog.addEventListener('htmx:after:swap', event => {
+    if (event.detail.ctx === request) updateChoices();
+  });
+  document.addEventListener('htmx:finally:request', event => {
+    if (event.detail.ctx !== request || !dialog.open) return;
+    results.removeAttribute('aria-busy');
+    setMediaStatus(feedback, '');
+    if (valid(request)) return;
+    const error = new Error('Unable to load files. Try again.');
+    if (request.response?.status === 401) {
+      error.message = 'Sign in again to choose files.';
+      error.code = 'authentication_required';
+    } else if (request.response?.status === 403) {
+      error.message = 'Your account cannot choose files.';
+      try {
+        const failure = JSON.parse(request.text);
+        error.message = failure.error || error.message;
+        error.code = failure.code;
+      } catch { /* Keep the safe fallback for non-JSON failures. */ }
+    }
+    showUploadFailure(feedback, error, null, 'Your edits and selections are unchanged.');
+    retry.hidden = false;
+  }, {signal: events.signal});
+  document.addEventListener('htmx:before:swap', event => {
+    const candidate = event.detail.ctx.target;
+    const target = typeof candidate === 'string' ? document.querySelector(candidate) : candidate;
+    if (target?.contains(form)) dialog.close();
+  }, {signal: events.signal});
+  document.addEventListener('htmx:after:swap', () => {
+    if (!form.isConnected) dialog.close();
+  }, {signal: events.signal});
+  dialog.addEventListener('close', () => {
+    events.abort();
+    request?.request.abort();
+    dialog.remove();
+    if (opener?.isConnected) opener.focus({preventScroll: true});
+  }, {once: true});
+  document.body.append(dialog);
   dialog.showModal();
   search.focus({preventScroll: true});
-  await load();
-
-  async function load() {
-    setMediaStatus(feedback, 'Loading files…');
-    try {
-      const files = await requestFiles('/post/files', {signal: controller.signal});
-      if (!dialog.open) return;
-      if (files !== null && (!Array.isArray(files) || !files.every(validEntry))) throw new Error('Unable to read files.');
-      const choices = (files || []).filter(entry => !single || entry.id.endsWith('.' + extension));
-      feedback.textContent = choices.length ? '' : single ? `No ${kind} files in the library.` : 'No files in the library.';
-      for (const entry of choices) {
-        const row = element('li');
-        const label = element('label');
-        const check = element('input');
-        check.type = single ? 'radio' : 'checkbox';
-        check.name = 'download-library-choice';
-        check.disabled = existing.some(current => current.id === entry.id);
-        const name = element('span', entry.label);
-        name.append(element('small', check.disabled ? (single ? `Current ${kind}` : 'Already added') : entry.id.split('.').pop().toUpperCase() + ' · ' + sizeLabel(entry.size)));
-        label.append(check, name);
-        row.append(label);
-        list.append(row);
-        check.addEventListener('change', () => {
-          if (single) selected.clear();
-          if (check.checked && selected.size >= room) { check.checked = false; feedback.textContent = `This component can hold ${maxFiles} files. Deselect a file to choose another.`; return; }
-          if (check.checked) selected.set(entry.id, {...entry}); else selected.delete(entry.id);
-          confirm.disabled = !selected.size;
-          confirm.textContent = single ? singleAction : selected.size ? `Add ${selected.size} ${selected.size === 1 ? 'file' : 'files'}` : 'Add files';
-          feedback.textContent = selectionSummary();
-        });
-      }
-      filterChoices();
-    } catch (error) {
-      if (error.name !== 'AbortError' && dialog.open) {
-        showUploadFailure(feedback, error, () => {
-          search.focus({preventScroll: true});
-          load();
-        }, 'Your edits are unchanged.', 'Retry loading files');
-      }
-    }
-  }
+  htmx.process(dialog);
 }
-

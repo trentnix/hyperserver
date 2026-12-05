@@ -230,7 +230,7 @@ func TestRevisionHTTP(t *testing.T) {
 					t.Fatal("history must stay private")
 				}
 				body := activeMarkup(response.Body.String())
-				if strings.Contains(body, "<dialog") || strings.Count(body, `<span class="revision-latest">Latest saved</span>`) != 1 || !strings.Contains(body, `">Edit</a>`) || strings.Contains(body, "Edit this version") {
+				if strings.Contains(body, "<dialog data-admin-dialog") || strings.Count(body, `<span class="revision-latest">Latest saved</span>`) != 1 || !strings.Contains(body, `">Edit</a>`) || strings.Contains(body, "Edit this version") {
 					t.Fatal("current history must be a read-only page", body)
 				}
 				response = h.request("GET", historyURL+"?revision="+first, nil, hx)

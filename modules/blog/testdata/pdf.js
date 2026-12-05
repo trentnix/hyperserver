@@ -52,6 +52,8 @@
         assert(presentation.checked, 'The presentation hint must toggle its own checkbox.');
       }
       const authorDescription = section.querySelector('[data-downloads-list] textarea');
+      assert(authorDescription.rows === 2 && authorDescription.maxLength === 1000 && authorDescription.labels.length === 1,
+        'The PDF template must retain its taller description field, length limit, and label.');
       authorDescription.value = 'An author-written description to retain when replacing the PDF.';
       authorDescription.dispatchEvent(new Event('input', {bubbles: true}));
       firstOption.click();
@@ -76,7 +78,7 @@
       assert(document.activeElement === section.querySelector('[data-downloads-list] input'), 'Undo must return focus to the restored PDF fields.');
       section.querySelector('[data-download-browse]').click();
       await wait(() => document.querySelector('.download-library input[type="radio"]'));
-      document.querySelector('.download-library .form-actions button:first-child').click();
+      document.querySelector('.download-library [data-file-cancel]').click();
       await wait(() => !document.querySelector('.download-library'));
       assert(form.elements.pdf.value === saved, 'Canceling the library must preserve the current PDF.');
       section.querySelector('[data-download-browse]').click();
