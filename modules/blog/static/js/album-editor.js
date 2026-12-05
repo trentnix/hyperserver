@@ -235,8 +235,13 @@ function initialize(root) {
       if (form.dataset.uploading) return;
       event.target.closest('[data-album-upload], [data-album-browse]')?.focus({preventScroll: true});
       if (event.target.closest('[data-album-reorder]') && photos.length > 1) {
-        openAlbumOrder(photos, ordered => {
+        const snapshot = source.value;
+        openAlbumOrder(photos, snapshot, ordered => {
           if (!section.isConnected || form.dataset.uploading) return;
+          if (source.value !== snapshot) {
+            setMediaStatus(status, 'The album changed while Reorder was open. Reopen Reorder to use the latest photos.', true);
+            return;
+          }
           photos = ordered;
           serialize();
           render();

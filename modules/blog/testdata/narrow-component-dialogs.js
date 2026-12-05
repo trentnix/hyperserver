@@ -45,7 +45,7 @@
   }
   const close = async (dialog, button, opener) => {
     button.click();
-    await waitForComponent(() => !dialog.isConnected && document.activeElement === opener, 'return to component settings');
+    await waitForComponent(() => !dialog.open && (dialog.id === 'album-reader' || !dialog.isConnected) && document.activeElement === opener, 'return to component settings');
   };
 
   try {
@@ -79,6 +79,7 @@
         const reorder = section.querySelector('[data-album-reorder]');
         reorder.focus();
         reorder.click();
+        await waitForComponent(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'), 'server-rendered reorder dialog');
         const order = document.querySelector('.album-order-dialog');
         const list = order.querySelector('.album-order-list');
         const row = list.firstElementChild;
@@ -118,6 +119,7 @@
         const photo = section.querySelector('[data-album-photo]');
         photo.focus();
         photo.click();
+        await waitForComponent(() => document.querySelector('#album-reader [data-album-selected]') && !document.querySelector('#album-reader').hasAttribute('aria-busy') && document.querySelector('#album-reader [data-album-image]').naturalWidth, 'server-rendered album viewer');
         const viewer = document.querySelector('.album-viewer');
         const dismiss = viewer.querySelector('[data-album-close]');
         assert(visibleIn(dismiss, viewer) && dismiss.getBoundingClientRect().right <= document.documentElement.clientWidth,

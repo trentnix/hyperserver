@@ -17,24 +17,10 @@
 <template id="album-order-template">
   <dialog class="album-order-dialog" aria-labelledby="album-order-title" aria-describedby="album-order-instructions">
     <h2 id="album-order-title">Reorder photos</h2>
-    <p id="album-order-instructions" class="form-hint">Drag photos or use the buttons to move them.</p>
-    <ol class="album-order-list"></ol>
-    <p class="album-order-status" role="status"></p>
-    <form method="dialog" hx-boost="false" class="album-order-actions"><button type="submit" class="button-secondary" data-album-order-cancel>Cancel</button><button type="button" data-album-order-done>Done</button></form>
+    <p id="album-order-instructions" class="form-hint" role="status">Loading photos…</p>
+    <input type="hidden" name="albumOrder">
+    <form method="dialog" hx-boost="false" class="album-order-actions"><button type="submit" class="button-secondary" data-album-order-cancel>Cancel</button><button type="button" data-album-order-load hx-post="/post/album-order" hx-target="closest dialog" hx-include="closest dialog" hx-swap="innerHTML show:none settle:0" hx-sync="closest dialog:drop" hidden>Retry</button></form>
   </dialog>
-</template>
-<template id="album-order-photo-template">
-  <li>
-    <button type="button" class="album-order-handle" data-album-drag aria-describedby="album-order-instructions" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End" title="Drag photo to reorder, or use arrow keys when focused">
-      <img alt="" draggable="false">
-      <span class="album-order-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></svg></span>
-    </button>
-    <details class="album-order-caption"><summary><span></span></summary><p tabindex="0"></p></details>
-    <div class="album-order-controls">
-      <button type="button" data-album-move="up"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16l7-8 7 8"/></svg></button>
-      <button type="button" data-album-move="down"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l7 8 7-8"/></svg></button>
-    </div>
-  </li>
 </template>
 {{ end }}
 {{ if .LayoutData.Admin }}

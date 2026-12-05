@@ -112,6 +112,7 @@ func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templa
 	}
 	files := []content.TemplatePath{
 		{FS: blogModuleFS, Path: "templates/album-viewer.html"},
+		{FS: blogModuleFS, Path: "templates/album-order.html"},
 		{FS: blogModuleFS, Path: responsesFile},
 		{FS: blogModuleFS, Path: "templates/mastodon-embed.html"},
 		{FS: blogModuleFS, Path: "templates/users.html"},

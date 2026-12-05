@@ -477,7 +477,43 @@
       assert(!form.querySelector('[data-album-move], [data-album-drag]'), 'The caption grid must keep ordering tools in the reorder view.');
       const reorder = form.querySelector('[data-album-reorder]');
       assert(!reorder.disabled, 'Albums with several photos need a Reorder photos button.');
+      let orderMode = 'pending';
+      let orderRequests = 0;
+      let pendingOrder;
+      const orderRequest = event => {
+        const ctx = event.detail.ctx;
+        if (ctx.sourceElement?.getAttribute('hx-post') !== '/post/album-order') return;
+        orderRequests++;
+        assert([...ctx.request.body.keys()].join(',') === 'albumOrder' && ctx.request.body.get('albumOrder') === beforeOrder, 'Reorder must send only the current unsaved album.');
+        if (orderMode === 'pending') {
+          pendingOrder = ctx;
+          ctx.fetch = () => new Promise((_, reject) => ctx.request.signal.addEventListener('abort', () => reject(new DOMException('Canceled', 'AbortError')), {once: true}));
+        }
+        if (orderMode === 'network') ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
+        if (orderMode === 'expired') ctx.fetch = () => new Promise(resolve => setTimeout(() => resolve(new Response('Signed out', {status: 403})), 100));
+      };
+      document.addEventListener('htmx:before:request', orderRequest);
       reorder.click();
+      await wait(() => pendingOrder);
+      const loadingOrder = document.querySelector('.album-order-dialog');
+      assert(loadingOrder.open && loadingOrder.hasAttribute('aria-busy') && !loadingOrder.querySelector('[data-album-order-done]'), 'Loading Reorder must be cancellable without allowing incomplete edits.');
+      loadingOrder.querySelector('[data-album-order-cancel]').click();
+      await wait(() => !loadingOrder.isConnected);
+      assert(pendingOrder.request.signal.aborted && form.elements.album.value === beforeOrder && document.activeElement === reorder, 'Cancel must abort a pending render and preserve the album and focus.');
+      orderMode = 'network';
+      reorder.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-load]:not([hidden])'));
+      const orderRetry = document.querySelector('.album-order-dialog [data-album-order-load]');
+      assert(document.querySelector('.album-order-dialog [role=alert]')?.textContent.includes('edits are unchanged') && !document.querySelector('[data-request-error]'), 'A render failure must stay inside Reorder and preserve the editor.');
+      orderMode = 'expired';
+      orderRetry.focus();
+      orderRetry.click();
+      await wait(() => !orderRetry.hidden);
+      assert(document.querySelector('.album-order-dialog [role=alert]').textContent.includes('sign in again'), 'Expired access must explain how to recover without leaving the editor.');
+      assert(document.activeElement === orderRetry, 'A failed keyboard retry must return focus to the retry action.');
+      orderMode = 'success';
+      orderRetry.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       let orderDialog = document.querySelector('.album-order-dialog');
       assert(orderDialog?.matches(':modal') && orderDialog.contains(document.activeElement), 'Reordering needs a modal dialog with focus inside it.');
       const orderList = orderDialog.querySelector('ol');
@@ -635,9 +671,14 @@
       orderDialog.querySelector('[data-album-order-cancel]').click();
       await wait(() => !orderDialog.isConnected);
       assert(form.elements.album.value === beforeOrder && document.activeElement === reorder, 'Cancel must preserve the original order and return focus.');
+      assert(orderRequests === 4, 'Reorder must request HTML only on opening or retry, not while dragging or using move buttons.');
+      document.removeEventListener('htmx:before:request', orderRequest);
       const {openAlbumOrder} = await import('/assets/js/album-order.js');
       const layoutPaths = [...form.querySelectorAll('[data-album-index] img')].map(photo => new URL(photo.src).pathname);
-      openAlbumOrder(layoutPaths.map((path, index) => ({path, caption: index === 1 ? '' : 'Short caption'})), () => { throw new Error('Cancel must not apply a layout fixture.'); }, reorder);
+      const compactPhotos = layoutPaths.map((path, index) => ({path, caption: index === 1 ? '' : 'Short caption'}));
+      const fixtureSource = photos => photos.map(photo => `![${photo.caption}](${photo.path})`).join('\n');
+      openAlbumOrder(compactPhotos, fixtureSource(compactPhotos), () => { throw new Error('Cancel must not apply a layout fixture.'); }, reorder);
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       const compactOrderDialog = document.querySelector('.album-order-dialog');
       assert([...compactOrderDialog.querySelectorAll('.album-order-caption')].every(caption => caption.tagName === 'DETAILS' && caption.hidden === !caption.querySelector('p').textContent && !caption.open), 'Every caption must use a closed native disclosure, with empty captions hidden.');
       if (usesGrid) {
@@ -654,7 +695,9 @@
       compactOrderDialog.querySelector('[data-album-order-cancel]').click();
       await wait(() => !compactOrderDialog.isConnected);
       // Reuse available uploads to exercise a full album without changing the post.
-      openAlbumOrder(Array.from({length: 50}, (_, index) => ({path: layoutPaths[index % layoutPaths.length], caption: ''})), () => { throw new Error('Cancel must not apply a layout fixture.'); }, reorder);
+      const fullPhotos = [...inventory].map(id => ({path: '/images/' + id, caption: ''}));
+      openAlbumOrder(fullPhotos, fixtureSource(fullPhotos), () => { throw new Error('Cancel must not apply a layout fixture.'); }, reorder);
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       const fullAlbumDialog = document.querySelector('.album-order-dialog');
       const fullAlbumList = fullAlbumDialog.querySelector('ol');
       assert(fullAlbumList.scrollHeight > fullAlbumList.clientHeight && fullAlbumList.clientHeight > 0, 'Large albums must scroll inside a bounded dialog.');
@@ -697,11 +740,23 @@
       const countOrderUpdate = () => { orderUpdates++; };
       form.elements.album.addEventListener('input', countOrderUpdate);
       reorder.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       orderDialog = document.querySelector('.album-order-dialog');
       orderDialog.querySelector('[data-album-order-done]').click();
       await wait(() => !orderDialog.isConnected);
       assert(orderUpdates === 0 && form.elements.album.value === beforeOrder && document.activeElement === reorder, 'Done without changes must leave the post and draft untouched.');
       reorder.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
+      orderDialog = document.querySelector('.album-order-dialog');
+      orderDialog.querySelector('[data-album-move=down]').click();
+      const newerAlbum = beforeOrder.replace('![', '![Newer caption ');
+      form.elements.album.value = newerAlbum;
+      orderDialog.querySelector('[data-album-order-done]').click();
+      await wait(() => !orderDialog.isConnected);
+      assert(orderUpdates === 0 && form.elements.album.value === newerAlbum && form.querySelector('[data-album-status]').textContent.includes('album changed'), 'Done must not overwrite an album that changed after opening Reorder.');
+      form.elements.album.value = beforeOrder;
+      reorder.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       orderDialog = document.querySelector('.album-order-dialog');
       const restoredPhoto = orderDialog.querySelector('li');
       restoredPhoto.querySelector('[data-album-move=down]').click();
@@ -710,6 +765,7 @@
       await wait(() => !orderDialog.isConnected);
       assert(orderUpdates === 0 && form.elements.album.value === beforeOrder, 'Moving a photo away and back must not count as a changed order.');
       reorder.click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       orderDialog = document.querySelector('.album-order-dialog');
       orderDialog.querySelector('[data-album-move=down]').click();
       orderDialog.querySelector('[data-album-order-done]').click();
@@ -805,6 +861,7 @@
       await wait(() => !form.dataset.uploading);
       assert(form.querySelectorAll('[data-album-index]').length === 3 && form.querySelector('[data-album-status]').textContent.includes('already in the album'), 'Duplicate uploads need clear feedback without duplicate album entries.');
       form.querySelector('[data-album-reorder]').click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       const finalOrder = document.querySelector('.album-order-dialog');
       finalOrder.querySelector('[data-album-move=down]').click();
       finalOrder.querySelector('[data-album-order-done]').click();
@@ -840,6 +897,7 @@
       assert(form.elements.album.value === expected, 'Abandoning the chooser must not change the recovered album.');
       componentRowIn(form, 'photo-album').querySelector('[data-component-edit]').click();
       form.querySelector('[data-album-reorder]').click();
+      await wait(() => document.querySelector('.album-order-dialog [data-album-order-list]') && !document.querySelector('.album-order-dialog').hasAttribute('aria-busy'));
       const abandonedOrder = document.querySelector('.album-order-dialog');
       abandonedOrder.querySelector('[data-album-move=down]').click();
       await htmx.ajax('GET', '/post/manage', {target: '#article-content', swap: 'innerHTML'});
