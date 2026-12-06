@@ -24,7 +24,7 @@ function initialize(root) {
     let savedID = section.dataset.savedSeries;
     let request, searchRequest, timer, baseline, searching = false;
     const picker = createPostPicker(section, {
-      source, maxPosts: section.dataset.postId ? 100 : 99, searchURL: section.dataset.seriesUrl,
+      source, maxPosts: section.dataset.postId ? 100 : 99,
       parameters: () => ({choices: '1', collection: id.value === 'new' ? '' : id.value}),
     });
     const snapshot = () => [id.value, version.value, jsonComponentValue(source.value)];

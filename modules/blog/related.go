@@ -77,10 +77,7 @@ func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, err
 }
 
 type relatedChoice struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state,omitempty"`
-	Kind  string `json:"kind,omitempty"`
+	ID, Title, State, Kind string
 }
 
 // Choices expose private content only to writers who can edit it.
@@ -105,10 +102,7 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 			needPosts = true
 		}
 	}
-	result := struct {
-		Choices  []relatedChoice `json:"choices"`
-		Selected []relatedChoice `json:"selected"`
-	}{Choices: []relatedChoice{}, Selected: []relatedChoice{}}
+	var result postPickerChoices
 	var posts []Post
 	var pages []relatedChoice
 	var err error
@@ -168,7 +162,7 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		result.Choices = append(exact, result.Choices...)
 	}
 	result.Choices = result.Choices[:min(len(result.Choices), 30)]
-	writeJSON(w, r, http.StatusOK, result)
+	m.renderPostPickerChoices(w, r, result)
 }
 
 func (m *module) relatedPageChoices(ctx context.Context, admin bool) ([]relatedChoice, error) {

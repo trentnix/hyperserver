@@ -10,6 +10,7 @@
     }
   };
   const set = (input, value) => { input.value = value; input.dispatchEvent(new Event('input', {bubbles: true})); };
+  window.addEventListener('error', event => report('Browser error: ' + event.message));
   try {
     const stage = sessionStorage.getItem('related-stage');
     if (stage === 'view') {
@@ -23,6 +24,23 @@
       const restored = document.querySelector('[data-related-editor]');
       assert(restored.querySelector('[data-component-unsaved]').hidden, 'Reopened component must match its saved baseline.');
       assert(document.documentElement.scrollWidth <= innerWidth + 1, 'The saved editor must fit narrow viewports.');
+      if (innerWidth === 320) {
+        const form = restored.closest('form');
+        componentRowIn(form, 'related-posts').querySelector('[data-component-edit]').click();
+        const search = restored.querySelector('[data-post-picker-search]');
+        const nativeFetch = window.fetch;
+        let signal;
+        window.fetch = (url, options) => new URL(url, location.href).searchParams.get('q') === 'search before leaving' ? new Promise((_, reject) => {
+          signal = options.signal;
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once: true});
+        }) : nativeFetch(url, options);
+        search.focus();
+        set(search, 'search before leaving');
+        await wait(() => signal);
+        await htmx.ajax('GET', location.pathname, {target: '#article-content', swap: 'innerHTML'});
+        window.fetch = nativeFetch;
+        assert(!search.isConnected && signal.aborted, 'Removing the editor must cancel its pending picker request.');
+      }
       sessionStorage.removeItem('related-stage');
       await report('PASS');
       return;
@@ -122,6 +140,30 @@
     checkSearchFeedback(status);
     assert(rows().length === 3, 'Searching must preserve selected posts.');
     const savedSource = source.value;
+    if (innerWidth === 320) {
+      const nativeFetch = window.fetch;
+      let configuredTimeout, attempts = 0, abortReason;
+      search.addEventListener('htmx:config:request', event => {
+        const {request} = event.detail.ctx;
+        configuredTimeout = request.timeout;
+        request.timeout = 350;
+      }, {once: true});
+      window.fetch = (url, options) => new URL(url, location.href).searchParams.get('q') === 'timeout test' ? new Promise((_, reject) => {
+        attempts++;
+        options.signal.addEventListener('abort', () => {
+          abortReason = options.signal.reason;
+          reject(new DOMException('Aborted', 'AbortError'));
+        }, {once: true});
+      }) : nativeFetch(url, options);
+      set(search, 'timeout test');
+      search.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+      await wait(() => status.querySelector('button'));
+      window.fetch = nativeFetch;
+      assert(configuredTimeout === 10000 && attempts === 1 && abortReason === 'timeout' && source.value === savedSource,
+        'Enter must consume the debounced search, and the configured timeout must offer Retry without changing the selection.');
+      status.querySelector('button').click();
+      await wait(() => status.textContent === 'No matching posts or pages.');
+    }
     await removeTestComponent(section.querySelector('[data-component-remove]'));
     assert(section.hidden && !source.value, 'Removal must clear component source.');
     await undoTestComponent(form.querySelector('[data-component-undo="related-posts"]'));
@@ -129,6 +171,9 @@
     assert(!section.hidden && source.value === savedSource, 'Undo must restore every selected ID and the heading.');
     const nativeFetch = window.fetch;
     window.fetch = (url, options) => String(url).startsWith('/post/related?') ? new Promise((resolve, reject) => {
+      const params = new URL(url, location.href).searchParams;
+      assert(options.headers['HX-Request'] === 'true' && [...params.keys()].every(key => ['q', 'ids', 'exclude'].includes(key)),
+        'HTMX search must send only picker parameters, never the unsaved editor form.');
       const timer = setTimeout(() => nativeFetch(url, options).then(resolve, reject), 300);
       options.signal.addEventListener('abort', () => {
         clearTimeout(timer);
@@ -194,10 +239,11 @@
     source.dispatchEvent(new Event('change', {bubbles: true}));
     await wait(() => !results.hasAttribute('aria-busy'));
     search.focus();
-    window.fetch = (url, options) => String(url).startsWith('/post/related?') ? Promise.resolve(new Response('Unavailable', {status: 503})) : nativeFetch(url, options);
+    window.fetch = (url, options) => String(url).startsWith('/post/related?') ? Promise.resolve(new Response('<h1>Sign in</h1>', {headers: {'Content-Type': 'text/html'}})) : nativeFetch(url, options);
     set(search, 'failure');
     await wait(() => status.textContent.includes('Unable to load posts and pages.'));
-    assert(source.value === savedSource && rows().length === 3, 'A failed search must preserve source and selections.');
+    assert(source.value === savedSource && rows().length === 3 && results.children.length === 0,
+      'An unexpected HTML response must not replace choices or change unsaved selections.');
     checkSearchFeedback(status);
     search.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
     const retry = status.querySelector('button');
@@ -229,6 +275,16 @@
       assert(box.width >= 44 && box.height >= 44, 'Selected-post controls must provide touch targets.');
     }
     assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Long titles must fit the viewport.');
+    const second = await addTestComponent(form.querySelector('[data-component-add="related-posts"]'));
+    const secondSearch = second.querySelector('[data-post-picker-search]');
+    const secondResults = second.querySelector('[data-post-picker-results]');
+    secondSearch.focus();
+    set(secondSearch, 'Capacity');
+    await wait(() => !secondResults.hidden && secondResults.children.length === 9);
+    secondResults.firstElementChild.click();
+    assert(second !== section && results.hidden && source.value === savedSource && secondSearch.getAttribute('aria-controls') === secondResults.id,
+      'A cloned picker must search and select independently without touching the original component.');
+    second.closest('dialog').querySelector('[data-component-cancel]').click();
     form.querySelector('[name="published"][value="on"]').checked = true;
     form.dispatchEvent(new Event('input', {bubbles: true}));
     await wait(() => Object.keys(localStorage).some(key => key.startsWith('hyperserver.blog.draft.v1:') && localStorage.getItem(key).includes('Keep reading')));

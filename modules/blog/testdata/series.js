@@ -55,7 +55,9 @@
       assert(document.activeElement === matches.querySelector('button'), 'Search results must be reachable from the keyboard.');
       matches.querySelector('button').click();
       await wait(() => post.elements.seriesID.value && !panel().querySelector('[data-post-picker-results]').hasAttribute('aria-busy'));
-      assert(JSON.parse(post.elements.series.value).posts.length === 4 && !panel().querySelector('[data-series-unsaved]').hidden, 'Selecting an existing series must stage its full saved order.');
+      const staged = JSON.parse(post.elements.series.value).posts.length;
+      assert(staged === 4, `Selecting an existing series must stage its full saved order. Found ${staged} posts.`);
+      assert(!panel().querySelector('[data-series-unsaved]').hidden, 'Staged series changes must show as unsaved.');
       sessionStorage.setItem('series-stage', 'joined');
       post.requestSubmit();
       return;

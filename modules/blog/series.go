@@ -70,7 +70,11 @@ func (m *module) canEditSeries(ctx context.Context, value *Series) bool {
 }
 
 func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*seriesEditorData, error) {
-	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: postPickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", MaxPosts: maxSeriesPosts}}
+	path := "/post/series"
+	if postID != "" {
+		path += "/" + postID
+	}
+	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: postPickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", SearchURL: path, MaxPosts: maxSeriesPosts}}
 	data.Baseline = seriesBaseline("", "")
 	var current *Series
 	var err error
@@ -292,10 +296,7 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
-	result := struct {
-		Posts    []relatedChoice `json:"posts"`
-		Selected []relatedChoice `json:"selected"`
-	}{Posts: []relatedChoice{}, Selected: []relatedChoice{}}
+	var result postPickerChoices
 	match := newContentMatcher(query)
 	for _, post := range posts {
 		if !m.canEditPost(r.Context(), post) {
@@ -309,11 +310,11 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 		}
 		if slices.Contains(ids, post.ID) {
 			result.Selected = append(result.Selected, choice)
-		} else if query != "" && match.rank(post.Title, "", "") >= 0 && len(result.Posts) < 30 {
-			result.Posts = append(result.Posts, choice)
+		} else if query != "" && match.rank(post.Title, "", "") >= 0 && len(result.Choices) < 30 {
+			result.Choices = append(result.Choices, choice)
 		}
 	}
-	writeJSON(w, r, http.StatusOK, result)
+	m.renderPostPickerChoices(w, r, result)
 }
 
 type seriesNavigation struct {

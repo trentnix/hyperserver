@@ -1,5 +1,5 @@
 {{ define "blog.seriesPanel" }}
-<section id="post-series" class="series-panel post-picker-editor" data-series-panel data-post-id="{{ .PostID }}" data-saved-series="{{ with .Value }}{{ .ID }}{{ end }}" data-series-url="/post/series{{ if .PostID }}/{{ .PostID }}{{ end }}">
+<section id="post-series" class="series-panel post-picker-editor" data-series-panel data-post-id="{{ .PostID }}" data-saved-series="{{ with .Value }}{{ .ID }}{{ end }}" data-series-url="{{ .Picker.SearchURL }}">
 <details>
   <summary><strong>Series</strong><span data-series-title{{ if and (not .Value) (not .Selection) }} hidden{{ end }}>{{ with .Value }}{{ .Title }}{{ end }}</span><span class="component-unsaved" data-series-unsaved hidden>Unsaved changes</span></summary>
   <div class="series-editor-body">

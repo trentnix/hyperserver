@@ -15,7 +15,13 @@ function initialize(root) {
       label: () => section.querySelector('[data-post-picker-title]').value,
       normalize: value => jsonComponentValue(value, {strings: ['title'], empty: '{"posts":[]}'}),
     });
-    picker.read();
+    picker.read(false);
+    // Process locally cloned controls after the surrounding editor initializes.
+    queueMicrotask(() => {
+      if (!section.isConnected) return;
+      htmx.process(section.querySelector('[data-post-picker-search]'));
+      picker.load();
+    });
   }
 }
 initializeComponentPanels(initialize);

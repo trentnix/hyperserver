@@ -2,7 +2,7 @@ import {markField} from './forms.js';
 
 const validID = id => typeof id === 'string' && /^[A-Z2-7]{26}$/.test(id);
 
-export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/post/related", exclude = "", includePages = false, parameters = () => ({})}) {
+export function createPostPicker(section, {source, maxPosts = 12, exclude = "", includePages = false, parameters = () => ({})}) {
   const sourceLabel = section.querySelector('[data-post-picker-source-label]');
   const controls = section.querySelector('[data-post-picker-controls]');
   const title = section.querySelector('[data-post-picker-title]');
@@ -14,21 +14,27 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
   const results = section.querySelector('[data-post-picker-results]');
   const status = section.querySelector('[data-post-picker-status]');
   const limit = section.querySelector('[data-post-picker-limit]');
+  const rowTemplate = section.querySelector('[data-post-picker-row]');
+  const retryTemplate = section.querySelector('[data-post-picker-retry]');
   const item = includePages ? 'link' : 'post';
-  const items = item + 's';
+  const content = includePages ? 'posts and pages' : 'posts';
   const validLink = id => validID(id) || (includePages && typeof id === 'string' && id.startsWith('page:') && validID(id.slice(5)));
   const choiceLabel = (target, state) => [includePages && target?.kind, state].filter(Boolean).join(' · ');
-  limit.textContent = `${maxPosts} ${items} selected. Remove one to choose another.`;
+  limit.textContent = `${maxPosts} ${item}s selected. Remove one to choose another.`;
   const lifetime = new AbortController();
   const targets = new Map();
-  let selectedIDs = [], field = 'posts', request, timer, resolved = false, suggesting = false, activeOption = -1;
+  let selectedIDs = [], field = 'posts', request, pendingInput = false, resolved = false, suggesting = false, activeOption = -1;
 
-  function closeSuggestions() {
-    suggesting = false;
+  function hideSuggestions() {
     activeOption = -1;
     results.hidden = true;
     search.setAttribute('aria-expanded', 'false');
     search.removeAttribute('aria-activedescendant');
+  }
+
+  function closeSuggestions() {
+    suggesting = false;
+    hideSuggestions();
     if (searchPanel.contains(status)) status.textContent = '';
   }
 
@@ -68,20 +74,8 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
     button.querySelector('path').setAttribute('d', added ? 'm5 12 4 4L19 6' : 'M12 5v14M5 12h14');
   }
 
-  function action(name, path, click) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'text-button';
-    button.setAttribute('aria-label', name);
-    button.title = name;
-    // Only fixed icon paths enter HTML. Authored text uses textContent.
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
-    button.addEventListener('click', click);
-    return button;
-  }
-
   function renderSelections() {
-    const focusedRow = document.activeElement?.closest('[data-post-picker-id]');
+    const focusedRow = selections.contains(document.activeElement) ? document.activeElement.closest('[data-post-picker-id]') : null;
     const focusedID = focusedRow?.dataset.postPickerId;
     const focusedControl = focusedRow ? [...focusedRow.querySelectorAll('button')].indexOf(document.activeElement) : -1;
     selections.replaceChildren();
@@ -89,45 +83,26 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
     selectedPanel.hidden = selectedIDs.length === 0;
     selectedIDs.forEach((id, index) => {
       const target = targets.get(id);
-      const row = document.createElement('li');
+      const row = rowTemplate.content.firstElementChild.cloneNode(true);
       row.dataset.postPickerId = id;
-      const details = document.createElement('div');
-      details.className = 'post-picker-selection-details';
-      const name = document.createElement('strong');
+      const name = row.querySelector('strong');
       name.textContent = target?.title || (resolved ? `${includePages ? 'Link' : 'Post'} unavailable` : `Selected ${item}`);
       name.title = name.textContent;
-      details.append(name);
       const stateLabel = target?.state || (!target && resolved ? 'Unavailable' : '');
-      if (stateLabel || (includePages && target?.kind)) {
-        const state = document.createElement('small');
-        state.textContent = choiceLabel(target, stateLabel);
-        if (stateLabel) {
-          state.title = 'Hidden from readers';
-          state.dataset.state = stateLabel.toLowerCase();
-        }
-        details.append(state);
+      const state = row.querySelector('small');
+      state.textContent = choiceLabel(target, stateLabel);
+      state.hidden = !state.textContent;
+      if (stateLabel) {
+        state.title = 'Hidden from readers';
+        state.dataset.state = stateLabel.toLowerCase();
       }
-      const actions = document.createElement('div');
-      actions.className = 'post-picker-selection-actions';
-      for (const [offset, direction, path] of [[-1, 'up', 'm6 14 6-6 6 6'], [1, 'down', 'm6 10 6 6 6-6']]) {
-        const move = action(`Move ${target?.title || item} ${direction}`, path, () => {
-          [selectedIDs[index], selectedIDs[index + offset]] = [selectedIDs[index + offset], selectedIDs[index]];
-          serialize();
-          renderSelections();
-          const buttons = [...selections.children[index + offset].querySelectorAll('button')];
-          (buttons.find(button => button.title.endsWith(direction) && !button.disabled) || buttons.find(button => !button.disabled)).focus();
-        });
-        move.disabled = index + offset < 0 || index + offset >= selectedIDs.length;
-        actions.append(move);
+      for (const button of row.querySelectorAll('button')) {
+        const direction = button.dataset.move;
+        const label = target?.title || item;
+        button.title = direction ? `Move ${label} ${direction}` : `Remove ${label}`;
+        button.setAttribute('aria-label', button.title);
+        button.disabled = direction === 'up' && index === 0 || direction === 'down' && index === selectedIDs.length - 1;
       }
-      actions.append(action(`Remove ${target?.title || item}`, 'm7 7 10 10M7 17 17 7', () => {
-        selectedIDs.splice(index, 1);
-        serialize();
-        renderSelections();
-        (selections.children[Math.min(index, selectedIDs.length - 1)]?.querySelector('button:last-child') || search).focus();
-        loadChoices();
-      }));
-      row.append(details, actions);
       selections.append(row);
     });
     search.disabled = selectedIDs.length >= maxPosts;
@@ -141,113 +116,114 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
     }
   }
 
-  async function loadChoices() {
-    clearTimeout(timer);
-    request?.abort();
+  function discardRequest() {
+    request?.request.abort();
     request = undefined;
     results.removeAttribute('aria-busy');
-    if (section.hidden || controls.hidden || !section.isConnected) return;
-    const query = search.disabled ? '' : search.value.trim();
-    const searching = Boolean(query && suggesting);
-    results.replaceChildren();
-    results.hidden = true;
-    activeOption = -1;
-    search.setAttribute('aria-expanded', 'false');
-    search.removeAttribute('aria-activedescendant');
-    status.textContent = '';
-    if (!query && selectedIDs.length === 0) return;
-    request = new AbortController();
-    const active = request;
-    const params = new URLSearchParams({q: query, ids: selectedIDs.join(','), exclude, ...parameters()});
-    results.setAttribute('aria-busy', 'true');
-    const loading = setTimeout(() => {
-      if (request === active && section.isConnected && !section.hidden && query && suggesting) {
-        status.textContent = `Finding ${includePages ? 'posts and pages' : 'posts'}…`;
-        revealSearchFeedback(status);
-      }
-    }, 200);
-    const timeout = setTimeout(() => active.abort(), 10000);
-    try {
-      const response = await fetch(searchURL + '?' + params, {signal: active.signal, redirect: 'error'});
-      if (!response.ok || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error();
-      const value = await response.json();
-      const options = includePages ? value.choices : value.posts;
-      if (!Array.isArray(options) || !Array.isArray(value.selected) || [...options, ...value.selected].some(post => !validLink(post.id) || typeof post.title !== 'string')) throw new Error();
-      if (request !== active || !section.isConnected || section.hidden) return;
-      targets.clear();
-      for (const post of [...options, ...value.selected]) targets.set(post.id, post);
-      resolved = true;
-      renderSelections();
-      results.replaceChildren();
-      for (const post of options) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.id = source.id + '-option-' + post.id;
-        button.setAttribute('role', 'option');
-        button.tabIndex = -1;
-        button.title = post.title;
-        const name = document.createElement('span');
-        name.textContent = post.title;
-        const state = document.createElement('small');
-        button.append(name, state);
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('aria-hidden', 'true');
-        icon.innerHTML = '<path d="M12 5v14M5 12h14"/>';
-        button.append(icon);
-        updateChoice(button, post);
-        button.addEventListener('click', () => {
-          if (selectedIDs.length >= maxPosts) return;
-          if (selectedIDs.includes(post.id)) { search.focus({preventScroll: true}); return; }
-          selectedIDs.push(post.id);
-          serialize();
-          renderSelections();
-          updateChoice(button, post);
-          if (search.disabled) selections.lastElementChild.querySelector('button:last-child').focus();
-          else {
-            search.focus({preventScroll: true});
-            highlight([...results.children].indexOf(button));
-          }
-        });
-        results.append(button);
-      }
-      const open = suggesting && query && selectedIDs.length < maxPosts && options.length > 0 && document.activeElement === search;
-      results.hidden = !open;
-      search.setAttribute('aria-expanded', String(Boolean(open)));
-      status.textContent = query && suggesting && !options.length ? `No matching ${includePages ? 'posts or pages' : 'posts'}.` : '';
-      if (open) revealSearchFeedback(results);
-      else if (status.textContent) revealSearchFeedback(status);
-    } catch {
-      if (request !== active || !section.isConnected || section.hidden || searching && !suggesting) return;
-      results.replaceChildren();
-      status.textContent = `Unable to load ${includePages ? 'posts and pages' : 'posts'}. `;
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'text-button';
-      retry.textContent = 'Retry';
-      retry.addEventListener('click', () => {
-        if (search.disabled) {
-          title.focus();
-          loadChoices();
-          return;
-        }
-        const focused = document.activeElement === search;
-        search.focus();
-        if (focused || !search.value.trim()) loadChoices();
-      });
-      status.append(retry);
-      revealSearchFeedback(status);
-    } finally {
-      clearTimeout(loading);
-      clearTimeout(timeout);
-      if (request === active) results.removeAttribute('aria-busy');
-    }
   }
 
-  function read(load = true) {
-    request?.abort();
+  const loadChoices = () => htmx.trigger(search, 'post-picker:load');
+  const choice = node => ({id: node.dataset.choiceId, title: node.title, kind: node.dataset.choiceKind, state: node.dataset.choiceState});
+  selections.addEventListener('click', event => {
+    const button = event.target.closest('button:not(:disabled)');
+    if (!button) return;
+    const index = selectedIDs.indexOf(button.closest('li').dataset.postPickerId);
+    const direction = button.dataset.move;
+    const next = index + (direction === 'up' ? -1 : 1);
+    if (direction) [selectedIDs[index], selectedIDs[next]] = [selectedIDs[next], selectedIDs[index]];
+    else selectedIDs.splice(index, 1);
+    serialize();
+    renderSelections();
+    if (direction) {
+      const row = selections.children[next];
+      (row.querySelector(`[data-move="${direction}"]:not(:disabled)`) || row.querySelector('button:not(:disabled)')).focus();
+    } else {
+      (selections.children[Math.min(index, selectedIDs.length - 1)]?.querySelector('button:last-child') || search).focus();
+      for (const option of results.children) updateChoice(option, choice(option));
+    }
+  });
+  results.addEventListener('click', event => {
+    const button = event.target.closest('[data-choice-id]');
+    if (!button || results.hidden || search.disabled) return;
+    const post = choice(button);
+    if (selectedIDs.includes(post.id)) { search.focus({preventScroll: true}); return; }
+    selectedIDs.push(post.id);
+    serialize();
+    renderSelections();
+    updateChoice(button, post);
+    if (search.disabled) selections.lastElementChild.querySelector('button:last-child').focus();
+    else {
+      search.focus({preventScroll: true});
+      highlight([...results.children].indexOf(button));
+    }
+  });
+
+  // The search lives inside the editor form. Send only picker values.
+  search.addEventListener('htmx:config:request', event => {
+    const {ctx} = event.detail;
+    // Enter or a reload can satisfy an input event before its delay expires.
+    if (ctx.sourceEvent.type === 'input' && !pendingInput) { event.preventDefault(); return; }
+    pendingInput = false;
+    const q = suggesting && !search.disabled ? search.value.trim() : '';
+    if (section.hidden || controls.hidden || !q && (resolved || !selectedIDs.length)) { event.preventDefault(); return; }
+    ctx.request.body = new URLSearchParams({q, ids: selectedIDs.join(','), exclude, ...parameters()});
+  });
+  search.addEventListener('htmx:before:request', event => {
+    request = event.detail.ctx;
+    results.replaceChildren();
+    hideSuggestions();
+    status.textContent = suggesting ? `Finding ${content}…` : '';
+    results.setAttribute('aria-busy', 'true');
+    if (suggesting) revealSearchFeedback(status);
+  });
+  search.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    // A login page, error page, or obsolete result must not replace the list.
+    if (ctx !== request || section.hidden || ctx.response.status !== 200 || !ctx.text.trimStart().startsWith('<template data-post-picker-metadata>') ||
+        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+  });
+  search.addEventListener('htmx:error', event => event.stopPropagation());
+  search.addEventListener('htmx:finally:request', event => {
+    if (event.detail.ctx !== request) return;
+    const hadQuery = new URL(request.request.action, location.href).searchParams.get('q');
     request = undefined;
-    clearTimeout(timer);
+    results.removeAttribute('aria-busy');
+    status.textContent = '';
+    if (section.hidden) return;
+    const metadata = results.querySelector('[data-post-picker-metadata]');
+    if (!metadata) {
+      if (hadQuery && !suggesting) return;
+      const retry = retryTemplate.content.firstElementChild.cloneNode(true);
+      retry.addEventListener('click', () => {
+        (search.disabled ? title : search).focus();
+        if (!request) loadChoices();
+      });
+      status.append(`Unable to load ${content}. `, retry);
+      revealSearchFeedback(status);
+      return;
+    }
+    targets.clear();
+    for (const node of [...metadata.content.children, ...results.querySelectorAll('[data-choice-id]')]) {
+      const post = choice(node);
+      targets.set(post.id, post);
+      if (node.matches('button')) {
+        node.id = source.id + '-option-' + post.id;
+        updateChoice(node, post);
+      }
+    }
+    metadata.remove();
+    resolved = true;
+    renderSelections();
+    const open = suggesting && !search.disabled && results.children.length > 0 && document.activeElement === search;
+    results.hidden = !open;
+    search.setAttribute('aria-expanded', String(open));
+    if (suggesting && !results.children.length) status.textContent = `No matching ${includePages ? 'posts or pages' : 'posts'}.`;
+    if (open || status.textContent) revealSearchFeedback(open ? results : status);
+  });
+
+  function read(load = true) {
+    discardRequest();
+    pendingInput = false;
     let value, ids, selectionField;
     try {
       value = source.value.trim() ? JSON.parse(source.value) : {posts: []};
@@ -274,7 +250,6 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
     searchPanel.append(status);
     results.replaceChildren();
     closeSuggestions();
-    results.removeAttribute('aria-busy');
     status.textContent = '';
     renderSelections();
     if (load) loadChoices();
@@ -282,19 +257,11 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
 
   title.addEventListener('input', serialize);
   search.addEventListener('input', () => {
-    request?.abort();
-    request = undefined;
-    clearTimeout(timer);
+    discardRequest();
     closeSuggestions();
     results.replaceChildren();
-    results.removeAttribute('aria-busy');
+    pendingInput = true;
     suggesting = Boolean(search.value.trim());
-    status.textContent = '';
-    if (!suggesting) {
-      if (selectedIDs.length && !resolved) loadChoices();
-      return;
-    }
-    timer = setTimeout(loadChoices, 200);
   });
   search.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
@@ -337,14 +304,16 @@ export function createPostPicker(section, {source, maxPosts = 12, searchURL = "/
     if (!searchPanel.contains(event.target)) closeSuggestions();
   }, {signal: lifetime.signal});
   source.addEventListener('change', () => read());
-  document.addEventListener('htmx:before:cleanup', event => {
-    if (event.target.contains?.(source.form)) { request?.abort(); request = undefined; clearTimeout(timer); lifetime.abort(); }
-  }, {signal: lifetime.signal});
+  search.addEventListener('htmx:before:cleanup', () => {
+    discardRequest();
+    lifetime.abort();
+  }, {once: true});
   return {
     read,
+    load: loadChoices,
     snapshot: () => source.value,
     clear: () => { source.value = ''; search.value = ''; read(false); },
     restore: copy => { source.value = copy; read(); },
-    focus: () => { (source.hidden ? search.disabled ? title : search : source).focus(); loadChoices(); }
+    focus: () => { (source.hidden ? search.disabled ? title : search : source).focus(); if (!request) loadChoices(); }
   };
 }

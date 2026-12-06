@@ -7,7 +7,8 @@
     <div class="post-picker-search-panel">
       <label for="{{ .ID }}-search">{{ if .IncludePages }}Add a post or page{{ else }}Add a post{{ end }}</label>
       <div class="post-picker-search-field">
-        <input id="{{ .ID }}-search" type="search" maxlength="240" placeholder="{{ if .IncludePages }}Search by title…{{ else }}Start typing a post title…{{ end }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="{{ .ID }}-help {{ .ID }}-status" data-post-picker-search aria-controls="{{ .ID }}-results">
+        <input id="{{ .ID }}-search" type="search" maxlength="240" placeholder="{{ if .IncludePages }}Search by title…{{ else }}Start typing a post title…{{ end }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="{{ .ID }}-help {{ .ID }}-status" data-post-picker-search aria-controls="{{ .ID }}-results"
+               hx-get="{{ .SearchURL }}" hx-trigger="input delay:200ms, post-picker:load" hx-target="next [data-post-picker-results]" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace" hx-config='{"timeout":10000,"redirect":"error"}'>
         <div class="post-picker-results" id="{{ .ID }}-results" data-post-picker-results role="listbox" aria-multiselectable="true" aria-label="{{ if .IncludePages }}Matching posts and pages{{ else }}Matching posts{{ end }}" hidden></div>
       </div>
       <p class="form-hint" id="{{ .ID }}-limit" data-post-picker-limit hidden>{{ .MaxPosts }} {{ if .IncludePages }}links{{ else }}posts{{ end }} selected. Remove one to choose another.</p>
@@ -19,4 +20,28 @@
   </div>
 </fieldset>
 <div class="form-hint" id="{{ .ID }}-status" data-post-picker-status role="status"></div>
+<template data-post-picker-retry><button type="button" class="text-button">Retry</button></template>
+<template data-post-picker-row>
+  <li>
+    <div class="post-picker-selection-details"><strong></strong><small hidden></small></div>
+    <div class="post-picker-selection-actions">
+      <button type="button" class="text-button" data-move="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
+      <button type="button" class="text-button" data-move="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
+      <button type="button" class="text-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7"/></svg></button>
+    </div>
+  </li>
+</template>
 {{ end }}
+
+{{ define "blog.postPickerChoices" -}}
+<template data-post-picker-metadata>
+  {{ range .Data.Selected }}<span title="{{ .Title }}" {{ template "blog.postPickerChoiceData" . }}></span>{{ end }}
+</template>
+{{ range .Data.Choices }}
+<button type="button" role="option" tabindex="-1" title="{{ .Title }}" {{ template "blog.postPickerChoiceData" . }}><span>{{ .Title }}</span><small></small><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+{{ end }}
+{{- end }}
+
+{{ define "blog.postPickerChoiceData" -}}
+data-choice-id="{{ .ID }}" data-choice-state="{{ .State }}" data-choice-kind="{{ .Kind }}"
+{{- end }}
