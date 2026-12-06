@@ -7,20 +7,33 @@
     <input type="hidden" name="seriesID" value="{{ .Selection }}">
     <input type="hidden" name="seriesVersion" value="{{ .Version }}">
     <input type="hidden" name="seriesBaseline" value="{{ .Baseline }}">
+    <input type="hidden" name="seriesRemovalIndex" value="{{ .RemovalIndex }}">
     <div data-series-actions{{ if .Selection }} hidden{{ end }}>
       <p class="form-hint">This post isn’t part of a series.</p>
       <div class="series-actions"><button type="button" data-series-create>Create a series</button><button type="button" class="button-secondary" data-series-find>Find a series</button></div>
     </div>
     <div class="series-search" data-series-search-panel hidden>
       <label for="series-search">Find a series</label>
-      <input id="series-search" type="search" maxlength="240" autocomplete="off" placeholder="Search series or posts…" aria-describedby="series-search-help series-search-status" data-series-search>
+      <input id="series-search" type="search" maxlength="240" autocomplete="off" placeholder="Search series or posts…" aria-describedby="series-search-help series-search-status" data-series-search
+             hx-get="{{ .Picker.SearchURL }}" hx-trigger="input delay:200ms, series-search:retry" hx-target="#series-search-results" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace" hx-config='{"timeout":10000,"redirect":"error"}'>
       <p class="form-hint" id="series-search-help">Search by series name or a post’s title, tags, summary, or text.</p>
       <p class="form-hint" id="series-search-status" data-series-search-status role="status"></p>
-      <ul class="series-search-results" data-series-search-results aria-label="Matching series" hidden></ul>
+      <ul id="series-search-results" class="series-search-results" data-series-search-results aria-label="Matching series" hidden></ul>
+      <button type="button" class="text-button" data-series-search-retry hidden>Retry</button>
       <button type="button" class="text-button" data-series-search-cancel>Cancel</button>
     </div>
     <p class="form-hint" data-series-recovery hidden>This post has a saved series. Saving your post keeps that membership.</p>
-    <p class="form-hint" id="series-content-help" data-series-help{{ if not .Selection }} hidden{{ end }}>Series changes apply to every member.{{ if not .PostID }} This post is included when you save.{{ end }}</p>
+    <div class="album-editor-heading series-actions series-selection-heading" data-series-selection-heading{{ if not .Selection }} hidden{{ end }}>
+      <div class="series-heading-slot">
+        <p class="form-hint" id="series-content-help">Series changes apply to every member.{{ if not .PostID }} This post is included when you save.{{ end }}</p>
+        <p class="form-hint" id="series-leave-message" data-series-leave-pending hidden>This post will leave the series when you save.</p>
+      </div>
+      <div class="series-heading-slot">
+        <button type="button" class="button-secondary" data-series-leave hidden>Remove this post from series</button>
+        <button type="button" class="button-secondary" data-series-undo-leave aria-describedby="series-leave-message" hidden>Undo removal</button>
+      </div>
+    </div>
+    <p class="form-hint" data-series-leave-empty hidden>Saving also removes the empty series.</p>
     <div data-series-selection{{ if not .Selection }} hidden{{ end }}>
       {{ template "blog.postPicker" .Picker }}
       <p class="form-hint" data-series-empty hidden>Saving an empty series removes it.</p>
@@ -36,6 +49,16 @@
 </details>
 </section>
 {{ end }}
+
+{{ define "blog.seriesSearchResults" -}}
+<template data-series-search-response></template>
+{{ range .Data }}
+<li><button type="button" title="{{ .Title }}" data-series-choice="{{ .ID }}">
+  <strong>{{ .Title }}</strong><small>{{ .Count }} {{ if eq .Count 1 }}post{{ else }}posts{{ end }}</small>
+  {{ if .Posts }}<span>Includes: {{ range $index, $title := .Posts }}{{ if $index }} · {{ end }}{{ $title }}{{ end }}</span>{{ end }}
+</button></li>
+{{ end }}
+{{- end }}
 
 {{ define "blog.seriesNavigation" }}{{ template "blog.seriesLinks" .Data }}{{ end }}
 {{ define "blog.seriesLinks" }}

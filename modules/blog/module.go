@@ -242,6 +242,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"albumOrder",
 		"filePickerResults",
 		"postPickerChoices",
+		"seriesSearchResults",
 		"mastodonEmbed",
 		"embedFrame",
 		"users",

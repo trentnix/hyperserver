@@ -77,6 +77,37 @@
       await wait(() => posts === 3);
       document.removeEventListener('htmx:before:request', intercept);
       window.fetch = nativeFetch;
+    } else if ('TEST_MODE' === 'undo_removal' || 'TEST_MODE' === 'last_member') {
+      const title = panel.querySelector('[data-post-picker-title]');
+      const leave = panel.querySelector('[data-series-leave]');
+      const order = () => JSON.parse(form.elements.series.value).posts.join();
+      const originalOrder = order();
+      const setTitle = value => { title.value = value; title.dispatchEvent(new Event('input', {bubbles: true})); };
+      if ('TEST_MODE' === 'undo_removal') panel.querySelector('[data-post-picker-id="SOURCE_ID"] [data-move="down"]').click();
+      const stagedOrder = order();
+      if ('TEST_MODE' === 'undo_removal') assert(stagedOrder !== originalOrder, 'Move must change the current post’s position.');
+      setTitle('');
+      leave.click();
+      assert(!panel.querySelector('[data-series-undo-leave]').hidden && panel.querySelector('[data-series-selection]').hidden,
+        'A cleared series name must not prevent staging removal or offering Undo.');
+      if ('TEST_MODE' === 'last_member') {
+        assert(!panel.querySelector('[data-series-leave-empty]').hidden, 'Leaving the last member must show the empty-series notice.');
+      } else {
+        await wait(() => form.querySelector('[data-draft-status]').textContent.includes('Saved locally.'));
+        // History restoration replaces the editor without the ordinary leave prompt.
+        await htmx.ajax('GET', '/post/update/SOURCE_ID', {target: '#article-content', swap: 'innerHTML', headers: {'HX-History-Restore-Request': 'true'}});
+        form = document.querySelector('#post-form');
+        panel = form.querySelector('[data-series-panel]');
+        await wait(() => !form.querySelector('[data-draft-recovery]').hidden);
+        form.querySelector('[data-draft-restore]').click();
+        panel.querySelector('details').open = true;
+      }
+      const undo = panel.querySelector('[data-series-undo-leave]');
+      assert(!undo.hidden, 'Restoring pending removal must preserve the Undo action.');
+      undo.click();
+      assert(order() === stagedOrder && !panel.querySelector('[data-series-selection]').hidden &&
+        panel.querySelector('[data-post-picker-title]').value === '' && form.elements.seriesRemovalIndex.value === '',
+        'Undo must restore the position before removal, preserve unsaved name edits, and clear the undo position.');
     } else if ('TEST_MODE' === 'series_only') {
       const title = panel.querySelector('[data-post-picker-title]');
       title.value = 'Unsaved series name';

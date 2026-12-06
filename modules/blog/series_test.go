@@ -19,7 +19,7 @@ import (
 // writeSeries prepares shared metadata fixtures without changing post content.
 // Production saves series changes only as part of a post save.
 func (m *module) writeSeries(ctx context.Context, value Series, ids []string) (*Series, error) {
-	update, err := m.authorizeSeriesUpdate(ctx, &seriesUpdate{Series: value, Posts: ids})
+	update, err := m.authorizeSeriesUpdate(ctx, &seriesUpdate{Series: value, Posts: ids}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -374,6 +374,51 @@ func TestSeriesJoinAndLeave(t *testing.T) {
 	}
 	if value, err := h.blog.series.SeriesForPost(t.Context(), first.ID, false); err != nil || value != nil {
 		t.Fatal("a removed post retained its membership", err)
+	}
+}
+
+func TestSeriesLeaveWithBlankName(t *testing.T) {
+	for _, keepMember := range []bool{false, true} {
+		t.Run(fmt.Sprintf("remaining_member=%t", keepMember), func(t *testing.T) {
+			h := registeredBrowserHarness(t)
+			h.login(t)
+			first := seriesPost(t, h, "Leaving post")
+			remaining := []string{}
+			if keepMember {
+				remaining = append(remaining, seriesPost(t, h, "Remaining post").ID)
+			}
+			value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Original name"}, append([]string{first.ID}, remaining...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := postFields(first, true)
+			fields.Set("seriesID", value.ID)
+			fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
+			fields.Set("series", componentJSON(seriesContent{Title: " ", Posts: remaining}))
+			fields.Set("seriesRemovalIndex", "0")
+			fields.Set("title", "")
+			w := h.request("POST", "/post/"+first.ID, fields, false)
+			requireStatus(t, w, http.StatusUnprocessableEntity)
+			if !strings.Contains(w.Body.String(), `name="seriesRemovalIndex" value="0"`) {
+				t.Fatal("a rejected ordinary submission lost the undo position")
+			}
+			if current, err := h.blog.series.SeriesForPost(t.Context(), first.ID, false); err != nil || current == nil || current.Version != value.Version {
+				t.Fatal("a rejected save changed membership", err)
+			}
+			fields.Set("title", "Updated writing")
+			requireStatus(t, h.request("POST", "/post/"+first.ID, fields, true), http.StatusOK)
+			if current, err := h.blog.series.SeriesForPost(t.Context(), first.ID, false); err != nil || current != nil {
+				t.Fatal("the post did not leave its series", err)
+			}
+			saved, err := h.blog.series.GetSeries(t.Context(), value.ID)
+			if keepMember {
+				if err != nil || saved.Title != value.Title || !slices.Equal(seriesSelection(saved).Posts, remaining) {
+					t.Fatal("removal must keep the saved series name and remaining members", err)
+				}
+			} else if !errors.Is(err, errNotFound) {
+				t.Fatal("removing the last member must delete the empty series", err)
+			}
+		})
 	}
 }
 

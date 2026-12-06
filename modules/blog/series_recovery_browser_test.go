@@ -12,7 +12,7 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 	if browser == "" {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check series recovery")
 	}
-	for _, mode := range []string{"pending", "recover_none", "stale_untouched", "stale", "removed", "series_only"} {
+	for _, mode := range []string{"pending", "recover_none", "stale_untouched", "stale", "removed", "series_only", "undo_removal", "last_member"} {
 		t.Run(mode, func(t *testing.T) {
 			var sourceID, collectionID string
 			testBrowser(t, browser, "390", browserScenario{
@@ -21,7 +21,11 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 					h := registeredBrowserHarness(t)
 					h.login(t)
 					first, second := seriesPost(t, h, "Review first"), seriesPost(t, h, "Review second")
-					value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Review shared series"}, []string{first.ID, second.ID})
+					ids := []string{first.ID, second.ID}
+					if mode == "last_member" {
+						ids = ids[:1]
+					}
+					value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Review shared series"}, ids)
 					if err != nil {
 						t.Fatal(err)
 					}

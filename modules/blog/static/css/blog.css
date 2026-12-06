@@ -821,6 +821,13 @@ dialog::backdrop { background: rgb(20 25 35 / 55%); }
 .series-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .series-actions button { min-height: 44px; padding: 9px 16px; border-radius: 24px; font-size: 14px; }
 .series-actions .button-secondary { background: #fff; }
+.album-editor-heading.series-selection-heading { row-gap: 16px; margin-bottom: 20px; }
+.series-selection-heading p { margin: 0; }
+/* Reserve the same space for both states so the action keeps its position when the header wraps. */
+.series-heading-slot { display: grid; max-width: 100%; }
+.series-heading-slot > * { grid-area: 1 / 1; }
+.series-heading-slot > [hidden] { display: block; visibility: hidden; }
+.series-heading-slot:not(:has(> :not([hidden]))) { display: none; }
 .series-search input { width: 100%; }
 .series-search-results { display: grid; gap: 8px; max-height: min(360px, 50vh); margin: 12px 0; padding: 0; overflow-y: auto; list-style: none; }
 .series-search-results button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; min-height: 60px; padding: 12px; border: 1px solid #dce1e7; border-radius: 10px; background: #fff; color: #303946; text-align: left; }

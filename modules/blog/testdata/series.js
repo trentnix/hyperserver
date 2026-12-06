@@ -16,6 +16,88 @@
     if (sessionStorage.getItem('series-stage') === 'joined') {
       await wait(() => document.querySelector('.series-navigation') && document.querySelector('.post-heading h1')?.textContent === 'New series member');
       assert(document.querySelector('.series-navigation').textContent.includes('Part 4 of 4'), 'A new post must join the selected series with its first save.');
+      sessionStorage.setItem('series-stage', 'member-edit');
+      location.href = '/post/update/SOURCE_ID?returnTo=%2Fpost%2Fs%2Fseries-starting-point';
+      return;
+    }
+    if (sessionStorage.getItem('series-stage') === 'member-edit') {
+      await wait(() => panel()?.querySelector('[data-post-picker-source]').hidden);
+      const editor = panel();
+      const form = postForm();
+      const source = form.elements.series;
+      const rows = () => [...editor.querySelectorAll('[data-post-picker-id]')];
+      assert(rows().length === 5 && rows().every(row => row.querySelector('strong').textContent === 'Selected post'),
+        'The closed Series panel must not preload member titles.');
+      panel().querySelector('details').open = true;
+      await wait(() => rows().every(row => row.querySelector('strong').textContent !== 'Selected post'));
+      const current = rows().find(row => row.dataset.postPickerId === 'SOURCE_ID');
+      assert(current.querySelector('strong').textContent === 'Unsaved post title' && current.querySelector('small').textContent === 'This post' &&
+        rows().some(row => row.querySelector('strong').textContent === 'New series member'),
+        'Opening a directly loaded editor must show the real titles and identify the current post.');
+      const savedOrder = JSON.parse(source.value).posts;
+      const leave = editor.querySelector('[data-series-leave]');
+      const removeBox = leave.getBoundingClientRect();
+      const helpBox = editor.querySelector('#series-content-help').getBoundingClientRect();
+      const fieldsBox = editor.querySelector('[data-post-picker-controls]').getBoundingClientRect();
+      const selectionBox = editor.querySelector('[data-series-selection]').getBoundingClientRect();
+      assert(!leave.hidden && removeBox.height >= 44, 'The current post needs an easy-to-reach remove action.');
+      assert(Math.abs(fieldsBox.left - selectionBox.left) <= 1 && Math.abs(fieldsBox.right - selectionBox.right) <= 1 &&
+        fieldsBox.top - removeBox.bottom >= 19.5, 'The picker must have the full width below the removal action.');
+      if (innerWidth >= 1100) {
+        assert(removeBox.left - helpBox.right >= 12 &&
+          Math.abs((removeBox.top + removeBox.bottom) - (helpBox.top + helpBox.bottom)) <= 2 &&
+          Math.abs(removeBox.right - selectionBox.right) <= 1,
+          `Series removal must sit at the right of the header row. ${JSON.stringify({removeBox, helpBox, selectionBox})}`);
+      } else {
+        assert(removeBox.top - helpBox.bottom >= 15.5 &&
+          Math.abs(fieldsBox.left - removeBox.left) <= 1,
+          `Stacked Series removal must have space above and below. ${JSON.stringify({removeBox, fieldsBox, helpBox})}`);
+      }
+      const selection = editor.querySelector('[data-series-selection]');
+      const pending = editor.querySelector('[data-series-leave-pending]');
+      const undo = editor.querySelector('[data-series-undo-leave]');
+      const heading = editor.querySelector('[data-series-selection-heading]');
+      const headingBox = heading.getBoundingClientRect();
+      assert(undo.hidden && pending.hidden, 'Only the remove action should be available before staging removal.');
+      const savedSeriesID = form.elements.seriesID.value;
+      leave.click();
+      assert(JSON.parse(source.value).posts.join() === savedOrder.filter(id => id !== 'SOURCE_ID').join() &&
+        selection.hidden && !pending.hidden && leave.hidden && !undo.hidden && document.activeElement === undo &&
+        !editor.querySelector('[data-series-unsaved]').hidden,
+        'Remove must hide the editor and stage only the current post, preserving the other members and their order.');
+      const undoBox = undo.getBoundingClientRect();
+      const pendingHeadingBox = heading.getBoundingClientRect();
+      assert(Math.abs(removeBox.left - headingBox.left - (undoBox.left - pendingHeadingBox.left)) <= 1 &&
+        Math.abs(removeBox.top - headingBox.top - (undoBox.top - pendingHeadingBox.top)) <= 1 &&
+        Math.abs(removeBox.width - undoBox.width) <= 1 && Math.abs(removeBox.height - undoBox.height) <= 1,
+        'Undo removal must occupy the same space as the remove action.');
+      const submitted = new FormData(form);
+      assert(submitted.get('seriesID') === savedSeriesID && submitted.get('series') === source.value,
+        'Hiding the Series editor must not drop the staged update from the post submission.');
+      undo.click();
+      assert(!selection.hidden && pending.hidden && undo.hidden && !leave.hidden && document.activeElement === leave &&
+        JSON.parse(source.value).posts.join() === savedOrder.join() && editor.querySelector('[data-series-unsaved]').hidden,
+        'Undo must restore the current post at its original position and reopen the editing controls.');
+      const rowRemove = rows().find(row => row.dataset.postPickerId === 'SOURCE_ID').querySelector('button:last-child');
+      rowRemove.focus();
+      rowRemove.click();
+      assert(selection.hidden && !pending.hidden && document.activeElement === undo,
+        'Removing the current post from its row must use the same pending state and keep focus on Undo.');
+      const reader = new DOMParser().parseFromString(await (await fetch('/post/s/series-starting-point')).text(), 'text/html');
+      assert(reader.querySelector('.series-navigation'), 'Staging removal must not change the saved series yet.');
+      sessionStorage.setItem('series-peer', reader.querySelector('.series-navigation [rel="next"]').pathname);
+      sessionStorage.setItem('series-stage', 'member-left');
+      form.requestSubmit();
+      return;
+    }
+    if (sessionStorage.getItem('series-stage') === 'member-left') {
+      await wait(() => document.querySelector('.post-heading h1')?.textContent === 'Unsaved post title');
+      assert(!document.querySelector('.series-navigation'), 'Saving must remove this post from the series.');
+      const peer = new DOMParser().parseFromString(await (await fetch(sessionStorage.getItem('series-peer'))).text(), 'text/html');
+      const peers = peer.querySelector('.series-navigation');
+      assert(peers?.textContent.includes('Part 1 of 3') && peers.textContent.includes('New series member') && !peers.textContent.includes('Unsaved post title'),
+        'Saving removal must preserve the other published members.');
+      sessionStorage.removeItem('series-peer');
       sessionStorage.removeItem('series-stage');
       await report('PASS');
       return;
@@ -47,10 +129,43 @@
       panel().querySelector('[data-series-find]').click();
       const find = panel().querySelector('[data-series-search]');
       const matches = panel().querySelector('[data-series-search-results]');
+      const searchStatus = panel().querySelector('[data-series-search-status]');
       assert(matches.hidden && !matches.children.length, 'Finding a series must not preload all series.');
+      if (innerWidth === 320) {
+        const nativeFetch = window.fetch;
+        const requests = [];
+        let stale;
+        window.fetch = (url, options) => {
+          const params = new URL(url, location.href).searchParams;
+          if (!params.has('q')) return nativeFetch(url, options);
+          const query = params.get('q');
+          requests.push({query, htmx: options.headers['HX-Request'], params: [...params.keys()]});
+          if (query === 'previous search') return new Promise((_, reject) => {
+            stale = options.signal;
+            stale.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once: true});
+          });
+          if (query === 'unexpected response') return Promise.resolve(new Response('<h1>Sign in</h1>', {headers: {'Content-Type': 'text/html'}}));
+          return nativeFetch(url, options);
+        };
+        set(find, 'previous search');
+        await wait(() => stale);
+        set(find, 'unexpected response');
+        const retry = panel().querySelector('[data-series-search-retry]');
+        await wait(() => !retry.hidden);
+        assert(stale.aborted && matches.hidden && !matches.children.length && !post.elements.seriesID.value &&
+          post.elements.title.value === 'New series member', 'Superseded or unexpected results must not change the editor.');
+        assert(requests.length === 2 && requests.every(request => request.htmx === 'true' && request.params.join() === 'q'),
+          'Find a series must use HTMX and send no unsaved post fields.');
+        window.fetch = nativeFetch;
+        retry.click();
+        await wait(() => searchStatus.textContent === 'No matching series.');
+      }
       set(find, 'Unsaved post title');
+      find.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
       await wait(() => !matches.hidden && matches.children.length === 1);
       assert(matches.textContent.includes('Recovered series name') && matches.textContent.includes('Unsaved post title') && matches.textContent.includes('4 posts'), 'A member post search must identify its series and show matching post context.');
+      assert(document.activeElement === matches.querySelector('button'), 'Enter during a search must focus the matching result once it arrives.');
+      find.focus();
       find.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
       assert(document.activeElement === matches.querySelector('button'), 'Search results must be reachable from the keyboard.');
       matches.querySelector('button').click();

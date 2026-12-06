@@ -10,21 +10,31 @@ function initialize(root) {
     if (!source) continue;
     const form = source.form;
     registerSourceComparison(source, jsonComponentValue);
+    const details = section.querySelector('details');
+    const postID = section.dataset.postId;
     const id = form.elements.seriesID;
     const version = form.elements.seriesVersion;
     const original = form.elements.seriesBaseline;
+    const removalIndex = form.elements.seriesRemovalIndex;
+    const heading = section.querySelector('[data-series-selection-heading]');
+    const contentHelp = section.querySelector('#series-content-help');
     const selection = section.querySelector('[data-series-selection]');
     const status = section.querySelector('[data-series-status]');
+    const leave = section.querySelector('[data-series-leave]');
+    const leavePending = section.querySelector('[data-series-leave-pending]');
+    const undoLeave = section.querySelector('[data-series-undo-leave]');
     const actions = section.querySelector('[data-series-actions]');
     const searchPanel = section.querySelector('[data-series-search-panel]');
     const search = section.querySelector('[data-series-search]');
     const results = section.querySelector('[data-series-search-results]');
     const searchStatus = section.querySelector('[data-series-search-status]');
+    const retry = section.querySelector('[data-series-search-retry]');
     const lifetime = new AbortController();
     let savedID = section.dataset.savedSeries;
-    let request, searchRequest, timer, baseline, searching = false;
+    let request, searchRequest, baseline, searching = false, focusMatch = false;
     const picker = createPostPicker(section, {
-      source, maxPosts: section.dataset.postId ? 100 : 99,
+      source, maxPosts: postID ? 100 : 99, currentID: postID, keepEmpty: true,
+      onRemove: (removed, index) => { if (removed === postID && id.value === savedID) removalIndex.value = index; },
       parameters: () => ({choices: '1', collection: id.value === 'new' ? '' : id.value}),
     });
     const snapshot = () => [id.value, version.value, jsonComponentValue(source.value)];
@@ -40,11 +50,8 @@ function initialize(root) {
       }
     }
     function update() {
-      selection.hidden = !id.value;
       source.disabled = !id.value;
-      section.querySelector('[data-series-help]').hidden = !id.value;
       const controls = section.querySelector('[data-post-picker-controls]');
-      controls.disabled = !id.value || controls.hidden;
       section.setAttribute('aria-busy', String(Boolean(request)));
       if (actions) {
         actions.hidden = Boolean(id.value) || Boolean(savedID) || searching;
@@ -54,38 +61,60 @@ function initialize(root) {
         results.querySelectorAll('button').forEach(button => { button.disabled = Boolean(request); });
       }
       form.querySelectorAll('[data-series-reload-summary]').forEach(button => { button.disabled = Boolean(request); });
-      let title = '';
+      let title = '', posts;
       try {
         const value = JSON.parse(source.value);
         title = value.title || '';
-        section.querySelector('[data-series-empty]').hidden = !section.dataset.postId || id.value === 'new' || !id.value || value.posts.length > 0;
+        if (Array.isArray(value.posts)) posts = value.posts;
       } catch { /* Invalid source stays available for correction. */ }
+      const editingMembership = postID && savedID && id.value === savedID && source.hidden && posts;
+      const leaving = Boolean(editingMembership && !posts.includes(postID));
+      const focusUndo = leaving && (document.activeElement === leave || selection.contains(document.activeElement));
+      if (!leaving) removalIndex.value = '';
+      heading.hidden = !id.value;
+      contentHelp.hidden = leaving;
+      selection.hidden = !id.value || leaving;
+      // Retain the source textarea in the submission. Only disable the hidden picker controls.
+      controls.disabled = selection.hidden || controls.hidden;
+      leave.hidden = !editingMembership || leaving;
+      leave.disabled = Boolean(request);
+      undoLeave.hidden = !leaving;
+      undoLeave.disabled = Boolean(request);
+      leavePending.hidden = !leaving;
+      section.querySelector('[data-series-leave-empty]').hidden = !leaving || posts.length > 0;
+      section.querySelector('[data-series-empty]').hidden = !postID || id.value === 'new' || !id.value || posts?.length !== 0;
       const label = section.querySelector('[data-series-title]');
-      label.textContent = id.value === 'new' ? 'New series' : title;
+      label.textContent = leaving ? 'Removal pending' : id.value === 'new' ? 'New series' : title;
       label.hidden = !id.value;
       section.querySelector('[data-series-unsaved]').hidden = baseline === undefined || baseline !== null && JSON.stringify(snapshot()) === JSON.stringify(baseline);
+      if (focusUndo) undoLeave.focus({preventScroll: true});
     }
     function cancelRequests() {
       request?.abort();
       request = undefined;
-      searchRequest?.abort();
+      searchRequest?.request.abort();
       searchRequest = undefined;
-      clearTimeout(timer);
+      results.removeAttribute('aria-busy');
     }
-    function clearSearch() {
-      if (!search) return;
-      search.value = '';
+    function clearMatches() {
       results.replaceChildren();
       results.hidden = true;
+      retry.hidden = true;
       searchStatus.textContent = '';
+      focusMatch = false;
+    }
+    function clearSearch() {
+      search.value = '';
+      clearMatches();
     }
     function read() {
       cancelRequests();
       searching = false;
       clearSearch();
       setStatus();
-      picker.read();
+      picker.read(false);
       update();
+      if (details.open && !selection.hidden) picker.load();
     }
     function stage(value, revision, content) {
       id.value = value;
@@ -103,7 +132,10 @@ function initialize(root) {
       section.querySelector('[data-series-find]').focus();
     }
     source.addEventListener('change', () => { cancelRequests(); searching = false; clearSearch(); update(); });
-    section.addEventListener('invalid', () => { section.querySelector('details').open = true; }, true);
+    // The editor can initialize before HTMX processes its controls on a fresh
+    // page. Load saved member titles on demand when the series is opened.
+    details.addEventListener('toggle', () => { if (details.open && !selection.hidden) picker.load(); });
+    section.addEventListener('invalid', () => { details.open = true; }, true);
     form.addEventListener('blog:editor-baseline', event => {
       const fields = event.detail;
       baseline = fields ? [fields.seriesID || '', fields.seriesVersion || '0', jsonComponentValue(fields.series || '')] : null;
@@ -113,10 +145,11 @@ function initialize(root) {
     form.addEventListener('change', update);
     source.addEventListener('blog:field-validation', () => {
       if (source.getAttribute('aria-invalid') === 'true') {
-        section.querySelector('details').open = true;
+        details.open = true;
         queueMicrotask(() => {
           const recovery = form.querySelector('[data-series-reload-summary]');
           if (recovery) { recovery.focus(); return; }
+          if (!leavePending.hidden) { undoLeave.focus(); return; }
           const title = section.querySelector('[data-post-picker-title]');
           if (source.hidden && !title.value.trim()) title.focus();
           else picker.focus();
@@ -124,7 +157,7 @@ function initialize(root) {
       }
     });
     section.querySelector('[data-series-create]')?.addEventListener('click', () => {
-      stage('new', '0', JSON.stringify({title: '', posts: section.dataset.postId ? [section.dataset.postId] : []}));
+      stage('new', '0', JSON.stringify({title: '', posts: postID ? [postID] : []}));
       section.querySelector('[data-post-picker-title]').focus();
     });
     section.querySelector('[data-series-find]')?.addEventListener('click', () => {
@@ -137,8 +170,19 @@ function initialize(root) {
       section.querySelector('[data-series-create]').focus();
     });
     section.querySelector('[data-series-search-cancel]')?.addEventListener('click', cancelChoice);
+    leave.addEventListener('click', () => {
+      picker.remove(postID);
+      if (!leavePending.hidden) undoLeave.focus({preventScroll: true});
+    });
+    undoLeave.addEventListener('click', () => {
+      const index = removalIndex.value ? Number(removalIndex.value) : NaN;
+      const savedPosts = baseline?.[0] === id.value ? JSON.parse(baseline[2])?.posts : null;
+      picker.insert(postID, Number.isInteger(index) && index >= 0 ? index : savedPosts?.indexOf(postID) ?? -1);
+      picker.load();
+      leave.focus({preventScroll: true});
+    });
     function loadCurrentSeries() {
-      if (!request) chooseSeries(section.dataset.postId ? '' : id.value, true);
+      if (!request) chooseSeries(postID ? '' : id.value, true);
     }
     form.addEventListener('click', event => {
       if (event.target.closest('[data-series-reload-summary]')) loadCurrentSeries();
@@ -157,21 +201,21 @@ function initialize(root) {
         const data = await response.json();
         if (request !== active || !section.isConnected) return;
         if (reloading) {
-          if (section.dataset.postId) {
+          if (postID) {
             savedID = data.id;
             original.value = data.baseline;
           }
         }
         stage(data.id, data.version, data.source);
         if (reloading) {
-          if (section.dataset.postId) {
+          if (postID) {
             baseline = snapshot();
-            form.dispatchEvent(new CustomEvent('blog:editor-adopt-fields', {detail: ['seriesID', 'seriesVersion', 'seriesBaseline', 'series']}));
+            form.dispatchEvent(new CustomEvent('blog:editor-adopt-fields', {detail: ['seriesID', 'seriesVersion', 'seriesBaseline', 'seriesRemovalIndex', 'series']}));
           }
           update();
           setStatus('Current series loaded. Your post edits are unchanged.');
-          section.querySelector('details').open = true;
-          section.querySelector('summary').focus({preventScroll: true});
+          details.open = true;
+          details.querySelector('summary').focus({preventScroll: true});
           section.scrollIntoView({block: 'start'});
         } else {
           section.querySelector('[data-post-picker-title]').focus();
@@ -186,71 +230,60 @@ function initialize(root) {
         if (section.isConnected) update();
       }
     }
-    async function searchSeries() {
-      clearTimeout(timer);
-      searchRequest?.abort();
-      searchRequest = undefined;
-      results.replaceChildren();
-      results.hidden = true;
-      searchStatus.textContent = '';
+    search.addEventListener('htmx:config:request', event => {
       const query = search.value.trim();
-      if (!query) return;
-      const active = searchRequest = new AbortController();
-      const loading = setTimeout(() => { if (searchRequest === active) searchStatus.textContent = 'Finding series…'; }, 200);
-      const timeout = setTimeout(() => active.abort(), 10000);
-      try {
-        const response = await fetch(section.dataset.seriesUrl + '?q=' + encodeURIComponent(query), {signal: active.signal, redirect: 'error'});
-        if (!response.ok || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error();
-        const choices = await response.json();
-        if (searchRequest !== active || !section.isConnected) return;
-        for (const value of choices) {
-          const row = document.createElement('li');
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.title = value.title;
-          const title = document.createElement('strong');
-          title.textContent = value.title;
-          const count = document.createElement('small');
-          count.textContent = `${value.count} ${value.count === 1 ? 'post' : 'posts'}`;
-          button.append(title, count);
-          if (value.posts.length) {
-            const posts = document.createElement('span');
-            posts.textContent = 'Includes: ' + value.posts.join(' · ');
-            button.append(posts);
-          }
-          button.addEventListener('click', () => chooseSeries(value.id));
-          row.append(button);
-          results.append(row);
-        }
-        results.hidden = choices.length === 0;
-        searchStatus.textContent = choices.length ? `${choices.length} series shown.` : 'No matching series.';
-      } catch {
-        if (searchRequest !== active || !section.isConnected) return;
-        searchStatus.textContent = 'Unable to search series. Try again.';
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'text-button';
-        retry.textContent = 'Retry';
-        retry.addEventListener('click', searchSeries);
-        searchStatus.append(' ', retry);
-      } finally {
-        clearTimeout(loading);
-        clearTimeout(timeout);
-        if (searchRequest === active) searchRequest = undefined;
-      }
-    }
-    search?.addEventListener('input', () => {
+      if (searchPanel.hidden || request || !query) { event.preventDefault(); return; }
+      event.detail.ctx.request.body = new URLSearchParams({q: query});
+    });
+    search.addEventListener('htmx:before:request', event => {
+      searchRequest = event.detail.ctx;
+      retry.hidden = true;
+      results.setAttribute('aria-busy', 'true');
+      searchStatus.textContent = 'Finding series…';
+    });
+    search.addEventListener('htmx:after:request', event => {
+      const {ctx} = event.detail;
+      if (ctx !== searchRequest || searchPanel.hidden || ctx.response.status !== 200 ||
+          !ctx.text.trimStart().startsWith('<template data-series-search-response>') ||
+          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    });
+    search.addEventListener('htmx:error', event => event.stopPropagation());
+    search.addEventListener('htmx:finally:request', event => {
+      if (event.detail.ctx !== searchRequest) return;
+      searchRequest = undefined;
+      results.removeAttribute('aria-busy');
+      const marker = results.querySelector('template[data-series-search-response]');
+      retry.hidden = Boolean(marker);
+      marker?.remove();
+      const count = results.children.length;
+      results.hidden = count === 0;
+      searchStatus.textContent = !marker ? 'Unable to search series. Try again.' : count ? `${count} series shown.` : 'No matching series.';
+      if (focusMatch && document.activeElement === search) results.querySelector('button')?.focus();
+      focusMatch = false;
+    });
+    retry.addEventListener('click', () => {
+      search.focus();
+      htmx.trigger(search, 'series-search:retry');
+    });
+    results.addEventListener('click', event => {
+      const button = event.target.closest('[data-series-choice]:not(:disabled)');
+      if (button) chooseSeries(button.dataset.seriesChoice);
+    });
+    search.addEventListener('input', () => {
       cancelRequests();
-      results.replaceChildren();
-      results.hidden = true;
-      searchStatus.textContent = '';
+      clearMatches();
       setStatus();
       update();
-      timer = setTimeout(searchSeries, 200);
     });
-    search?.addEventListener('keydown', async event => {
-      if (event.key === 'Enter') { event.preventDefault(); await searchSeries(); results.querySelector('button')?.focus(); }
-      if (event.key === 'ArrowDown' && !results.hidden) { event.preventDefault(); results.querySelector('button')?.focus(); }
+    search.addEventListener('keydown', event => {
+      const first = results.querySelector('button:not(:disabled)');
+      if (event.key !== 'Enter' && (event.key !== 'ArrowDown' || !first)) return;
+      event.preventDefault();
+      if (first) first.focus();
+      else {
+        focusMatch = true;
+        if (!retry.hidden) retry.click();
+      }
     });
     searchPanel?.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); cancelChoice(); }
@@ -259,7 +292,7 @@ function initialize(root) {
       if (!request) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      section.querySelector('details').open = true;
+      details.open = true;
       setStatus('Wait for the series to load before saving.');
     }
     // Capture ordinary submissions before HTMX starts a request. Programmatic

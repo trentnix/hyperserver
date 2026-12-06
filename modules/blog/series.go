@@ -20,12 +20,12 @@ type seriesContent struct {
 }
 
 type seriesEditorData struct {
-	PostID, Selection string
-	Version           int64
-	Baseline          string
-	Value             *Series
-	Picker            postPickerData
-	CanEdit           bool
+	PostID, Selection, RemovalIndex string
+	Version                         int64
+	Baseline                        string
+	Value                           *Series
+	Picker                          postPickerData
+	CanEdit                         bool
 }
 
 // The baseline detects author edits independently of changes in shared storage.
@@ -133,7 +133,7 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 	return data, nil
 }
 
-// The read-only endpoint supplies series details and post choices to the post editor.
+// The read-only endpoint supplies series search, details, and post choices.
 func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("choices") == "1" {
 		m.seriesPostChoices(w, r)
@@ -188,7 +188,13 @@ func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeJSON(w, r, http.StatusOK, choices)
+	body, err := m.views["seriesSearchResults"].RenderPartial(r, choices)
+	if err != nil {
+		m.app.ContentManager.HandleError(w, r, "Unable to search series.", err, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(body))
 }
 
 func readSeriesUpdate(r *http.Request) (*seriesUpdate, error) {
@@ -199,9 +205,10 @@ func readSeriesUpdate(r *http.Request) (*seriesUpdate, error) {
 	if id == "" {
 		return nil, nil
 	}
-	value, err := parseSeriesContent(r.PostForm.Get("series"))
-	if err != nil {
-		return nil, writingFieldError{err, "series"}
+	source := r.PostForm.Get("series")
+	var value seriesContent
+	if err := decodeComponentJSON(source, &value); err != nil || !utf8.ValidString(source) {
+		return nil, writingFieldError{contentError("Unable to read the series. Check its source before saving."), "series"}
 	}
 	version, err := strconv.ParseInt(r.PostForm.Get("seriesVersion"), 10, 64)
 	if err != nil || id != "new" && (!validRelatedID(id) || version < 1) || id == "new" && version != 0 {
@@ -213,7 +220,7 @@ func readSeriesUpdate(r *http.Request) (*seriesUpdate, error) {
 	return &seriesUpdate{Series: Series{ID: id, Title: value.Title, Version: version}, Posts: value.Posts}, nil
 }
 
-func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate) (*seriesUpdate, error) {
+func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate, postID string) (*seriesUpdate, error) {
 	if update == nil {
 		return nil, nil
 	}
@@ -227,7 +234,8 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 		return nil, errAccessDenied
 	}
 	copy.Series.Title = strings.TrimSpace(copy.Series.Title)
-	if err := validateSeriesContent(seriesContent{Title: copy.Series.Title, Posts: copy.Posts}); err != nil {
+	leaving := copy.Series.ID != "" && postID != "" && !slices.Contains(copy.Posts, postID)
+	if err := validateSeriesContent(seriesContent{Title: copy.Series.Title, Posts: copy.Posts}, leaving); err != nil {
 		return nil, writingFieldError{err, "series"}
 	}
 	if copy.Series.ID == "" {
@@ -245,17 +253,8 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 	return &copy, nil
 }
 
-func parseSeriesContent(source string) (seriesContent, error) {
-	var value seriesContent
-	if err := decodeComponentJSON(source, &value); err != nil || !utf8.ValidString(source) {
-		return value, contentError("Unable to read the series. Check its source before saving.")
-	}
-	value.Title = strings.TrimSpace(value.Title)
-	return value, validateSeriesContent(value)
-}
-
-func validateSeriesContent(value seriesContent) error {
-	if value.Title == "" || !utf8.ValidString(value.Title) || utf8.RuneCountInString(value.Title) > 240 {
+func validateSeriesContent(value seriesContent, leaving bool) error {
+	if value.Title == "" && !leaving || !utf8.ValidString(value.Title) || utf8.RuneCountInString(value.Title) > 240 {
 		return contentError("Enter a series name of at most 240 characters.")
 	}
 	if value.Posts == nil || len(value.Posts) > maxSeriesPosts {

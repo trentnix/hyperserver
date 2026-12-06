@@ -338,6 +338,9 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 			version, _ := strconv.ParseInt(r.PostForm.Get("seriesVersion"), 10, 64)
 			data.SeriesEditor.Version = version
 			data.SeriesEditor.Baseline = r.PostForm.Get("seriesBaseline")
+			if index, err := strconv.Atoi(r.PostForm.Get("seriesRemovalIndex")); err == nil && index >= 0 && index < maxSeriesPosts {
+				data.SeriesEditor.RemovalIndex = strconv.Itoa(index)
+			}
 		}
 		page.Data = data
 	}

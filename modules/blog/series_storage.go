@@ -39,10 +39,10 @@ ORDER BY p.draft DESC,p.published DESC,p.rowid DESC`, authorID, authorID, collec
 
 // seriesChoice contains only the metadata needed to choose a manageable series.
 type seriesChoice struct {
-	ID    string   `json:"id"`
-	Title string   `json:"title"`
-	Count int      `json:"count"`
-	Posts []string `json:"posts"`
+	ID    string
+	Title string
+	Count int
+	Posts []string
 }
 
 // SearchSeries matches series names and current member writing. Name matches
@@ -216,6 +216,10 @@ func (s *sqliteRepository) saveSeries(ctx context.Context, tx *sql.Tx, value Ser
 		}
 		if current.Version != value.Version {
 			return nil, errEditConflict
+		}
+		// Leaving a series does not require a new name. Keep the saved name if the editor cleared it.
+		if value.Title == "" {
+			value.Title = current.Title
 		}
 		var previous []string
 		for _, post := range current.Posts {

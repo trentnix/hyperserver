@@ -44,7 +44,7 @@ func (m *module) writePostWithSeries(ctx context.Context, p Post, update *series
 	if err != nil {
 		return p, err
 	}
-	update, err = m.authorizeSeriesUpdate(ctx, update)
+	update, err = m.authorizeSeriesUpdate(ctx, update, p.ID)
 	if err != nil {
 		return p, err
 	}

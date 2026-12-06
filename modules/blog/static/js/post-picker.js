@@ -2,7 +2,10 @@ import {markField} from './forms.js';
 
 const validID = id => typeof id === 'string' && /^[A-Z2-7]{26}$/.test(id);
 
-export function createPostPicker(section, {source, maxPosts = 12, exclude = "", includePages = false, parameters = () => ({})}) {
+export function createPostPicker(section, {
+  source, maxPosts = 12, exclude = "", includePages = false, currentID = "",
+  keepEmpty = false, onRemove = () => {}, parameters = () => ({}),
+}) {
   const sourceLabel = section.querySelector('[data-post-picker-source-label]');
   const controls = section.querySelector('[data-post-picker-controls]');
   const title = section.querySelector('[data-post-picker-title]');
@@ -59,7 +62,7 @@ export function createPostPicker(section, {source, maxPosts = 12, exclude = "", 
 
   function serialize() {
     const key = includePages && selectedIDs.some(id => id.startsWith('page:')) ? 'links' : field;
-    source.value = selectedIDs.length || title.value ? JSON.stringify({title: title.value, [key]: selectedIDs}) : '';
+    source.value = keepEmpty || selectedIDs.length || title.value ? JSON.stringify({title: title.value, [key]: selectedIDs}) : '';
     markField(source, false);
     source.dispatchEvent(new Event('input', {bubbles: true}));
   }
@@ -90,7 +93,7 @@ export function createPostPicker(section, {source, maxPosts = 12, exclude = "", 
       name.title = name.textContent;
       const stateLabel = target?.state || (!target && resolved ? 'Unavailable' : '');
       const state = row.querySelector('small');
-      state.textContent = choiceLabel(target, stateLabel);
+      state.textContent = [id === currentID && 'This post', choiceLabel(target, stateLabel)].filter(Boolean).join(' · ');
       state.hidden = !state.textContent;
       if (stateLabel) {
         state.title = 'Hidden from readers';
@@ -124,23 +127,40 @@ export function createPostPicker(section, {source, maxPosts = 12, exclude = "", 
 
   const loadChoices = () => htmx.trigger(search, 'post-picker:load');
   const choice = node => ({id: node.dataset.choiceId, title: node.title, kind: node.dataset.choiceKind, state: node.dataset.choiceState});
+  function updateSelection() {
+    serialize();
+    renderSelections();
+    for (const option of results.children) updateChoice(option, choice(option));
+  }
+  function remove(id) {
+    const index = selectedIDs.indexOf(id);
+    if (index < 0) return;
+    selectedIDs.splice(index, 1);
+    onRemove(id, index);
+    updateSelection();
+  }
+  function insert(id, index) {
+    if (!validLink(id) || selectedIDs.length >= maxPosts || selectedIDs.includes(id)) return;
+    selectedIDs.splice(index < 0 ? selectedIDs.length : index, 0, id);
+    updateSelection();
+  }
   selections.addEventListener('click', event => {
     const button = event.target.closest('button:not(:disabled)');
     if (!button) return;
-    const index = selectedIDs.indexOf(button.closest('li').dataset.postPickerId);
+    const id = button.closest('li').dataset.postPickerId;
+    const index = selectedIDs.indexOf(id);
     const direction = button.dataset.move;
+    if (!direction) {
+      remove(id);
+      if (!controls.disabled) (selections.children[Math.min(index, selectedIDs.length - 1)]?.querySelector('button:last-child') || search).focus();
+      return;
+    }
     const next = index + (direction === 'up' ? -1 : 1);
-    if (direction) [selectedIDs[index], selectedIDs[next]] = [selectedIDs[next], selectedIDs[index]];
-    else selectedIDs.splice(index, 1);
+    [selectedIDs[index], selectedIDs[next]] = [selectedIDs[next], selectedIDs[index]];
     serialize();
     renderSelections();
-    if (direction) {
-      const row = selections.children[next];
-      (row.querySelector(`[data-move="${direction}"]:not(:disabled)`) || row.querySelector('button:not(:disabled)')).focus();
-    } else {
-      (selections.children[Math.min(index, selectedIDs.length - 1)]?.querySelector('button:last-child') || search).focus();
-      for (const option of results.children) updateChoice(option, choice(option));
-    }
+    const row = selections.children[next];
+    (row.querySelector(`[data-move="${direction}"]:not(:disabled)`) || row.querySelector('button:not(:disabled)')).focus();
   });
   results.addEventListener('click', event => {
     const button = event.target.closest('[data-choice-id]');
@@ -165,7 +185,7 @@ export function createPostPicker(section, {source, maxPosts = 12, exclude = "", 
     if (ctx.sourceEvent.type === 'input' && !pendingInput) { event.preventDefault(); return; }
     pendingInput = false;
     const q = suggesting && !search.disabled ? search.value.trim() : '';
-    if (section.hidden || controls.hidden || !q && (resolved || !selectedIDs.length)) { event.preventDefault(); return; }
+    if (section.hidden || controls.hidden || controls.disabled || !q && (resolved || !selectedIDs.length)) { event.preventDefault(); return; }
     ctx.request.body = new URLSearchParams({q, ids: selectedIDs.join(','), exclude, ...parameters()});
   });
   search.addEventListener('htmx:before:request', event => {
@@ -310,7 +330,9 @@ export function createPostPicker(section, {source, maxPosts = 12, exclude = "", 
   }, {once: true});
   return {
     read,
-    load: loadChoices,
+    load: () => { if (!request) loadChoices(); },
+    remove,
+    insert,
     snapshot: () => source.value,
     clear: () => { source.value = ''; search.value = ''; read(false); },
     restore: copy => { source.value = copy; read(); },

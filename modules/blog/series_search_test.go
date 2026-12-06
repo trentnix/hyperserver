@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"slices"
@@ -71,7 +72,7 @@ func TestSeriesSearchPermissionsAndHTTP(t *testing.T) {
 	h := usersHarness(t)
 	poster := registeredPoster(t, h)
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
-	own, err := h.blog.persistPost(t.Context(), Post{Title: "An author's draft", Draft: true, Markdown: "Private search phrase", AuthorID: poster.ID})
+	own, err := h.blog.persistPost(t.Context(), Post{Title: "An author's <draft>", Draft: true, Markdown: "Private search phrase", AuthorID: poster.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,15 +96,20 @@ func TestSeriesSearchPermissionsAndHTTP(t *testing.T) {
 	if _, err := h.blog.writeSeries(admin, *mixedSeries, []string{mixedPost.ID, mixed.ID}); err != nil {
 		t.Fatal(err)
 	}
-	w := h.request("GET", "/post/series?q="+url.QueryEscape("Private search phrase"), nil, false)
+	w := h.request("GET", "/post/series?q="+url.QueryEscape("Private search phrase"), nil, true)
 	requireStatus(t, w, http.StatusOK)
-	var choices []seriesChoice
-	if err := json.Unmarshal(w.Body.Bytes(), &choices); err != nil || len(choices) != 1 || choices[0].ID != owned.ID || choices[0].Posts[0] != own.Title {
-		t.Fatal("series search exposed another author's metadata or an unmanageable series", w.Body.String(), err)
+	body := w.Body.String()
+	if w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("expected a private HTML fragment, got %v", w.Header())
+	}
+	if strings.Count(body, "data-series-choice=") != 1 || !strings.Contains(body, `data-series-choice="`+owned.ID+`"`) ||
+		!strings.Contains(body, html.EscapeString(own.Title)) || strings.Contains(body, "<draft>") ||
+		strings.Contains(body, "Mixed collection") || strings.Contains(body, other.Title) {
+		t.Fatal("series search returned the wrong series or exposed unescaped or private metadata", body)
 	}
 	w = h.request("GET", "/post/series?q=", nil, false)
 	requireStatus(t, w, http.StatusOK)
-	if strings.TrimSpace(w.Body.String()) != "[]" {
+	if strings.Contains(w.Body.String(), "data-series-choice") {
 		t.Fatal("a blank search returned the series inventory")
 	}
 	for _, query := range []string{strings.Repeat("界", 241), "\xff"} {
@@ -199,7 +205,8 @@ func TestSeriesReloadCurrentMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, version, source := read()
-	content, err := parseSeriesContent(source)
+	var content seriesContent
+	err = decodeComponentJSON(source, &content)
 	if err != nil || id != value.ID || version != value.Version || content.Title != "Updated name" || !slices.Equal(content.Posts, []string{post.ID}) {
 		t.Fatal("reload did not return the current content and version together", id, version, content, err)
 	}
