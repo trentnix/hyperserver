@@ -1222,6 +1222,7 @@ html:has(.album-viewer-single[open]) { scrollbar-gutter: auto; }
   .editor-confirmation button { min-height: 44px; }
 }
 .CodeMirror { font-size: 16px; }
+[data-writing-preview-result] > p:first-child { margin-top: 0; }
 .markdown-image-size-button { position: relative; display: inline-grid; place-items: center; width: 40px; height: 34px; margin-inline-end: 6px; padding: 0; border: 1px solid #cad4e2; border-radius: 6px; background: #f3f6fa; color: #334762; vertical-align: middle; }
 .markdown-image-size-button:hover { background: #e5edf6; }
 .markdown-image-size-button[data-image-sized] { border-color: #617b9d; }

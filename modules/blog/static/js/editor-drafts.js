@@ -297,7 +297,7 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
     if (link?.matches('.media-browser [data-media-page]')) return;
     if (!link || link.hasAttribute('download') || link.target === '_blank' || event.ctrlKey || event.metaKey || event.shiftKey || link.getAttribute('href').startsWith('#')) return;
     // The album viewer opens over the editor and preserves its unsaved fields.
-    if (link.matches('[data-album-editor] [data-album-photo]') && typeof HTMLDialogElement !== 'undefined' && event.button === 0 && !event.altKey) return;
+    if (window.htmx && link.matches('form [data-album-reader][hx-post]') && typeof HTMLDialogElement !== 'undefined' && event.button === 0 && !event.altKey) return;
     if (!allowLeave(states.values(), () => { if (link.isConnected) link.click(); })) {
       event.preventDefault();
       event.stopImmediatePropagation();

@@ -246,6 +246,8 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"mastodonEmbed",
 		"embedFrame",
 		"embedPreview",
+		"writingPreview",
+		"componentSettingsError",
 		"users",
 		"userEditor",
 		"userRemove",

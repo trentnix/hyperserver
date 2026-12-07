@@ -88,6 +88,7 @@ function createEditor(root) {
   const fallback = form.querySelector('[data-component-fallback]');
   const dialog = root.querySelector('[data-component-dialog-template]').content.firstElementChild.cloneNode(true);
   const dialogBody = dialog.querySelector('.component-dialog-body');
+  const feedback = dialog.querySelector('#component-settings-feedback');
   const done = dialog.querySelector('[data-component-done]');
   const endRows = document.createElement('div');
   endRows.className = 'component-end-list';
@@ -115,6 +116,8 @@ function createEditor(root) {
   const rowFor = type => anchors.has(type) ? placement()?.row(type) : instances.get(type)?.row;
 
   field.after(endRows, dialog);
+  // The dialog is cloned locally rather than inserted by an HTMX swap.
+  queueMicrotask(() => { if (done.isConnected) window.htmx?.process(done); });
   for (const section of panels) addInstance(section.dataset.postComponent, section);
 
   function addInstance(id, section) {
@@ -171,11 +174,18 @@ function createEditor(root) {
     rowFor(type)?.querySelector(selector)?.focus();
   }
 
-  function clearSettingsFeedback(session, section) {
-    session.validation?.abort();
+  function clearSettingsFeedback() {
+    feedback.replaceChildren();
+    feedback.hidden = true;
+  }
+
+  function cancelSettingsCheck(session) {
+    const pending = session.validation;
+    session.validation = undefined;
+    pending?.request.abort();
     done.removeAttribute('aria-busy');
     done.removeAttribute('aria-disabled');
-    section.querySelector('[data-component-settings-error]')?.remove();
+    clearSettingsFeedback();
   }
 
   function closeSettings({discard = false} = {}) {
@@ -185,7 +195,7 @@ function createEditor(root) {
     // Let a focused field serialize its final input before ending the session.
     if (dialog.contains(document.activeElement)) document.activeElement.blur();
     destroyMarkdownEditors(section);
-    clearSettingsFeedback(editing, section);
+    cancelSettingsCheck(editing);
     editing = undefined;
     cancelInactiveAction();
     dialog.close();
@@ -217,12 +227,13 @@ function createEditor(root) {
     else pickerSummary.focus();
   }
 
-  async function finishSettings() {
+  function settingsToCheck() {
     const session = editing;
     if (!session || session.validation || form.dataset.uploading) return;
     const {section, source} = instances.get(session.type);
     if (document.activeElement !== done && dialog.contains(document.activeElement)) document.activeElement.blur();
-    section.querySelector('[data-component-settings-error]')?.remove();
+    if (editing !== session || form.dataset.uploading) return;
+    clearSettingsFeedback();
     const invalid = [...section.querySelectorAll('input, select, textarea')].filter(control => control.willValidate && !control.validity.valid);
     if (invalid.length) {
       for (const control of invalid) {
@@ -232,53 +243,59 @@ function createEditor(root) {
       focusField(invalid[0]);
       return;
     }
-
-    function showError(text, focus = true) {
-      const message = document.createElement('p');
-      message.className = 'field-error';
-      message.dataset.componentSettingsError = '';
-      message.setAttribute('role', 'alert');
-      message.tabIndex = -1;
-      message.textContent = text;
-      section.querySelector('.album-editor-heading').after(message);
-      if (focus) message.focus();
-    }
-
-    const controller = new AbortController();
-    const value = source.value;
-    session.validation = controller;
+    return new URLSearchParams({id: session.type, source: source.value});
+  }
+  done.addEventListener('click', () => {
+    // Without HTMX, keep local validation and let Save validate on the server.
+    if (!window.htmx && settingsToCheck()) closeSettings();
+  });
+  done.addEventListener('htmx:config:request', event => {
+    const body = settingsToCheck();
+    if (body) event.detail.ctx.request.body = body;
+    else event.preventDefault();
+  });
+  done.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+    editing.validation = ctx;
     done.setAttribute('aria-busy', 'true');
     done.setAttribute('aria-disabled', 'true');
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    let valid = false;
-    let error;
-    try {
-      const response = await fetch('/post/component-settings', {
-        method: 'POST', body: new URLSearchParams({id: session.type, source: value}), signal: controller.signal, redirect: 'error'
-      });
-      valid = response.status === 204;
-      if (!valid) error = (await response.json()).error;
-    } catch {
-      error = 'Could not check the component. Try again.';
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (editing !== session || !form.isConnected) return;
+  });
+  done.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (editing?.validation !== ctx || ctx.request.signal.aborted || ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget ||
+        instances.get(editing.type).source.value !== ctx.request.body.get('source') || form.dataset.uploading ||
+        ctx.response.status !== 204 && (!ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+          !ctx.text.trimStart().startsWith('<p data-component-settings-error'))) event.preventDefault();
+  });
+  done.addEventListener('htmx:error', event => event.stopPropagation());
+  done.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
+    const session = editing;
+    if (session?.validation !== ctx || !form.isConnected) return;
     session.validation = undefined;
-    clearSettingsFeedback(session, section);
+    done.removeAttribute('aria-busy');
+    done.removeAttribute('aria-disabled');
+    const {section, source} = instances.get(session.type);
+    const value = ctx.request.body.get('source');
+    const valid = ctx.response?.status === 204 && ctx.status === 'swapped' && !ctx.request.signal.aborted;
     // An input method can commit text on blur after the request was sent.
     if (valid && source.value === value && !form.dataset.uploading && section.contains(document.activeElement)) {
       document.activeElement.blur();
     }
     if (editing !== session || !form.isConnected) return;
-    if (source.value !== value || form.dataset.uploading) {
-      showError('The component changed while checking. Choose Done again.', !section.contains(document.activeElement));
-    } else if (valid) {
+    const changed = source.value !== value || form.dataset.uploading;
+    if (!changed && valid) {
       closeSettings();
-    } else {
-      showError(error || 'Could not check the component. Try again.');
+      return;
     }
-  }
+    let message = feedback.firstElementChild;
+    if (!message) {
+      message = dialog.querySelector('[data-component-settings-error-template]').content.firstElementChild.cloneNode(true);
+      message.textContent = changed ? 'The component changed while checking. Choose Done again.' : 'Could not check the component. Try again.';
+      feedback.replaceChildren(message);
+    }
+    feedback.hidden = false;
+    if (!changed || !section.contains(document.activeElement)) message.focus();
+  });
+  done.addEventListener('htmx:before:cleanup', () => { if (editing) cancelSettingsCheck(editing); });
 
   function editSettings(type, addition) {
     if (form.dataset.uploading || editing?.addition && editing.type !== type) return;
@@ -288,7 +305,7 @@ function createEditor(root) {
       if (editing) {
         const previous = instances.get(editing.type).section;
         destroyMarkdownEditors(previous);
-        clearSettingsFeedback(editing, previous);
+        cancelSettingsCheck(editing);
         previous.classList.remove('component-panel-active');
       }
       const {section, callbacks} = instances.get(type);
@@ -299,6 +316,7 @@ function createEditor(root) {
         callbacks.add?.();
       }
       section.classList.add('component-panel-active');
+      section.querySelector('.album-editor-heading').after(feedback);
       dialog.setAttribute('aria-labelledby', section.getAttribute('aria-labelledby'));
       dialogBody.scrollTo(0, 0);
       if (!dialog.open) dialog.showModal();
@@ -308,10 +326,9 @@ function createEditor(root) {
   }
 
   dialog.querySelector('[data-component-cancel]').addEventListener('click', () => closeSettings({discard: true}));
-  done.addEventListener('click', finishSettings);
   dialog.addEventListener('input', event => {
     const control = event.target;
-    control.closest('[data-post-component]')?.querySelector('[data-component-settings-error]')?.remove();
+    if (feedback.parentElement?.contains(control) && !feedback.querySelector('[data-editor-feedback-sign-in]')) clearSettingsFeedback();
     if (control.validity?.valid && control.dataset.errorDescription === control.id + '-error') markField(control, false);
   });
   dialog.addEventListener('cancel', event => {

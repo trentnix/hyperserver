@@ -2,6 +2,8 @@
   await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
   const report = message => fetch('/test/result', {method: 'POST', body: message});
   const savedTitle = 'Saved with the native editor';
+  const originalCallout = 'Keep this callout.';
+  const editedCallout = 'Edited this callout without HTMX.';
   try {
     const form = document.querySelector('#page-form, #post-form');
     if (form) {
@@ -28,10 +30,14 @@
           throw new Error('Existing settings must stay editable without offering removal.');
         }
         const text = panel.querySelector('[data-compact-markdown]');
-        if (!text.getClientRects().length || text.value !== 'Keep this callout.') {
+        if (!text.getClientRects().length || text.value !== originalCallout) {
           throw new Error('The Markdown field must remain a usable textarea without EasyMDE.');
         }
+        text.value = editedCallout;
+        text.dispatchEvent(new Event('input', {bubbles: true}));
         await closeComponentSettings(form);
+        if (panel.closest('dialog').open) throw new Error('Done must close settings without HTMX.');
+        sessionStorage.setItem('native-callout', editedCallout);
       }
       form.elements.title.value = savedTitle;
       if (!form.checkValidity()) throw new Error('The native form must allow saving when a component supplies the content.');
@@ -45,7 +51,7 @@
     }
     const body = document.querySelector('.post-body');
     if (document.querySelector('#article-content h1')?.textContent !== savedTitle ||
-        !body?.querySelector('.post-callout')?.textContent.includes('Keep this callout.') ||
+        !body?.querySelector('.post-callout')?.textContent.includes(sessionStorage.getItem('native-callout') ?? originalCallout) ||
         (location.pathname.startsWith('/page/') && !body.textContent.includes('Updated page writing.'))) {
       throw new Error('The native form must save edits and preserve hidden component values.');
     }

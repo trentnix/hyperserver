@@ -91,7 +91,6 @@ function initialize(root) {
   root.querySelectorAll('[data-markdown-import]').forEach(initializeMarkdownImport);
   const textarea = root.querySelector('#post-content');
   if (textarea && !getMarkdownEditor(textarea)) {
-    let previewRequest;
     createMarkdownEditor(textarea, {
       upload(file, onSuccess, status) {
         const attempt = () => {
@@ -115,38 +114,7 @@ function initialize(root) {
         };
         attempt();
       },
-      chooseImage: openMediaLibrary,
-      preview(markdown, preview, active) {
-        // EasyMDE replaces preview markup itself, which bypasses HTMX cleanup.
-        preview.dispatchEvent(new Event('htmx:before:cleanup', {bubbles: true}));
-        previewRequest?.abort();
-        // EasyMDE also calls previewRender when the author closes Preview.
-        if (!active) return '';
-        previewRequest = new AbortController();
-        const request = previewRequest;
-        const body = new URLSearchParams({content: markdown});
-        for (const field of textarea.form.querySelectorAll('[name="componentOrder"], [data-post-component] textarea[name]:enabled')) {
-          body.set(field.name, field.value);
-        }
-        fetch('/post/preview', {
-          method: 'POST', body, signal: request.signal
-        }).then(async response => {
-          const html = await response.text();
-          if (request.signal.aborted || !textarea.isConnected) return;
-          if (response.status === 422) {
-            preview.textContent = html.trim();
-            return;
-          }
-          if (!response.ok) throw new Error('Unable to preview this content.');
-          // The server uses the same safe Markdown renderer as published posts.
-          preview.innerHTML = html;
-          window.htmx?.process(preview);
-        }).catch(error => {
-          if (!request.signal.aborted && textarea.isConnected && error.name !== 'AbortError') preview.textContent = 'Unable to preview this content.';
-        });
-        return 'Loading preview…';
-      },
-      onDestroy: () => previewRequest?.abort()
+      chooseImage: openMediaLibrary
     });
   }
 }

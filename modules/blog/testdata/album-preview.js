@@ -15,20 +15,21 @@
     let formSubmissions = 0;
     document.addEventListener('submit', event => { if (event.target.method !== 'dialog') { formSubmissions++; event.preventDefault(); } }, true);
     const source = list => list.map(photo => `![${photo.caption.replace(/[\\\[\]]/g, '\\$&')}](/images/${photo.id})`).join('\n');
-    const extra = 'photo-album:' + 'a'.repeat(32);
-    const response = await fetch('/post/preview', {method: 'POST', body: new URLSearchParams({
-      content: 'Unsaved writing', album: source(photos), [extra]: source([photos[0]]),
-      componentOrder: JSON.stringify(['photo-album', extra])
-    })});
-    assert(response.ok, 'Unsaved writing must render.');
-    const preview = document.createElement('div');
-    preview.innerHTML = await response.text();
     const form = document.querySelector('#post-form');
-    assert(form, 'The preview test needs the real editor form.');
-    const savedFields = [...new FormData(form)].map(([key, value]) => [key, String(value)]);
-    form.append(preview);
-    assert(JSON.stringify([...new FormData(form)].map(([key, value]) => [key, String(value)])) === JSON.stringify(savedFields), 'Rendered preview payloads must not join the enclosing post submission.');
-    htmx.process(preview);
+    const add = form.querySelector('[data-component-add=photo-album]');
+    await wait(() => form.querySelector('.CodeMirror') && !add.closest('details').hidden);
+    for (const list of [photos, [photos[0]]]) {
+      const panel = await addTestComponent(add);
+      setTestComponentSource(panel, source(list));
+      await closeComponentSettings(form);
+      assert(!panel.closest('dialog').open, 'Done must accept the unsaved album.');
+    }
+    const fields = () => JSON.stringify([...new FormData(form)].map(([key, value]) => [key, String(value)]));
+    const savedFields = fields();
+    form.querySelector('.tool-preview').click();
+    const preview = form.querySelector('[data-writing-preview]');
+    await wait(() => preview.querySelectorAll('.photo-album [data-htmx-powered]').length === 51);
+    assert(fields() === savedFields, 'Rendered preview payloads must not join the enclosing post submission.');
     const albums = preview.querySelectorAll('.photo-album');
     assert(albums.length === 2, 'Independent component instances must render.');
     const reader = document.querySelector('#album-reader');
@@ -45,6 +46,7 @@
     last.focus();
     const scroll = scrollY;
     last.click();
+    assert(reader.open, 'Clicking a photo must open the viewer without prompting to leave the editor.');
     await wait(() => ready('Photo 50 of 50'));
     assert(reader.querySelectorAll('[data-album-thumbnail]').length === 50, 'The server must render all thumbnails.');
     assert(reader.querySelector('.album-viewer-caption-text').textContent === photos[49].caption && !reader.querySelector('script'), 'Preview captions must round-trip as text.');

@@ -65,21 +65,25 @@ func (m *module) requestRole(r *http.Request) role {
 }
 
 func (m *module) requireRole(next http.HandlerFunc, allowed func(role) bool) http.Handler {
+	return m.requireRoleWithFeedback(next, allowed, m.app.ContentManager.HandleError)
+}
+
+func (m *module) requireRoleWithFeedback(next http.HandlerFunc, allowed func(role) bool, fail func(http.ResponseWriter, *http.Request, string, error, int)) http.Handler {
 	return m.requireSetup(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(context.WithValue(r.Context(), adminPageKey{}, true))
 		w.Header().Set("Cache-Control", "no-store")
 		account := user.GetUserFromContext(r.Context())
 		if account == nil {
-			m.app.ContentManager.HandleError(w, r, "You're signed out.", nil, http.StatusForbidden)
+			fail(w, r, "You're signed out.", nil, http.StatusForbidden)
 			return
 		}
 		permission, err := m.access.Role(r.Context(), account)
 		if err != nil {
-			m.app.ContentManager.HandleError(w, r, "Unable to check your site access. Please try again.", err, http.StatusServiceUnavailable)
+			fail(w, r, "Unable to check your site access. Please try again.", err, http.StatusServiceUnavailable)
 			return
 		}
 		if !allowed(permission) {
-			m.app.ContentManager.HandleError(w, r, "You don't have permission to access this page.", nil, http.StatusForbidden)
+			fail(w, r, "You don't have permission to access this page.", nil, http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -87,7 +91,7 @@ func (m *module) requireRole(next http.HandlerFunc, allowed func(role) bool) htt
 }
 
 func (m *module) requireWriter(next http.HandlerFunc) http.Handler {
-	return m.requireRole(next, func(r role) bool { return r.valid() })
+	return m.requireRole(next, role.valid)
 }
 
 func (m *module) canEditPost(ctx context.Context, p Post) bool {

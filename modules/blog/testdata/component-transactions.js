@@ -40,6 +40,7 @@
     await waitForComponent(() => pending, 'initial placement request');
     let saveAttempted = false;
     form.addEventListener('htmx:before:request', event => {
+      if (event.detail.ctx.sourceElement !== form) return;
       saveAttempted = true;
       event.preventDefault();
     });
@@ -205,6 +206,8 @@
       finishCheck = undefined;
       window.fetch = (path, options) => {
         if (path !== '/post/component-settings') return fetchOriginal(path, options);
+        assert(options.headers['HX-Request'] === 'true' && [...options.body.keys()].join() === 'id,source' &&
+          options.body.get('id') === 'embed', 'Done must send only the open component using HTMX.');
         checkSignal = options.signal;
         return new Promise(resolve => { finishCheck = () => resolve(new Response(null, {status: 204})); });
       };
@@ -256,8 +259,61 @@
     assert(dialog.open && !done.hasAttribute('aria-busy') && title.value === 'Final input on blur',
       'A stalled check must let the author retry without losing their settings.');
     window.fetch = fetchOriginal;
+    set(section.querySelector('#embed-url'), 'https://widgets.example.test:8443/demo');
+    done.click();
+    await waitForComponent(() => section.querySelector('[data-component-settings-error]')?.textContent.includes('standard port'),
+      'server-rendered settings validation');
+    assert(dialog.open && document.activeElement === section.querySelector('[data-component-settings-error]') &&
+      !done.hasAttribute('aria-busy') && location.pathname === '/post/create', 'A server error must focus inline feedback without closing or navigating.');
+    set(section.querySelector('#embed-url'), url);
+    assert(!section.querySelector('[data-component-settings-error]'), 'Correcting a setting must clear its feedback.');
     await closeComponentSettings(form);
     assert(!dialog.open && JSON.parse(form.elements.embed.value).title === 'Final input on blur', 'Retrying Done must keep and validate the newer settings.');
+
+    row().querySelector('[data-component-edit]').click();
+    holdCheck();
+    done.click();
+    await waitForComponent(() => finishCheck, 'settings check before Cancel');
+    cancel.click();
+    assert(checkSignal.aborted, 'Cancel must abort the pending settings check.');
+    window.fetch = fetchOriginal;
+    row().querySelector('[data-component-edit]').click();
+    set(title, 'Reopened settings');
+    await closeComponentSettings(form);
+    assert(!dialog.open && JSON.parse(form.elements.embed.value).title === 'Reopened settings', 'A canceled check must not block Done after reopening.');
+    finishCheck();
+
+    const signOut = () => fetchOriginal('/auth/logout', {method: 'POST', redirect: 'manual'});
+    const signIn = async () => {
+      const response = await fetchOriginal('/login', {method: 'POST', redirect: 'manual', body: new URLSearchParams({
+        provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'
+      })});
+      assert(response.type === 'opaqueredirect', 'Signing in must succeed.');
+    };
+    const signInLink = root => root.querySelector('[data-editor-feedback-sign-in][href="/login"][target="_blank"][rel="noopener"]');
+    row().querySelector('[data-component-edit]').click();
+    set(title, 'Unsaved settings');
+    await signOut();
+    done.click();
+    await waitForComponent(() => signInLink(section), 'component settings sign-in link');
+    assert(dialog.open && title.value === 'Unsaved settings', 'A signed-out check must preserve the open editor and its inputs.');
+    set(title, 'Kept editing while signed out');
+    assert(signInLink(section), 'Editing settings must not dismiss sign-in recovery.');
+    await signIn();
+    await closeComponentSettings(form);
+    assert(!dialog.open && JSON.parse(form.elements.embed.value).title === title.value, 'Done must work after signing in again.');
+
+    const writingBeforeSignIn = cm.getValue();
+    const togglePreview = form.querySelector('.tool-preview');
+    await signOut();
+    togglePreview.click();
+    await waitForComponent(() => signInLink(form.querySelector('[data-writing-preview]')), 'writing preview sign-in link');
+    assert(location.pathname === '/post/create' && cm.getValue() === writingBeforeSignIn, 'A signed-out preview must preserve the editor and its writing.');
+    await signIn();
+    togglePreview.click();
+    togglePreview.click();
+    await waitForComponent(() => form.querySelector('[data-writing-preview] [data-writing-preview-result]')?.textContent.includes(writingBeforeSignIn),
+      'writing preview after signing in again');
     await report('PASS');
   } catch (error) { await report(error.message + '\n' + error.stack); }
 })();

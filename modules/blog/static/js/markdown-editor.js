@@ -21,9 +21,9 @@ function preserveFormSubmit(form, update) {
   }
 }
 
-// Callbacks own upload requests, media selection, previews, and their cleanup.
+// Callbacks own upload requests and media selection.
 // Without EasyMDE, leave the native textarea and its validation in place.
-export function createMarkdownEditor(textarea, {compact = false, upload, chooseImage, preview, onDestroy}) {
+export function createMarkdownEditor(textarea, {compact = false, upload, chooseImage}) {
   if (editors.has(textarea)) return editors.get(textarea);
   if (!window.EasyMDE) return;
 
@@ -31,6 +31,8 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
   const label = textarea.labels[0];
   const labelFor = label?.htmlFor;
   const form = textarea.form;
+  const previewTemplate = !compact && window.htmx && form.querySelector('[data-writing-preview-template]');
+  let renderPreview;
   let destroyed = false;
   const storageFull = !compact && uploadStorageFull(form);
   const editor = preserveFormSubmit(form, () => new EasyMDE({
@@ -40,7 +42,7 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
     spellChecker: false,
     forceSync: true,
     status: false,
-    shortcuts: {toggleSideBySide: null, ...(compact && {togglePreview: null, toggleFullScreen: null})},
+    shortcuts: {toggleSideBySide: null, ...(!previewTemplate && {togglePreview: null}), ...(compact && {toggleFullScreen: null})},
     uploadImage: !compact && !storageFull,
     imageUploadEndpoint: '/post/images/upload',
     imageUploadFunction(file, onSuccess) {
@@ -68,21 +70,23 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
       ] : [
         {name: 'upload-image', action: EasyMDE.drawUploadedImage, className: 'tool-image', title: 'Upload image'},
         {name: 'media-library', action: () => chooseImage(path => api.insertImage(path)), className: 'tool-library', title: 'Choose existing image'},
-        '|',
-        {name: 'preview', action: EasyMDE.togglePreview, className: 'tool-preview', title: 'Preview', noDisable: true}
+        ...(previewTemplate ? ['|', {name: 'preview', action: EasyMDE.togglePreview, className: 'tool-preview', title: 'Preview', noDisable: true}] : [])
       ])
     ].filter(item => form.dataset.mediaLibrary !== 'false' || item.name !== 'media-library'),
-    previewRender: compact ? undefined : (markdown, pane) => {
+    previewRender: previewTemplate ? (markdown, pane) => {
       const active = previewButton.classList.contains('active');
       previewButton.textContent = previewButton.title = active ? 'Edit Markdown' : 'Preview';
       editor.codemirror.setOption('readOnly', active ? 'nocursor' : false);
       input.inert = active;
       if (active) previewButton.focus({preventScroll: true});
-      return preview(markdown, pane, active);
-    }
+      renderPreview ??= writingPreview(pane, form, previewTemplate);
+      renderPreview(active, markdown);
+      // Keep the HTMX target mounted instead of letting EasyMDE replace it.
+      return null;
+    } : undefined
   }));
   const previewButton = editor.gui.toolbar.querySelector('.tool-preview');
-  if (!compact) {
+  if (previewButton) {
     previewButton.textContent = 'Preview';
     previewButton.removeAttribute('aria-label');
     previewButton.tabIndex = 0;
@@ -175,7 +179,7 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
       api.placement?.destroy();
       unregisterField?.();
       if (needsLabelFocus) label?.removeEventListener('click', api.focus);
-      onDestroy?.();
+      renderPreview?.(false);
       removeImageSettings?.();
       if (picker) textarea.before(picker);
       editor.codemirror.off('change', changed);
@@ -197,6 +201,50 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
   editor.codemirror.on('change', changed);
   if (!compact) textarea.dispatchEvent(new Event('blog:markdown-editor', {bubbles: true}));
   return api;
+}
+
+function writingPreview(pane, form, template) {
+  pane.append(template.content.cloneNode(true));
+  const status = pane.querySelector('[data-writing-preview-status]');
+  const content = pane.querySelector('[data-writing-preview]');
+  // A separate source keeps nested HTMX requests out of the preview handlers.
+  const request = pane.querySelector('[data-writing-preview-request]');
+  let pending;
+  function clear() {
+    pending?.request.abort();
+    pending = undefined;
+    // Release readers that keep provider requests or resources outside the pane.
+    content.dispatchEvent(new Event('htmx:before:cleanup', {bubbles: true}));
+    content.replaceChildren();
+    status.textContent = '';
+  }
+  request.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
+    const body = new URLSearchParams({content: ctx.sourceEvent.detail.markdown});
+    for (const field of form.querySelectorAll('[name="componentOrder"], [data-post-component]:not([hidden]) textarea[name]:enabled')) {
+      body.set(field.name, field.value);
+    }
+    ctx.request.body = body;
+  });
+  request.addEventListener('htmx:before:request', ({detail: {ctx}}) => { pending = ctx; });
+  request.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (ctx !== pending || ctx.request.signal.aborted || !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+        !ctx.text.trimStart().startsWith('<div data-writing-preview-result>') ||
+        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+  });
+  request.addEventListener('htmx:error', event => event.stopPropagation());
+  request.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
+    if (ctx !== pending) return;
+    pending = undefined;
+    status.textContent = content.querySelector('[data-writing-preview-result]') ? '' : 'Unable to preview this content. Try again.';
+  });
+  htmx.process(request);
+  return (active, markdown) => {
+    clear();
+    if (!active) return;
+    status.textContent = 'Loading preview…';
+    htmx.trigger(request, 'writing-preview:load', {markdown});
+  };
 }
 
 export function refreshCompactMarkdownEditors(root) {

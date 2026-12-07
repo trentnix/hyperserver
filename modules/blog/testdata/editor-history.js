@@ -78,8 +78,29 @@
       editor.focus();
       assert(document.activeElement === document.querySelector('#markdown-input'), 'The editor boundary did not focus the writing input.');
       assert(editor.getMarkdown() === textarea.value && textarea.value === '# Restored preview', 'Editor changes did not synchronize the form field.');
-      article.querySelector('.tool-preview').click();
+      const preview = article.querySelector('.tool-preview');
+      const code = article.querySelector('.CodeMirror');
+      let sentPreview;
+      code.addEventListener('htmx:before:request', event => { sentPreview = event.detail.ctx.request; }, {once: true});
+      preview.click();
       await wait(() => article.querySelector('.editor-preview h1')?.textContent === 'Restored preview');
+      assert(sentPreview?.action === '/post/preview' && sentPreview.headers['HX-Request'] === 'true' &&
+        [...sentPreview.body.keys()].join() === 'content,componentOrder' && sentPreview.body.get('content') === '# Restored preview',
+        'HTMX must send only the writing and active components.');
+      assert(article.querySelector('.CodeMirror') === code && document.activeElement === preview && location.pathname === '/post/create',
+        'Preview must keep the editor, focus, and URL in place.');
+      if (attempt === 0) {
+        preview.click();
+        const fetchPreview = window.fetch;
+        window.fetch = (path, options) => path === '/post/preview'
+          ? Promise.resolve(new Response('<form id="unexpected-login"></form>', {headers: {'HX-Redirect': '/login'}}))
+          : fetchPreview(path, options);
+        preview.click();
+        await wait(() => article.querySelector('[data-writing-preview-status]').textContent.includes('Try again'));
+        assert(!article.querySelector('#unexpected-login') && location.pathname === '/post/create' && textarea.value === '# Restored preview',
+          'A preview failure must not navigate, inject a login page, or lose the source.');
+        window.fetch = fetchPreview;
+      }
       // Leave a preview pending so navigation must cancel application-owned work.
       article.querySelector('.tool-preview').click();
       const originalFetch = window.fetch;

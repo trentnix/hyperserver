@@ -11,8 +11,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/trentnix/hyperserver/pkg/components/form"
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
+	"github.com/trentnix/hyperserver/pkg/services/user"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
@@ -374,13 +376,21 @@ func (m *module) delete(w http.ResponseWriter, r *http.Request) {
 // preview renders bounded, UTF-8 Markdown without saving it.
 // It uses the same Markdown rules as published posts.
 func (m *module) preview(w http.ResponseWriter, r *http.Request) {
+	fragment := htmx.IsHtmxRequest(r)
+	fail := func(message string, status int) {
+		if fragment {
+			m.writeEditorPartial(w, r, "writingPreview", status, editorFeedback{Error: message})
+		} else {
+			http.Error(w, message, status)
+		}
+	}
 	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {
-		http.Error(w, err.Message, err.StatusCode)
+		fail(err.Message, err.StatusCode)
 		return
 	}
 	text := r.PostForm.Get("content")
 	if !utf8.ValidString(text) {
-		http.Error(w, "Markdown must be valid UTF-8.", http.StatusUnprocessableEntity)
+		fail("Markdown must be valid UTF-8.", http.StatusUnprocessableEntity)
 		return
 	}
 	var rendered template.HTML
@@ -391,14 +401,18 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 		if r.PostForm.Has("componentOrder") {
 			text, err = joinPostComponents(text, componentForm(r.PostForm))
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+				fail(err.Error(), http.StatusUnprocessableEntity)
 				return
 			}
 		}
 		rendered, err = m.renderWriting(r.Context(), text, "", albumRenderer{Preview: true})
 	}
 	if err != nil {
-		http.Error(w, "Unable to preview this content.", http.StatusInternalServerError)
+		fail("Unable to preview this content.", http.StatusInternalServerError)
+		return
+	}
+	if fragment {
+		m.writeEditorPartial(w, r, "writingPreview", http.StatusOK, editorFeedback{HTML: rendered})
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -407,15 +421,37 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type editorFeedback struct {
+	HTML             template.HTML
+	Error, SignInURL string
+}
+
+func (m *module) requireEditorFeedback(next http.HandlerFunc, view string) http.Handler {
+	return m.requireRoleWithFeedback(next, role.valid, func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
+		if !htmx.IsHtmxRequest(r) {
+			m.app.ContentManager.HandleError(w, r, message, err, status)
+			return
+		}
+		if err != nil {
+			logger.LogRequestError(r, err)
+		}
+		data := editorFeedback{Error: message}
+		if user.GetUserFromContext(r.Context()) == nil {
+			status, data.SignInURL = http.StatusUnauthorized, loginURL
+		}
+		m.writeEditorPartial(w, r, view, status, data)
+	})
+}
+
 func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Request) {
 	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {
-		writeJSON(w, r, err.StatusCode, map[string]string{"error": err.Message})
+		m.writeEditorPartial(w, r, "componentSettingsError", err.StatusCode, editorFeedback{Error: err.Message})
 		return
 	}
 	id := r.PostForm.Get("id")
 	definition, ok := postComponentCatalog.instance(id)
 	if !ok {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Unknown component. Reopen the editor and try again."})
+		m.writeEditorPartial(w, r, "componentSettingsError", http.StatusBadRequest, editorFeedback{Error: "Unknown component. Reopen the editor and try again."})
 		return
 	}
 	field := id
@@ -423,10 +459,24 @@ func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Reques
 		field = definition.Field
 	}
 	if _, err := postComponentCatalog.requiredComponent(id, componentInput{field: r.PostForm.Get("source")}); err != nil {
-		writeJSON(w, r, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		m.writeEditorPartial(w, r, "componentSettingsError", http.StatusUnprocessableEntity, editorFeedback{Error: err.Error()})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *module) writeEditorPartial(w http.ResponseWriter, r *http.Request, view string, status int, data editorFeedback) {
+	body, err := m.views[view].RenderPartial(r, data)
+	if err != nil {
+		logger.LogRequestError(r, err)
+		http.Error(w, "Unable to check the editor. Try again.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if _, err := w.Write([]byte(body)); err != nil {
+		logger.LogRequestError(r, err)
+	}
 }
 
 // storageError maps missing records to 404 and keeps other storage details out
