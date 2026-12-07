@@ -26,8 +26,16 @@
     const url = editor.querySelector('[data-social-post-field="url"]');
     const description = editor.querySelector('[data-social-post-field="description"]');
     const preview = editor.querySelector('[data-social-post-live-preview]');
+    const target = preview.querySelector('[data-social-post-preview-content]');
+    const status = preview.querySelector('[data-social-post-preview-status]');
+    const retry = preview.querySelector('[data-social-post-preview-retry]');
     const card = () => preview.querySelector('.social-post-component, .x-post-component');
     const frame = () => preview.querySelector('iframe');
+    const options = [];
+    target.addEventListener('htmx:before:request', event => {
+      const {ctx} = event.detail;
+      options.push(ctx.request);
+    });
     async function load(sample) {
       url.focus();
       set(url, sample.URL);
@@ -44,11 +52,16 @@
       const context = 'Unsaved <markup> & a long description that wraps on a phone.\nMore context.';
       set(description, context);
       assert(card().querySelector('.social-post-description, .x-post-description').textContent === context && !card().querySelector('markup'), 'Description edits must appear safely in the preview.');
+      const requests = options.length;
       await pause();
-      assert(frame() === before, 'Description edits must not reload the provider.');
+      assert(frame() === before && options.length === requests, 'Description edits must not reload the preview or provider.');
       assert(preview.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING, 'The preview must precede the description.');
       assert(document.documentElement.scrollWidth <= innerWidth + 1, 'The preview must fit the editor at narrow widths.');
     }
+    assert(options.length === data.Samples.length && options.every((request, index) =>
+      request.headers['HX-Request'] === 'true' && request.method === 'POST' && request.action === '/post/social-preview' &&
+      request.body.toString() === new URLSearchParams({socialPost: JSON.stringify({url: data.Samples[index].URL, imageID: ''})}).toString()),
+      'HTMX must send only the preview URL and image, never the post form or description.');
     const reddit = data.Samples.find(sample => sample.Kind === 'reddit-post');
     await load(reddit);
     const picker = editor.querySelector('[data-image-picker]');
@@ -87,7 +100,7 @@
     window.fetch = async (...args) => {
       const response = await originalFetch(...args);
       if (args[0] === '/post/social-preview' && !held) {
-        held = true;
+        held = args[1].signal;
         await new Promise(resolve => { release = resolve; });
       }
       return response;
@@ -95,19 +108,38 @@
     url.focus(); set(url, data.Samples[0].URL); description.focus();
     await wait(() => release);
     await load(reddit);
+    assert(held.aborted, 'Changing the URL must cancel the pending HTMX request.');
     release();
     await pause();
     assert(card().dataset.socialProvider === reddit.Kind, 'An old response must not replace the current URL preview.');
-    window.fetch = async (...args) => args[0] === '/post/social-preview' ? new Response('Unavailable', {status: 503}) : originalFetch(...args);
-    url.focus(); set(url, data.Samples[0].URL); description.focus();
-    await wait(() => !preview.querySelector('[data-social-post-preview-retry]').hidden);
-    assert(!card() && !frame() && JSON.parse(source.value).url === data.Samples[0].URL, 'A preview failure must preserve the author input without stale content.');
+    for (const [failure, feedback] of [
+      [new Response('Choose a supported social post URL.', {status: 422, headers: {'Content-Type': 'text/plain'}}), 'Choose a supported social post URL.'],
+      [new Response('<form id="login-form"></form>', {headers: {'Content-Type': 'text/html', 'HX-Redirect': '/login'}}), 'Unable to load the preview. Try again.'],
+      [new Response('Unavailable', {status: 503}), 'Unable to load the preview. Try again.'],
+    ]) {
+      window.fetch = async (...args) => args[0] === '/post/social-preview' ? failure : originalFetch(...args);
+      url.focus(); set(url, data.Samples[0].URL); description.focus();
+      await wait(() => !retry.hidden);
+      assert(status.textContent === feedback && !target.children.length && !preview.querySelector('[data-request-error]') &&
+        JSON.parse(source.value).url === data.Samples[0].URL, 'A preview failure must preserve the author input and show one retry message without swapping the response.');
+    }
+
+    const timeout = event => { event.detail.ctx.request.timeout = '50ms'; };
+    target.addEventListener('htmx:config:request', timeout, {once: true});
+    window.fetch = (...args) => args[0] === '/post/social-preview' ? new Promise((_, reject) => {
+      args[1].signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once: true});
+    }) : originalFetch(...args);
+    retry.click();
+    await wait(() => !retry.hidden);
+    assert(status.textContent === 'The preview timed out. Try again.' && !target.children.length, 'A stalled request must time out and offer Retry.');
+
     window.fetch = originalFetch;
-    const retry = preview.querySelector('[data-social-post-preview-retry]');
+    const context = 'Description edited while the preview was loading.';
     retry.focus();
     retry.click();
     assert(document.activeElement === preview && !preview.hidden, 'Retry must move keyboard focus to the visible preview region.');
-    await wait(() => card());
+    set(description, context);
+    await wait(() => card()?.querySelector('.x-post-description')?.textContent === context);
     assert(document.activeElement === preview, 'Loading a retried preview must preserve keyboard focus.');
     const copy = source.value;
     await removeTestComponent(editor.querySelector('[data-component-remove]'));
@@ -133,6 +165,14 @@
     assert(!savedEditor.querySelector('iframe'), 'Cached navigation must release preview frames.');
     window.dispatchEvent(new PageTransitionEvent('pageshow'));
     await wait(() => savedEditor.querySelector('iframe'));
+    const savedFrame = savedEditor.querySelector('iframe');
+    const savedSource = savedEditor.querySelector('textarea[name]').value;
+    const second = await addTestComponent(savedEditor.closest('form').querySelector('[data-component-add="social-post"]'));
+    assert(second !== savedEditor, 'The second social preview must belong to a different editor panel.');
+    setTestComponentSource(second, {url: reddit.URL, description: 'A separate preview.'});
+    await wait(() => second.querySelector('[data-social-provider="reddit-post"] .social-post-description')?.textContent === 'A separate preview.');
+    assert(savedEditor.querySelector('iframe') === savedFrame && savedEditor.querySelector('textarea[name]').value === savedSource,
+      'A preview in a cloned editor panel must not change or reload the first component.');
     await report('PASS');
   } catch (error) { await report(String(error) + '\n' + (error.stack || '')); }
 })();

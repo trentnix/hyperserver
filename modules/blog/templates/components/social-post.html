@@ -10,7 +10,7 @@
         <p class="form-hint">Preview</p>
         <p data-social-post-preview-status role="status"></p>
         <button type="button" class="button-secondary" data-social-post-preview-retry hidden>Retry preview</button>
-        <div data-social-post-preview-content></div>
+        <div data-social-post-preview-content hx-post="/post/social-preview" hx-trigger="social-preview:load from:self" hx-target="this" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace" hx-config='{"timeout":10000,"redirect":"error"}'></div>
       </div>
       <div class="social-post-image-picker" data-image-picker data-image-prefix="/images/">
         <input type="hidden" data-image-value data-social-post-field="imageID">

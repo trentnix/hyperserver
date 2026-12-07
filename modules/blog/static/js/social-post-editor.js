@@ -4,6 +4,7 @@ import './media.js';
 
 const initialized = new WeakSet();
 const imageID = /^[a-f0-9]{64}\.(png|jpeg|gif)$/;
+const cardSelector = '.social-post-component, .x-post-component';
 
 function initialize(root) {
   for (const section of root.querySelectorAll('[data-social-post-editor]')) {
@@ -26,18 +27,18 @@ function initialize(root) {
     let request, previewKey = '';
 
     function clearPreview() {
-      request?.abort();
+      request?.request.abort();
       request = undefined;
       previewKey = '';
       // Release provider observers, timers, and requests before replacing a card.
-      previewContent.dispatchEvent(new CustomEvent('htmx:before:cleanup', {bubbles: true}));
+      previewContent.firstElementChild?.dispatchEvent(new CustomEvent('htmx:before:cleanup', {bubbles: true}));
       previewContent.replaceChildren();
       livePreview.hidden = retry.hidden = true;
       previewStatus.textContent = '';
     }
 
     function updateDescription() {
-      const card = previewContent.querySelector('.social-post-component, .x-post-component');
+      const card = previewContent.querySelector(cardSelector);
       if (!card) return;
       let text = card.querySelector('.social-post-description, .x-post-description');
       if (!description.value) { text?.remove(); return; }
@@ -49,44 +50,51 @@ function initialize(root) {
       text.textContent = description.value;
     }
 
-    async function loadPreview(force = false) {
+    function loadPreview(force = false) {
       if (!section.isConnected || section.hidden || controls.disabled || !url.value.trim() || !url.validity.valid) return;
       const value = {url: url.value.trim(), imageID: picker.querySelector('[data-image-value]').value};
       const key = JSON.stringify(value);
-      if (!force && key === previewKey) return;
+      if (force || key !== previewKey) htmx.trigger(previewContent, 'social-preview:load', {key});
+    }
+
+    previewContent.addEventListener('htmx:config:request', event => {
+      const {ctx} = event.detail;
+      // Do not send the surrounding post form or the local description.
+      ctx.request.body = new URLSearchParams({socialPost: ctx.sourceEvent.detail.key});
+    });
+    previewContent.addEventListener('htmx:before:request', event => {
+      const {ctx} = event.detail;
       const retrying = document.activeElement === retry;
       clearPreview();
-      previewKey = key;
-      request = new AbortController();
-      const active = request;
+      previewKey = ctx.sourceEvent.detail.key;
+      request = ctx;
       livePreview.hidden = false;
       previewStatus.textContent = 'Loading preview…';
       if (retrying) livePreview.focus({preventScroll: true});
-      function failed(message) {
-        previewStatus.textContent = message;
-        retry.hidden = false;
-      }
-      const timeout = setTimeout(() => {
-        active.abort();
-        if (request === active && section.isConnected) failed('The preview timed out. Try again.');
-      }, 10000);
-      try {
-        const response = await fetch('/post/social-preview', {
-          method: 'POST', body: new URLSearchParams({socialPost: JSON.stringify(value)}), signal: active.signal, redirect: 'error'
-        });
-        const html = await response.text();
-        if (active.signal.aborted || !section.isConnected) return;
-        if (!response.ok) throw new Error(response.status === 422 ? html.trim() : 'Unable to load the preview. Try again.');
-        if (!(response.headers.get('Content-Type') || '').includes('text/html')) throw new Error('Unable to load the preview. Try again.');
-        // Only the same-origin, validated component renderer supplies this HTML.
-        previewContent.innerHTML = html;
+    });
+    previewContent.addEventListener('htmx:after:request', event => {
+      const {ctx} = event.detail;
+      // Do not swap a login page, an error, or a response for an obsolete URL.
+      if (ctx !== request || ctx.request.signal.aborted || ctx.response.status !== 200 ||
+          !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+          !/^<section class="(?:social-post|x-post)-component"/.test(ctx.text.trimStart()) ||
+          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    });
+    previewContent.addEventListener('htmx:error', event => event.stopPropagation());
+    previewContent.addEventListener('htmx:finally:request', event => {
+      const {ctx} = event.detail;
+      if (ctx !== request) return;
+      request = undefined;
+      if (previewContent.querySelector(cardSelector)) {
         updateDescription();
         previewStatus.textContent = '';
-        htmx.process(previewContent);
-      } catch (error) {
-        if (!active.signal.aborted && section.isConnected) failed(error.message);
-      } finally { clearTimeout(timeout); }
-    }
+        return;
+      }
+      const validation = ctx.response?.status === 422 && ctx.response.headers.get('Content-Type')?.startsWith('text/plain');
+      previewStatus.textContent = ctx.request.signal.reason === 'timeout' ? 'The preview timed out. Try again.' :
+        (validation && ctx.text?.trim()) || 'Unable to load the preview. Try again.';
+      retry.hidden = false;
+    });
 
     function preview() {
       const id = picker.querySelector('[data-image-value]').value;
@@ -141,9 +149,12 @@ function initialize(root) {
     retry.addEventListener('click', () => loadPreview(true));
     window.addEventListener('pagehide', clearPreview, {signal: lifetime.signal});
     window.addEventListener('pageshow', () => loadPreview(), {signal: lifetime.signal});
-    document.addEventListener('htmx:before:cleanup', event => {
-      if (event.target.contains?.(section)) { request?.abort(); lifetime.abort(); }
-    }, {signal: lifetime.signal});
+    previewContent.addEventListener('htmx:before:cleanup', event => {
+      if (event.target !== previewContent) return;
+      request?.request.abort();
+      request = undefined;
+      lifetime.abort();
+    });
     registerComponent(section, {
       label: () => url.value.replace(/^https?:\/\/(?:www\.)?/i, ''),
       normalize: value => jsonComponentValue(value, {strings: ['description', 'imageID']}),
@@ -152,6 +163,8 @@ function initialize(root) {
       restore: copy => { source.value = copy; read(); },
       focus: () => (source.hidden ? fields[0] : source).focus()
     });
+    // Repeated component panels are cloned locally, outside HTMX swaps.
+    queueMicrotask(() => { if (section.isConnected) htmx.process(previewContent); });
     read();
   }
 }
