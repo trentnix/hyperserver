@@ -1,7 +1,6 @@
 package blog
 
 import (
-	"encoding/json"
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
 const testEmbedURL = "https://widgets.example.test/demo?theme=light&scale=2"
@@ -96,24 +97,34 @@ func TestEmbedDescription(t *testing.T) {
 	}
 }
 
-func TestEmbedPreviewCheck(t *testing.T) {
+func TestEmbedPreview(t *testing.T) {
 	h := embedTestHarness(t)
-	check := func(destination, title string, code int) map[string]any {
+	fields := url.Values{"url": {testEmbedURL}, "title": {"Chart"}}
+	check := func(w *httptest.ResponseRecorder, code int) string {
 		t.Helper()
-		query := url.Values{"url": {destination}, "title": {title}}
-		req := httptest.NewRequest("GET", "https://blog.example"+embedFramePath+"?"+query.Encode(), nil)
-		req.Header.Set("Accept", "application/json")
-		w := httptest.NewRecorder()
-		h.app.Handler.ServeHTTP(w, req)
 		requireStatus(t, w, code)
-		var result map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
-			t.Fatal(err)
+		body := w.Body.String()
+		if w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Cache-Control") != "no-store" ||
+			strings.Contains(w.Header().Get("Content-Security-Policy"), "https://widgets.example.test") ||
+			!strings.HasPrefix(strings.TrimSpace(body), `<div data-embed-preview-result>`) {
+			t.Fatal("preview must return private fragment markup without granting provider frame permissions", w.Header(), body)
 		}
-		if strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src") {
-			t.Fatal("the JSON response needs no frame permissions")
-		}
-		return result
+		return body
+	}
+	body := check(h.request("POST", "/post/embed-preview", fields, true), http.StatusUnauthorized)
+	if !strings.Contains(body, `href="`+loginURL+`" data-embed-preview-sign-in target="_blank"`) || strings.Contains(body, "<iframe") {
+		t.Fatal("signed-out preview must offer sign-in without rendering an embed", body)
+	}
+	denied := httptest.NewRecorder()
+	reader := &user.User{ID: "reader", Email: "reader@example.test", Verified: true}
+	h.blog.previewEmbed(denied, user.AddUserToRequestContext(httptest.NewRequest("POST", "/post/embed-preview", nil), reader))
+	if body := check(denied, http.StatusForbidden); strings.Contains(body, "data-embed-preview-sign-in") || strings.Contains(body, "<iframe") {
+		t.Fatal("permission denial must not offer sign-in or render an embed", body)
+	}
+	h.login(t)
+	preview := func(destination, title string, code int) string {
+		t.Helper()
+		return check(h.request("POST", "/post/embed-preview", url.Values{"url": {destination}, "title": {title}}, true), code)
 	}
 	for _, tc := range []struct {
 		raw, normalized string
@@ -122,18 +133,43 @@ func TestEmbedPreviewCheck(t *testing.T) {
 		{"https://WIDGETS.example.test:443/é", "https://widgets.example.test/%C3%A9", true},
 		{"https://other.example.test/demo", "https://other.example.test/demo", false},
 	} {
-		if result := check(tc.raw, "Chart", http.StatusOK); result["url"] != tc.normalized || result["allowed"] != tc.allowed {
+		result := preview(tc.raw, "Chart <figure>", http.StatusOK)
+		if !strings.Contains(result, `href="`+tc.normalized+`"`) ||
+			strings.Contains(result, `<iframe src="/embed/frame?`) != tc.allowed ||
+			strings.Contains(result, "Readers will see a link.") == tc.allowed || strings.Contains(result, "<figure>") {
 			t.Fatalf("unexpected preview check: %v", result)
 		}
+		if tc.allowed && !strings.Contains(result, `title="Chart &lt;figure&gt;"`) {
+			t.Fatal("preview did not escape the iframe title", result)
+		}
 	}
-	longURL := "https://widgets.example.test/" + strings.Repeat("é", 500)
-	if result := check(longURL, "Chart", http.StatusBadRequest); result["field"] != "embed.url" {
-		t.Fatalf("expected the preview to identify the URL field: %v", result)
+	for _, destination := range []string{"https://widgets.example.test/" + strings.Repeat("é", 500), "https://widgets.example.test/" + strings.Repeat("濫", 2000)} {
+		if result := preview(destination, strings.Repeat("濫", 240), http.StatusUnprocessableEntity); !strings.Contains(result, `data-embed-preview-field="embed.url"`) || strings.Contains(result, "<iframe") {
+			t.Fatalf("expected the preview to identify the URL field: %v", result)
+		}
 	}
-	if result := check(testEmbedURL, " ", http.StatusBadRequest); result["field"] != "embed.title" {
+	if result := preview(testEmbedURL, " ", http.StatusUnprocessableEntity); !strings.Contains(result, `data-embed-preview-field="embed.title"`) || strings.Contains(result, "<iframe") {
 		t.Fatalf("expected the preview to identify the title field: %v", result)
 	}
-	h.login(t)
+	for _, extra := range []url.Values{{"url": {"https://other.example.test"}}, {"description": {"Do not accept unrelated post fields"}}} {
+		for name, values := range fields {
+			for _, value := range values {
+				extra.Add(name, value)
+			}
+		}
+		requireStatus(t, h.request("POST", "/post/embed-preview", extra, true), http.StatusUnprocessableEntity)
+	}
+	request := httptest.NewRequest("POST", "https://blog.example/post/embed-preview", strings.NewReader(fields.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Origin", "https://other.example.test")
+	for _, cookie := range h.cookies {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	h.app.Handler.ServeHTTP(response, request)
+	requireStatus(t, response, http.StatusForbidden)
+	requireStatus(t, h.request("POST", "/post/embed-preview", url.Values{"url": {strings.Repeat("濫", 3*1024)}, "title": {"Chart"}}, true), http.StatusRequestEntityTooLarge)
+	longURL := "https://widgets.example.test/" + strings.Repeat("é", 500)
 	form := url.Values{"title": {"Embed review"}, "published": {"on"},
 		"embed": {componentJSON(postEmbed{URL: longURL, Title: "Chart"})}, "componentOrder": {`["embed"]`}}
 	w := h.request("POST", "/post", form, true)

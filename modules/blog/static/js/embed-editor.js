@@ -1,5 +1,5 @@
 import {componentElement, initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
-import {focusField, markField} from './forms.js';
+import {focusField, markField, showFieldValidationError} from './forms.js';
 import {refreshCompactMarkdownEditors} from './markdown-editor.js';
 
 const initialized = new WeakSet();
@@ -17,8 +17,7 @@ function initialize(root) {
     const button = fields.querySelector('[data-embed-preview-button]');
     const preview = componentElement(section, 'embed-editor-preview');
     const status = preview.querySelector('[data-embed-preview-status]');
-    const link = preview.querySelector('[data-embed-preview-link]');
-    const frame = preview.querySelector('iframe');
+    const content = preview.querySelector('[data-embed-preview-content]');
     const inputs = {url, title, description};
     const fieldErrors = Object.fromEntries(Object.entries(inputs).map(([key, input]) => ['embed.' + key, input]));
     const errorID = source.id + '-component-error';
@@ -26,19 +25,18 @@ function initialize(root) {
     let pending;
 
     function hidePreview() {
-      pending?.abort();
+      pending?.request.abort();
       pending = null;
       preview.hidden = true;
-      frame.parentElement.hidden = true;
-      frame.removeAttribute('src');
-      link.hidden = true;
-      link.removeAttribute('href');
+      content.replaceChildren();
       status.textContent = '';
       button.setAttribute('aria-expanded', 'false');
       button.textContent = 'Preview embed';
     }
 
     function updatePreviewTitle() {
+      const frame = content.querySelector('iframe');
+      if (!frame) return;
       frame.title = title.value.trim() || 'Embed preview';
       const frameDocument = frame.contentDocument;
       const inner = frameDocument?.querySelector('iframe');
@@ -94,52 +92,74 @@ function initialize(root) {
       if (event.target === url) hidePreview();
       else if (event.target === title) updatePreviewTitle();
     });
-    const previewURL = (destination, name) => '/embed/frame?' + new URLSearchParams({title: name, url: destination});
-    button.addEventListener('click', async () => {
-      if (!preview.hidden) {
+    button.addEventListener('htmx:config:request', event => {
+      if (!preview.hidden && (pending || content.firstElementChild && !content.querySelector('[data-embed-preview-sign-in]'))) {
+        event.preventDefault();
         hidePreview();
         return;
       }
-      if (!url.reportValidity() || !title.reportValidity()) return;
-      const name = title.value.trim();
-      const request = new AbortController();
-      pending = request;
+      for (const field of [url, title]) {
+        if (field.validity.valid) continue;
+        event.preventDefault();
+        showFieldValidationError(field);
+        focusField(field);
+        return;
+      }
+      // Preview only the destination and title, not the surrounding post form.
+      event.detail.ctx.request.body = new URLSearchParams({url: url.value.trim(), title: title.value.trim()});
+    });
+    button.addEventListener('htmx:before:request', event => {
+      pending = event.detail.ctx;
+      content.replaceChildren();
       preview.hidden = false;
       button.setAttribute('aria-expanded', 'true');
       button.textContent = 'Hide preview';
       status.textContent = 'Checking embed…';
-      try {
-        const response = await fetch(previewURL(url.value.trim(), name), {
-          headers: {Accept: 'application/json'}, signal: request.signal
-        });
-        const result = await response.json();
-        if (pending !== request || !section.isConnected) return;
-        if (!response.ok) {
-          const field = Object.hasOwn(fieldErrors, result.field) ? fieldErrors[result.field] : null;
-          if (field && result.message) {
-            hidePreview();
-            field.setCustomValidity(result.message);
-            field.reportValidity();
-          } else {
-            status.textContent = result.message || 'Unable to check the embed. Try again.';
-          }
+    });
+    button.addEventListener('htmx:after:request', event => {
+      const {ctx} = event.detail;
+      // Do not swap a stale response, login page, or unrelated error.
+      if (ctx !== pending || ctx.request.signal.aborted || ![200, 401, 403, 422].includes(ctx.response.status) ||
+          !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+          !ctx.text.trimStart().startsWith('<div data-embed-preview-result>') ||
+          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    });
+    button.addEventListener('htmx:error', event => event.stopPropagation());
+    button.addEventListener('htmx:finally:request', event => {
+      const {ctx} = event.detail;
+      if (ctx !== pending) return;
+      pending = null;
+      const result = content.querySelector('[data-embed-preview-result]');
+      if (!result) {
+        status.textContent = 'Unable to check the embed. Try again.';
+        button.textContent = 'Retry preview';
+        return;
+      }
+      status.textContent = '';
+      if (result.querySelector('[data-embed-preview-sign-in]')) {
+        button.textContent = 'Retry preview';
+        return;
+      }
+      const error = result.querySelector('[data-embed-preview-field]');
+      const fieldName = error?.dataset.embedPreviewField;
+      if (Object.hasOwn(fieldErrors, fieldName)) {
+        const field = fieldErrors[fieldName];
+        const message = error.textContent;
+        // Keep a title edited while checking, even if the submitted title failed.
+        if (field === title && title.value.trim() !== new URLSearchParams(ctx.request.body).get('title')) {
+          hidePreview();
           return;
         }
-        link.href = result.url;
-        link.hidden = false;
-        status.textContent = result.allowed ? '' : 'This site is outside the approved origins. Readers will see a link.';
-        if (result.allowed) {
-          updatePreviewTitle();
-          frame.src = previewURL(result.url, name);
-          frame.parentElement.hidden = false;
-        }
-      } catch {
-        if (pending === request && section.isConnected) status.textContent = 'Unable to check the embed. Try again.';
-      } finally {
-        if (pending === request) pending = null;
-      }
+        hidePreview();
+        field.setCustomValidity(message);
+        showFieldValidationError(field);
+        focusField(field);
+      } else updatePreviewTitle();
     });
-    frame.addEventListener('load', updatePreviewTitle);
+    content.addEventListener('load', event => {
+      if (event.target.matches('iframe')) updatePreviewTitle();
+    }, true);
+    button.addEventListener('htmx:before:cleanup', hidePreview);
     source.addEventListener('change', read);
     source.addEventListener('blog:field-validation', syncError);
     registerComponent(section, {
@@ -150,6 +170,8 @@ function initialize(root) {
       restore: value => { source.value = value; read(); },
       focus: () => focusField(source.hidden ? errorField || url : source)
     });
+    // Repeated component panels are cloned locally, outside HTMX swaps.
+    queueMicrotask(() => { if (section.isConnected) htmx.process(button); });
     read();
   }
 }

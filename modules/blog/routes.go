@@ -65,6 +65,8 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleWithBodyLimit("POST /post/link-preview", http.HandlerFunc(m.fetchLink), 16*1024)
 	routes.HandleWithBodyLimit("POST /post/video-details", http.HandlerFunc(m.fetchVideoDetails), 16*1024)
 	routes.HandleWithBodyLimit("POST /post/social-preview", m.requireWriter(m.previewSocialPost), 32*1024)
+	// Let the validator see the entire input even at nine form-encoded bytes per UTF-16 code unit.
+	routes.HandleWithBodyLimit("POST /post/embed-preview", m.requireSetup(m.previewEmbed), 24*1024)
 	routes.HandleWithBodyLimit("POST /post/files/upload", http.HandlerFunc(m.uploadDownload), (maxDownloadBytes + 2*routing.MiB))
 	routes.HandleFunc("GET /rss", m.requireSetup(m.rss))
 	routes.HandleFunc("GET /sitemap.xml", m.requireSetup(m.sitemap))

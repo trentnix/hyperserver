@@ -9,7 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
+	"github.com/trentnix/hyperserver/pkg/services/user"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/util"
@@ -108,6 +110,10 @@ func (e *postEmbed) validate() (*url.URL, error) {
 	return u, nil
 }
 
+func (e postEmbed) frameURL() string {
+	return embedFramePath + "?" + url.Values{"title": {e.Title}, "url": {e.URL}}.Encode()
+}
+
 func (e *postEmbed) Empty() bool             { return e == nil }
 func (e *postEmbed) EditorSource() string    { return componentJSON(e) }
 func (e *postEmbed) SearchText() string      { return "\n" + e.Title + "\n" + e.Description }
@@ -144,54 +150,92 @@ func (reader embedRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegi
 			w.WriteString(`</div>`)
 		}
 		if _, allowed := reader.origins[u.Host]; allowed {
-			src := embedFramePath + "?" + url.Values{"title": {e.Title}, "url": {e.URL}}.Encode()
-			fmt.Fprintf(w, `<div class="web-embed-frame" data-reader-only><iframe src="%s" title="%s" loading="lazy" referrerpolicy="no-referrer"></iframe></div>`, html.EscapeString(src), title)
+			fmt.Fprintf(w, `<div class="web-embed-frame" data-reader-only><iframe src="%s" title="%s" loading="lazy" referrerpolicy="no-referrer"></iframe></div>`, html.EscapeString(e.frameURL()), title)
 		}
 		fmt.Fprintf(w, `<p><a href="%s" target="_blank" rel="noopener noreferrer" hx-boost="false">Open %s</a></p></section>`, html.EscapeString(e.URL), title)
 		return ast.WalkSkipChildren, nil
 	})
 }
 
+func embedTarget(values url.Values) (postEmbed, *url.URL, error) {
+	if len(values) != 2 || len(values["url"]) != 1 || len(values["title"]) != 1 {
+		return postEmbed{}, nil, contentError("Enter an HTTPS embed URL and title to preview it.")
+	}
+	e := postEmbed{URL: values.Get("url"), Title: values.Get("title")}
+	u, err := e.validate()
+	return e, u, err
+}
+
+type embedPreviewData struct {
+	postEmbed
+	FrameURL, Error, Field, SignInURL string
+}
+
+// previewEmbed renders editor feedback without loading or saving the embed.
+func (m *module) previewEmbed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	account := user.GetUserFromContext(r.Context())
+	if account == nil {
+		m.renderEmbedPreview(w, r, http.StatusUnauthorized, embedPreviewData{SignInURL: loginURL})
+		return
+	}
+	permission, err := m.access.Role(r.Context(), account)
+	if err != nil {
+		logger.LogRequestError(r, err)
+		http.Error(w, "Unable to check your site access. Try again.", http.StatusServiceUnavailable)
+		return
+	}
+	if !permission.valid() {
+		m.renderEmbedPreview(w, r, http.StatusForbidden, embedPreviewData{Error: "Your account cannot preview embeds."})
+		return
+	}
+	if err := form.Parse(r); err != nil {
+		http.Error(w, err.Message, err.StatusCode)
+		return
+	}
+	e, u, err := embedTarget(r.PostForm)
+	data := embedPreviewData{postEmbed: e}
+	status := http.StatusOK
+	if err != nil {
+		status, data.Error = http.StatusUnprocessableEntity, err.Error()
+		if fields := validationFields(err); len(fields) == 2 {
+			data.Field = fields[1]
+		}
+	} else if _, allowed := m.embedOrigins[u.Host]; allowed {
+		data.FrameURL = e.frameURL()
+	}
+	m.renderEmbedPreview(w, r, status, data)
+}
+
+func (m *module) renderEmbedPreview(w http.ResponseWriter, r *http.Request, status int, data embedPreviewData) {
+	body, err := m.views["embedPreview"].RenderPartial(r, data)
+	if err != nil {
+		logger.LogRequestError(r, err)
+		http.Error(w, "Unable to check the embed. Try again.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write([]byte(body))
+}
+
 // The frame document gives an approved provider its own CSP. The blog's
 // document policy only needs to allow the same-origin frame.
 func (m *module) embedFrame(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Add("Vary", "Accept")
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-	check := r.Header.Get("Accept") == "application/json"
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	e := postEmbed{URL: query.Get("url"), Title: query.Get("title")}
-	var u *url.URL
-	if err == nil && len(query) == 2 && len(query["url"]) == 1 && len(query["title"]) == 1 {
-		u, err = e.validate()
-	} else {
-		err = contentError("Enter an HTTPS embed URL and title to preview it.")
-	}
 	if err != nil {
-		if check {
-			var field string
-			if fields := validationFields(err); len(fields) == 2 {
-				field = fields[1]
-			}
-			writeJSON(w, r, http.StatusBadRequest, struct {
-				Field   string `json:"field,omitempty"`
-				Message string `json:"message"`
-			}{field, err.Error()})
-		} else {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-		}
+		http.Error(w, "Enter an HTTPS embed URL and title to preview it.", http.StatusBadRequest)
 		return
 	}
-	_, allowed := m.embedOrigins[u.Host]
-	if check {
-		writeJSON(w, r, http.StatusOK, struct {
-			URL     string `json:"url"`
-			Allowed bool   `json:"allowed"`
-		}{e.URL, allowed})
+	e, u, err := embedTarget(query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if !allowed {
+	if _, allowed := m.embedOrigins[u.Host]; !allowed {
 		http.Error(w, "This site has not been enabled for embeds. Add its origin to the blog settings to display it in a frame.", http.StatusForbidden)
 		return
 	}

@@ -38,12 +38,17 @@
     if (stage === 'published') {
       const ids = JSON.parse(sessionStorage.getItem('review-component-ids'));
       assert(order().join() === ids.join(), 'Reloading must preserve instance IDs.');
+      const frames = [];
       for (const [id, label] of [[ids[0], 'First chart'], [ids[1], 'Second chart']]) {
         await wait(() => rowName(id) === 'Embed · ' + label, 'saved title as the editor label');
         const panel = await open(id);
         assert(panel.matches('.component-panel-active') && title(panel).value === label, 'Reopening must focus the correct instance and restore its title.');
+        panel.querySelector('[data-embed-preview-button]').click();
+        await wait(() => panel.querySelector('[data-embed-preview-content] iframe')?.title === label, 'preview in the correct editor instance');
+        frames.push(panel.querySelector('[data-embed-preview-content] iframe'));
         await closeComponentSettings(form);
       }
+      assert(frames.every(frame => frame.isConnected) && frames[0] !== frames[1], 'Repeated embed previews must have independent HTMX targets.');
       const second = await open(ids[1]);
       set(title(second), 'First chart');
       const first = componentEditor(form, ids[0]);
