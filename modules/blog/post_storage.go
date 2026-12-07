@@ -208,9 +208,9 @@ func (s *sqliteRepository) SaveWithSeries(ctx context.Context, p Post, refs []st
 		return p, err
 	}
 	if update != nil {
-		ids := append([]string{}, update.Posts...)
+		ids := update.Posts
 		if p.ID == "" {
-			ids = append(ids, saved.ID)
+			ids = append(slices.Clone(ids), saved.ID)
 		}
 		var current string
 		err := tx.QueryRowContext(ctx, `SELECT collection_id FROM blog_collection_content WHERE post_id=?`, saved.ID).Scan(&current)
@@ -223,11 +223,17 @@ func (s *sqliteRepository) SaveWithSeries(ctx context.Context, p Post, refs []st
 		if current == "" && !slices.Contains(ids, saved.ID) {
 			return p, writingFieldError{contentError("Include this post when choosing its series."), "series"}
 		}
-		if len(ids) > maxSeriesPosts {
-			return p, writingFieldError{contentError("Choose up to 100 posts for the series."), "series"}
+		var saveErr error
+		if update.leaves(p.ID) {
+			saveErr = s.removeSeriesMember(ctx, tx, update.Series, saved.ID, update.AuthorID)
+		} else {
+			if len(ids) > maxSeriesPosts {
+				return p, writingFieldError{contentError("Choose up to 100 posts for the series."), "series"}
+			}
+			_, saveErr = s.saveSeries(ctx, tx, update.Series, ids, update.AuthorID)
 		}
-		if _, err := s.saveSeries(ctx, tx, update.Series, ids, update.AuthorID); err != nil {
-			return p, writingFieldError{err, "series"}
+		if saveErr != nil {
+			return p, writingFieldError{saveErr, "series"}
 		}
 	}
 	return saved, tx.Commit()

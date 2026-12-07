@@ -38,6 +38,7 @@ function initialize(root) {
       parameters: () => ({choices: '1', collection: id.value === 'new' ? '' : id.value}),
     });
     const snapshot = () => [id.value, version.value, jsonComponentValue(source.value)];
+    const savedPosts = () => baseline?.[0] === id.value ? JSON.parse(baseline[2])?.posts : null;
     function setStatus(message = '', failed = false) {
       status.textContent = message;
       status.className = failed ? 'field-error' : 'form-hint';
@@ -81,7 +82,7 @@ function initialize(root) {
       undoLeave.hidden = !leaving;
       undoLeave.disabled = Boolean(request);
       leavePending.hidden = !leaving;
-      section.querySelector('[data-series-leave-empty]').hidden = !leaving || posts.length > 0;
+      section.querySelector('[data-series-leave-empty]').hidden = !leaving || savedPosts()?.length !== 1;
       section.querySelector('[data-series-empty]').hidden = !postID || id.value === 'new' || !id.value || posts?.length !== 0;
       const label = section.querySelector('[data-series-title]');
       label.textContent = leaving ? 'Removal pending' : id.value === 'new' ? 'New series' : title;
@@ -176,8 +177,7 @@ function initialize(root) {
     });
     undoLeave.addEventListener('click', () => {
       const index = removalIndex.value ? Number(removalIndex.value) : NaN;
-      const savedPosts = baseline?.[0] === id.value ? JSON.parse(baseline[2])?.posts : null;
-      picker.insert(postID, Number.isInteger(index) && index >= 0 ? index : savedPosts?.indexOf(postID) ?? -1);
+      picker.insert(postID, Number.isInteger(index) && index >= 0 ? index : savedPosts()?.indexOf(postID) ?? -1);
       picker.load();
       leave.focus({preventScroll: true});
     });

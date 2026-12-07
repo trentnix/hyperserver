@@ -49,6 +49,10 @@ type seriesUpdate struct {
 	AuthorID string
 }
 
+func (update seriesUpdate) leaves(postID string) bool {
+	return update.Series.ID != "" && postID != "" && update.Posts != nil && !slices.Contains(update.Posts, postID)
+}
+
 func seriesSelection(value *Series) seriesContent {
 	content := seriesContent{Title: value.Title, Posts: []string{}}
 	for _, post := range value.Posts {
@@ -234,8 +238,7 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 		return nil, errAccessDenied
 	}
 	copy.Series.Title = strings.TrimSpace(copy.Series.Title)
-	leaving := copy.Series.ID != "" && postID != "" && !slices.Contains(copy.Posts, postID)
-	if err := validateSeriesContent(seriesContent{Title: copy.Series.Title, Posts: copy.Posts}, leaving); err != nil {
+	if err := validateSeriesContent(seriesContent{Title: copy.Series.Title, Posts: copy.Posts}, copy.leaves(postID)); err != nil {
 		return nil, writingFieldError{err, "series"}
 	}
 	if copy.Series.ID == "" {
@@ -254,7 +257,7 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 }
 
 func validateSeriesContent(value seriesContent, leaving bool) error {
-	if value.Title == "" && !leaving || !utf8.ValidString(value.Title) || utf8.RuneCountInString(value.Title) > 240 {
+	if !leaving && (value.Title == "" || !utf8.ValidString(value.Title) || utf8.RuneCountInString(value.Title) > 240) {
 		return contentError("Enter a series name of at most 240 characters.")
 	}
 	if value.Posts == nil || len(value.Posts) > maxSeriesPosts {

@@ -6,7 +6,9 @@ Open **Series** above the post’s publication and save controls. If the post ha
 
 Series search matches series names and member post titles, tags, summaries, and text. Results show the series name, post count, and matching member titles. Only series you can manage with room for another post appear. No series list loads before you search. After creating or choosing a series, search for posts and arrange their order. Every member uses the same series data.
 
-The series editor supports up to 100 posts, movement buttons, and multiple selections from one search. Removing a post from the list removes its membership when saved. Saving an empty series removes the series. Authors can manage their own series and posts. Admins can manage all series.
+The series editor supports up to 100 posts, movement buttons, and multiple selections from one search. Authors can manage their own series and posts. Admins can manage all series.
+
+If you remove the post you’re editing, **Undo removal** brings back your unsaved series edits. If you save without undoing, only that post leaves the series. The series keeps its saved name and the other posts in their saved order. If no saved members remain, saving deletes the series.
 
 Series edits show an unsaved indicator and share the post’s browser recovery copy. Saving waits while series details load. If you leave the series unchanged, saving the post leaves shared series data alone, even when another editor has changed its name, order, or membership.
 

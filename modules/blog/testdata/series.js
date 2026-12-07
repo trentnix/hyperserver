@@ -78,6 +78,8 @@
       assert(!selection.hidden && pending.hidden && undo.hidden && !leave.hidden && document.activeElement === leave &&
         JSON.parse(source.value).posts.join() === savedOrder.join() && editor.querySelector('[data-series-unsaved]').hidden,
         'Undo must restore the current post at its original position and reopen the editing controls.');
+      set(editor.querySelector('[data-post-picker-title]'), 'Discard this series name');
+      rows().find(row => row.querySelector('strong').textContent === 'New series member').querySelector('button:last-child').click();
       const rowRemove = rows().find(row => row.dataset.postPickerId === 'SOURCE_ID').querySelector('button:last-child');
       rowRemove.focus();
       rowRemove.click();
@@ -95,8 +97,9 @@
       assert(!document.querySelector('.series-navigation'), 'Saving must remove this post from the series.');
       const peer = new DOMParser().parseFromString(await (await fetch(sessionStorage.getItem('series-peer'))).text(), 'text/html');
       const peers = peer.querySelector('.series-navigation');
-      assert(peers?.textContent.includes('Part 1 of 3') && peers.textContent.includes('New series member') && !peers.textContent.includes('Unsaved post title'),
-        'Saving removal must preserve the other published members.');
+      assert(peers?.textContent.includes('Part 1 of 3') && peers.textContent.includes('New series member') &&
+        peers.textContent.includes('Recovered series name') && !peers.textContent.includes('Unsaved post title'),
+        'Saving removal must keep the saved series name and other membership, ignoring staged edits.');
       sessionStorage.removeItem('series-peer');
       sessionStorage.removeItem('series-stage');
       await report('PASS');

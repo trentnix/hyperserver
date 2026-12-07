@@ -195,6 +195,47 @@ func (s *sqliteRepository) SeriesForPost(ctx context.Context, postID string, pub
 	return value, tx.Commit()
 }
 
+func (s *sqliteRepository) readSeriesForWrite(ctx context.Context, tx *sql.Tx, value Series, authorID string) (*Series, error) {
+	current, err := readSeries(ctx, tx, value.ID, false, s.now().Unix())
+	if errors.Is(err, errNotFound) {
+		return nil, errEditConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	if authorID != "" && current.AuthorID != authorID {
+		return nil, errAccessDenied
+	}
+	if current.Version != value.Version {
+		return nil, errEditConflict
+	}
+	if authorID != "" && slices.ContainsFunc(current.Posts, func(post Post) bool { return post.AuthorID != authorID }) {
+		return nil, errAccessDenied
+	}
+	return current, nil
+}
+
+// removeSeriesMember keeps the saved name and positions of the other members.
+func (s *sqliteRepository) removeSeriesMember(ctx context.Context, tx *sql.Tx, value Series, postID, authorID string) error {
+	current, err := s.readSeriesForWrite(ctx, tx, value, authorID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(current.Posts, func(post Post) bool { return post.ID == postID }) {
+		return errEditConflict
+	}
+	if len(current.Posts) == 1 {
+		// The foreign key also removes the last membership.
+		_, err := tx.ExecContext(ctx, `DELETE FROM blog_collections WHERE id=?`, value.ID)
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM blog_collection_content WHERE collection_id=? AND post_id=?`, value.ID, postID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE blog_collections SET version=version+1 WHERE id=?`, value.ID)
+	return err
+}
+
 // saveSeries checks the version, member ownership, and single-series membership
 // inside the post save transaction before replacing the shared order.
 func (s *sqliteRepository) saveSeries(ctx context.Context, tx *sql.Tx, value Series, ids []string, authorID string) (*Series, error) {
@@ -204,31 +245,11 @@ func (s *sqliteRepository) saveSeries(ctx context.Context, tx *sql.Tx, value Ser
 			return nil, err
 		}
 	} else {
-		current, err := readSeries(ctx, tx, value.ID, false, s.now().Unix())
-		if errors.Is(err, errNotFound) {
-			return nil, errEditConflict
-		}
+		current, err := s.readSeriesForWrite(ctx, tx, value, authorID)
 		if err != nil {
 			return nil, err
 		}
-		if authorID != "" && current.AuthorID != authorID {
-			return nil, errAccessDenied
-		}
-		if current.Version != value.Version {
-			return nil, errEditConflict
-		}
-		// Leaving a series does not require a new name. Keep the saved name if the editor cleared it.
-		if value.Title == "" {
-			value.Title = current.Title
-		}
-		var previous []string
-		for _, post := range current.Posts {
-			if authorID != "" && post.AuthorID != authorID {
-				return nil, errAccessDenied
-			}
-			previous = append(previous, post.ID)
-		}
-		if len(ids) > 0 && current.Title == value.Title && slices.Equal(previous, ids) {
+		if len(ids) > 0 && current.Title == value.Title && slices.Equal(seriesSelection(current).Posts, ids) {
 			return current, nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE blog_collections SET title=?,version=version+1 WHERE id=?`, value.Title, value.ID); err != nil {

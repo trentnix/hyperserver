@@ -377,15 +377,20 @@ func TestSeriesJoinAndLeave(t *testing.T) {
 	}
 }
 
-func TestSeriesLeaveWithBlankName(t *testing.T) {
-	for _, keepMember := range []bool{false, true} {
-		t.Run(fmt.Sprintf("remaining_member=%t", keepMember), func(t *testing.T) {
+func TestSeriesLeaveDiscardsSeriesEdits(t *testing.T) {
+	for _, lastMember := range []bool{false, true} {
+		t.Run(fmt.Sprintf("last_member=%t", lastMember), func(t *testing.T) {
 			h := registeredBrowserHarness(t)
 			h.login(t)
 			first := seriesPost(t, h, "Leaving post")
+			added := seriesPost(t, h, "Unsaved new member")
 			remaining := []string{}
-			if keepMember {
-				remaining = append(remaining, seriesPost(t, h, "Remaining post").ID)
+			staged := seriesContent{Title: " ", Posts: []string{added.ID}}
+			if !lastMember {
+				for _, title := range []string{"Second", "Third", "Fourth"} {
+					remaining = append(remaining, seriesPost(t, h, title).ID)
+				}
+				staged = seriesContent{Title: "Unsaved name", Posts: []string{remaining[2], added.ID, remaining[1]}}
 			}
 			value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Original name"}, append([]string{first.ID}, remaining...))
 			if err != nil {
@@ -394,7 +399,7 @@ func TestSeriesLeaveWithBlankName(t *testing.T) {
 			fields := postFields(first, true)
 			fields.Set("seriesID", value.ID)
 			fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
-			fields.Set("series", componentJSON(seriesContent{Title: " ", Posts: remaining}))
+			fields.Set("series", componentJSON(staged))
 			fields.Set("seriesRemovalIndex", "0")
 			fields.Set("title", "")
 			w := h.request("POST", "/post/"+first.ID, fields, false)
@@ -405,25 +410,43 @@ func TestSeriesLeaveWithBlankName(t *testing.T) {
 			if current, err := h.blog.series.SeriesForPost(t.Context(), first.ID, false); err != nil || current == nil || current.Version != value.Version {
 				t.Fatal("a rejected save changed membership", err)
 			}
+			if !strings.Contains(w.Body.String(), added.ID) || !lastMember && !strings.Contains(w.Body.String(), staged.Title) {
+				t.Fatal("a rejected save lost the staged series edits")
+			}
 			fields.Set("title", "Updated writing")
-			requireStatus(t, h.request("POST", "/post/"+first.ID, fields, true), http.StatusOK)
+			status := http.StatusSeeOther
+			if !lastMember {
+				status = http.StatusOK
+			}
+			requireStatus(t, h.request("POST", "/post/"+first.ID, fields, !lastMember), status)
 			if current, err := h.blog.series.SeriesForPost(t.Context(), first.ID, false); err != nil || current != nil {
 				t.Fatal("the post did not leave its series", err)
 			}
 			saved, err := h.blog.series.GetSeries(t.Context(), value.ID)
-			if keepMember {
-				if err != nil || saved.Title != value.Title || !slices.Equal(seriesSelection(saved).Posts, remaining) {
+			if !lastMember {
+				if err != nil || saved.Title != value.Title || saved.Version != value.Version+1 || !slices.Equal(seriesSelection(saved).Posts, remaining) {
 					t.Fatal("removal must keep the saved series name and remaining members", err)
+				}
+				store := h.blog.series.(*sqliteRepository)
+				for i, id := range remaining {
+					var position int
+					err := store.db.QueryRowContext(t.Context(), `SELECT position FROM blog_collection_content WHERE collection_id=? AND post_id=?`, saved.ID, id).Scan(&position)
+					if err != nil || position != i+1 {
+						t.Fatalf("removal rewrote a remaining position: got %d, want %d, error %v", position, i+1, err)
+					}
 				}
 			} else if !errors.Is(err, errNotFound) {
 				t.Fatal("removing the last member must delete the empty series", err)
+			}
+			if current, err := h.blog.series.SeriesForPost(t.Context(), added.ID, false); err != nil || current != nil {
+				t.Fatal("saving removal added an unsaved member", err)
 			}
 		})
 	}
 }
 
 func TestPostAndSeriesSaveAtomic(t *testing.T) {
-	for _, failure := range []string{"none", "stale post", "stale series", "missing member", "invalid series", "foreign member"} {
+	for _, failure := range []string{"none", "stale post", "stale series", "stale removal", "missing member", "invalid series", "foreign member"} {
 		t.Run(failure, func(t *testing.T) {
 			h := registeredBrowserHarness(t)
 			first, second := seriesPost(t, h, "First"), seriesPost(t, h, "Second")
@@ -441,6 +464,9 @@ func TestPostAndSeriesSaveAtomic(t *testing.T) {
 				post.Version++
 			case "stale series":
 				update.Series.Version++
+			case "stale removal":
+				update.Series.Version++
+				update.Posts = []string{second.ID}
 			case "missing member":
 				update.Posts = append(update.Posts, "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 			case "invalid series":
