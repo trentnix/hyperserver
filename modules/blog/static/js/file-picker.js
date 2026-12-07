@@ -28,10 +28,15 @@ export function validEntry(entry) {
 export function openFileLibrary(existing, add, status, form, {maxFiles, extension}) {
   if (document.querySelector('.download-library')) return;
   const single = Boolean(extension);
-  const kind = extension === 'mp3' ? 'MP3' : 'PDF';
+  const kind = extension?.toUpperCase();
   const opener = document.activeElement;
   const replacing = single && existing.length > 0;
-  const dialog = document.querySelector('#file-picker-template').content.firstElementChild.cloneNode(true);
+  const template = form.querySelector('[data-file-picker-template]');
+  const dialog = template?.content.firstElementChild?.cloneNode(true);
+  if (!dialog) {
+    setMediaStatus(status, 'The file library could not open. Reload the editor and try again.', true);
+    return;
+  }
   const filters = dialog.querySelector('#file-library-search');
   const search = filters.querySelector('[type=search]');
   const results = dialog.querySelector('#file-library-results');
@@ -40,8 +45,10 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   const retry = dialog.querySelector('[data-upload-retry]');
   const confirm = dialog.querySelector('[data-file-confirm]');
   const singleAction = replacing ? `Replace ${kind}` : `Use ${kind}`;
-  dialog.querySelector('h2').textContent = single ? (replacing ? `Choose a replacement ${kind}` : `Choose ${kind === 'MP3' ? 'an' : 'a'} ${kind}`) : 'Choose files';
-  confirm.textContent = single ? singleAction : 'Add files';
+  if (single) {
+    dialog.querySelector('h2').textContent = extension === 'mp3' ? 'Choose an MP3' : 'Choose a PDF';
+    filters.querySelector('[data-file-search-label]').textContent = `Search ${kind} files`;
+  }
   filters.elements.extension.value = extension || '';
   const events = new AbortController();
   const selected = new Map();
@@ -52,7 +59,13 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   function updateChoices() {
     confirm.disabled = !selected.size;
     confirm.textContent = single ? singleAction : selected.size ? `Add ${selected.size} ${selected.size === 1 ? 'file' : 'files'}` : 'Add files';
-    count.textContent = `${selected.size} ${selected.size === 1 ? 'file' : 'files'} selected`;
+    if (single) {
+      const file = selected.values().next().value;
+      count.textContent = file ? file.label : `No ${kind} selected`;
+      count.title = file?.label || '';
+    } else {
+      count.textContent = `${selected.size} ${selected.size === 1 ? 'file' : 'files'} selected`;
+    }
     for (const check of results.querySelectorAll('input[name=download-library-choice]')) {
       check.disabled = existing.some(entry => entry.id === check.value);
       check.checked = selected.has(check.value);
@@ -135,6 +148,7 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
     dialog.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   }, {once: true});
+  updateChoices();
   document.body.append(dialog);
   dialog.showModal();
   search.focus({preventScroll: true});

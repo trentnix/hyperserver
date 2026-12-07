@@ -31,7 +31,7 @@ type postPage struct {
 type editorPage struct {
 	Post
 	revisionSelection
-	ComponentInputs            componentInput
+	ContentEditor              componentEditorForm
 	NoLibrary                  bool
 	Error                      string
 	ErrorFields                string
@@ -41,7 +41,6 @@ type editorPage struct {
 	ScheduledAt                int64
 	Publication                string
 	TimeZone, ScheduleZone     string
-	fileStorageLimit           string
 	UploadStorageFull          bool
 	ScheduleDate, ScheduleTime string
 	CanSchedule                bool
@@ -49,13 +48,6 @@ type editorPage struct {
 	TagSuggestions             []string
 	ReturnURL                  string
 	SeriesEditor               *seriesEditorData
-}
-
-func (p editorPage) ContentEditor() componentEditorForm {
-	editor := newComponentEditorForm(p.Markdown, p.ComponentInputs)
-	editor.RequireBody, editor.noLibrary = true, p.NoLibrary
-	editor.fileStorageLimit = p.fileStorageLimit
-	return editor
 }
 
 // PreviewField configures the shared image picker for post sharing.
@@ -158,7 +150,6 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := m.postEditorData(p)
-	data.fileStorageLimit = m.fileStorageLimitLabel()
 	data.UploadStorageFull = m.uploadStorageFull(r)
 	data.ReturnURL = editorReturnURL(r, "/post/manage")
 	data.NoLibrary = m.requestRole(r) == rolePoster
@@ -180,6 +171,8 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request) {
 	if selected := selection.LoadedRevision; selected != nil {
 		data.Title, data.Summary, data.Markdown, data.PreviewImage, data.Tags = selected.Title, selected.Summary, selected.Markdown, selected.PreviewImage, selected.Tags
 	}
+	data.ContentEditor = m.prepareContentEditor(r, data.Markdown, nil)
+	data.ContentEditor.RequireBody, data.ContentEditor.noLibrary = true, data.NoLibrary
 	page := m.views["editor"].Content(r, data)
 	page.Title = "New post"
 	if p.ID != "" {
@@ -286,7 +279,6 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 	p.Slug = strings.TrimSpace(r.PostForm.Get("slug"))
 	defaultZone := m.siteTimeZone().String()
 	data := editorPage{Post: p, TimeZone: defaultZone, ScheduleZone: defaultZone, CanSchedule: true, Error: message, revisionSelection: editorRevision(r, "post", p.ID)}
-	data.ComponentInputs = componentForm(r.PostForm)
 	data.ReturnURL = editorReturnURL(r, "/post/manage")
 	data.NoLibrary = m.requestRole(r) == rolePoster
 	data.ErrorFields = strings.Join(fields, " ")
@@ -301,7 +293,8 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 	if page.IsHtmx() {
 		page = m.views["postError"].Content(r, data)
 	} else {
-		data.fileStorageLimit = m.fileStorageLimitLabel()
+		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, componentForm(r.PostForm))
+		data.ContentEditor.RequireBody, data.ContentEditor.noLibrary = true, data.NoLibrary
 		data.UploadStorageFull = m.uploadStorageFull(r)
 		data.TagSuggestions = m.tagSuggestions(r)
 		var seriesError error
@@ -319,7 +312,7 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 				data.SaveActions = publication.SaveActions
 				data.PublishedSlug, data.CanSchedule = publication.PublishedSlug, publication.CanSchedule
 				data.ScheduledSlug, data.ScheduledAt = publication.ScheduledSlug, publication.ScheduledAt
-				baseline, _ := json.Marshal(publication.ContentEditor().baseline())
+				baseline, _ := json.Marshal(newComponentEditorForm(stored.Markdown, nil).baseline())
 				data.CurrentContent = string(baseline)
 			}
 		}

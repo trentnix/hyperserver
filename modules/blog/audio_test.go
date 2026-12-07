@@ -268,8 +268,16 @@ func TestAudioOwnership(t *testing.T) {
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
 	path := "/files/" + audio.ID + "?preview=1"
 	requireStatus(t, h.request("GET", path, nil, false), http.StatusNotFound)
-	if strings.Contains(h.request("GET", "/post/files", nil, false).Body.String(), audio.ID) {
+	if strings.Contains(h.request("GET", "/post/files/pick", nil, false).Body.String(), audio.ID) {
 		t.Fatal("another author's private MP3 appeared in the library")
+	}
+	namePath := "/post/files/" + audio.ID + "/name"
+	requireStatus(t, h.request("GET", namePath, nil, true), http.StatusNotFound)
+	fields := url.Values{"audio": {audioJSON(t, audio)}}
+	w := h.request("POST", "/post", fields, false)
+	requireStatus(t, w, http.StatusUnprocessableEntity)
+	if strings.Contains(w.Body.String(), "Review recording.mp3") {
+		t.Fatal("a rejected save rendered an unpermitted filename")
 	}
 	source, err := joinPostComponents("", componentInput{"audio": audioJSON(t, audio)})
 	if err != nil {
@@ -288,7 +296,68 @@ func TestAudioOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireStatus(t, h.request("GET", path, nil, false), http.StatusOK)
-	if !strings.Contains(h.request("GET", "/post/files", nil, false).Body.String(), audio.ID) {
+	if !strings.Contains(h.request("GET", "/post/files/pick", nil, false).Body.String(), audio.ID) {
 		t.Fatal("poster lost access to an MP3 retained in their own history")
+	}
+	w = h.request("GET", namePath, nil, true)
+	requireStatus(t, w, http.StatusOK)
+	if !strings.Contains(w.Body.String(), "Review recording.mp3") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("a saved reference must allow a private filename lookup")
+	}
+	h.cookies = nil
+	requireStatus(t, h.request("GET", namePath, nil, true), http.StatusUnauthorized)
+}
+
+func TestAudioEditorFilenames(t *testing.T) {
+	h := registeredBrowserHarness(t)
+	h.login(t)
+	data, err := os.ReadFile("testdata/audio.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const filename = "Recording <notes>.mp3"
+	first := testDownload(t, h, filename, string(data))
+	data[len(data)-1] ^= 1
+	second := testDownload(t, h, "Second recording.mp3", string(data))
+	data[len(data)-1] ^= 2
+	testDownload(t, h, "Unrelated recording.mp3", string(data))
+	pdf := testPDF(t, h)
+	requireStatus(t, h.request("GET", "/post/files/"+pdf.ID+"/name", nil, false), http.StatusNotFound)
+	requireStatus(t, h.request("GET", "/post/files/"+strings.Repeat("a", 64)+".mp3/name", nil, false), http.StatusNotFound)
+	const instance = "audio:0123456789abcdef0123456789abcdef"
+	source, err := joinPostComponents("Body", componentInput{
+		"componentOrder": componentJSON([]string{"audio", instance}),
+		"audio":          audioJSON(t, postAudio{ID: first.ID, Size: first.Size}),
+		instance:         audioJSON(t, postAudio{ID: second.ID, Size: second.Size}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := h.blog.persistPost(t.Context(), Post{Title: "Recordings in a post", Markdown: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := h.blog.persistPage(t.Context(), Page{Title: "Recordings in a page", Markdown: source, ChildrenDisplay: "hidden"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/post/update/" + post.ID, "/pages/update/" + page.ID} {
+		for _, hx := range []bool{false, true} {
+			w := h.request("GET", path, nil, hx)
+			requireStatus(t, w, http.StatusOK)
+			body := w.Body.String()
+			for _, want := range []string{
+				`<template data-audio-filenames>`,
+				`data-file-id="` + first.ID + `">` + html.EscapeString(filename),
+				`data-file-id="` + second.ID + `">Second recording.mp3`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("%s (HTMX=%v) missing %q", path, hx, want)
+				}
+			}
+			if strings.Contains(body, "Unrelated recording.mp3") || strings.Contains(body, filename) {
+				t.Fatal("editor must omit unrelated names and escape saved filenames")
+			}
+		}
 	}
 }

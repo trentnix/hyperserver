@@ -4,6 +4,33 @@ import {requestFiles, validEntry, openFileLibrary, sizeLabel} from './file-picke
 import {refreshCompactMarkdownEditors} from './markdown-editor.js';
 
 const initialized = new WeakSet();
+const filenamesByEditor = new WeakMap();
+
+function editorFilenames(form) {
+  const existing = filenamesByEditor.get(form);
+  if (existing) return existing;
+  const entries = form.querySelector('[data-audio-filenames]')?.content.children || [];
+  const names = new Map(Array.from(entries, node => [node.dataset.fileId, node.textContent]));
+  const lookups = new Map();
+  const lifetime = new AbortController();
+  document.addEventListener('htmx:before:cleanup', event => {
+    if (!event.target.contains?.(form)) return;
+    for (const player of form.querySelectorAll('[data-audio-editor] audio')) player.pause();
+    lifetime.abort();
+  }, {signal: lifetime.signal});
+  function lookup(id) {
+    if (!lookups.has(id)) {
+      lookups.set(id, requestFiles('/post/files/' + id + '/name', {signal: lifetime.signal}).then(result => {
+        if (!names.has(id) && typeof result?.name === 'string' && result.name) names.set(id, result.name);
+        return names.get(id);
+      }).catch(() => undefined));
+    }
+    return lookups.get(id);
+  }
+  const filenames = {names, lookup};
+  filenamesByEditor.set(form, filenames);
+  return filenames;
+}
 
 function validAudio(value) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
@@ -33,23 +60,25 @@ function initialize(root) {
     const recovery = section.querySelector('[data-audio-recovery]');
     const texts = [...fields.querySelectorAll('[data-audio-field]')];
     const download = fields.querySelector('[data-audio-download]');
-    const lifetime = new AbortController();
+    const name = section.querySelector('[data-audio-name]');
+    const {names: filenames, lookup} = editorFilenames(form);
+    let filenameRequest;
     let value = null;
     let previous;
-    const filenames = new Map();
-    let filenameRequest;
 
-    function filename() {
-      if (!value || filenames.has(value.id)) return;
-      // Saved posts and recovered drafts keep only the immutable media ID.
-      // Resolve presentation metadata once, without changing the component source.
-      filenameRequest ??= requestFiles('/post/files', {signal: lifetime.signal}).then(entries => {
-        for (const entry of entries || []) if (validEntry(entry)) filenames.set(entry.id, entry.label);
-        if (section.isConnected) {
-          render();
-          source.dispatchEvent(new Event('blog:component-label', {bubbles: true}));
-        }
-      }).catch(() => {});
+    function showFilename() {
+      const id = value?.id;
+      name.textContent = id ? filenames.get(id) || 'Selected MP3' : '';
+      if (!id || filenames.has(id)) return;
+      // Browser copies keep the media ID, not the filename.
+      const request = lookup(id);
+      if (filenameRequest === request) return;
+      filenameRequest = request;
+      request.then(filename => {
+        if (!filename || !section.isConnected || !source.hidden || value?.id !== id || name.textContent === filename) return;
+        name.textContent = filename;
+        source.dispatchEvent(new Event('blog:component-label', {bubbles: true}));
+      });
     }
 
     function serialize() {
@@ -78,8 +107,7 @@ function initialize(root) {
       }
       player.hidden = !value;
       section.querySelector('[data-audio-size]').textContent = value ? sizeLabel(value.size) : '';
-      section.querySelector('[data-audio-name]').textContent = value ? filenames.get(value.id) || 'Selected MP3' : '';
-      filename();
+      showFilename();
     }
 
     function read() {
@@ -179,9 +207,6 @@ function initialize(root) {
       restore: copy => { source.value = copy.source; read(); previous = copy.previous; render(); },
       focus: () => (source.hidden ? (uploadButton.disabled ? browseButton : uploadButton) : source).focus()
     });
-    document.addEventListener('htmx:before:cleanup', event => {
-      if (event.target.contains?.(form)) { player.pause(); lifetime.abort(); }
-    }, {signal: lifetime.signal});
     read();
   }
 }

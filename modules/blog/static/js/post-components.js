@@ -315,6 +315,8 @@ function createEditor(root) {
     if (control.validity?.valid && control.dataset.errorDescription === control.id + '-error') markField(control, false);
   });
   dialog.addEventListener('cancel', event => {
+    // Native file inputs also emit a bubbling cancel event.
+    if (event.target !== dialog) return;
     event.preventDefault();
     closeSettings({discard: true});
   });

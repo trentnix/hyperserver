@@ -51,6 +51,8 @@ Upload or choose one PDF, then edit its display name and optional description. *
 
 The browser's PDF viewer is the default. Clear **Show download link** to hide the component's Download link. The browser may still offer downloading. This setting controls the link's visibility. The PDF viewer and File downloads can use the same stored PDF.
 
+The library shows only PDFs. Search by filename and select one. The footer shows the selected filename even if you change the search. Choose **Use PDF** or **Replace PDF** to apply the choice to your draft.
+
 Enable **Presentation mode** to show one page at a time, with Previous/Next controls, a page indicator, and fullscreen where supported. Focus the presentation to use Left/Right, Page Up/Page Down, or Home/End. Pages fit without cropping, and portrait pages use more vertical space on narrow screens.
 
 Mozilla PDF.js renders presentations locally in the browser. If rendering fails or JavaScript is unavailable, the ordinary viewer or **Open PDF** remains available.
@@ -62,6 +64,8 @@ The PDF viewer uses the file limits and access rules above. `/files/{id}?preview
 Upload or choose one MP3. The title, description, and Markdown transcript are optional. Readers get native playback controls, autoplay disabled, and `preload="none"`. The transcript expands below the player. Raw HTML and unsafe links are omitted. **Show download link** controls the separate Download MP3 link and cannot prevent downloading.
 
 Replacing the recording preserves its details and download setting. Titles allow 240 characters, descriptions 1,000, and transcripts 20,000. MP3s use the file limits and access rules above.
+
+The library shows only MP3s and uses the same single-file chooser as the PDF viewer. Choose **Use MP3** or **Replace MP3** to apply the choice to your draft.
 
 Validation requires two complete MPEG Layer III frames after an optional ID3v2 tag. Standard constant and variable bitrates work. Free-format bitrates do not. The application does not transcode audio.
 

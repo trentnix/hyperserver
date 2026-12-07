@@ -13,6 +13,8 @@
   <p class="form-hint" data-component-fallback hidden>The full editor didn’t load. You can edit existing component settings. Reload to add, move, or remove components.</p>
   <div class="post-components" data-post-components{{ if .RequireBody }} data-content-required{{ end }}>
   <input type="hidden" name="componentOrder" value="{{ .ComponentOrderJSON }}">
+  {{ with .AudioFilenames }}<template data-audio-filenames>{{ range $id, $name := . }}<span data-file-id="{{ $id }}">{{ $name }}</span>{{ end }}</template>{{ end }}
+  {{ template "blog.filePickerTemplate" . }}
   {{ range $id, $source := .ExtraComponents }}<textarea name="{{ $id }}" data-component-instance hidden>{{ $source }}</textarea>{{ end }}
   <template data-component-dialog-template>
     <dialog class="component-dialog">

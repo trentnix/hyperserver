@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -179,6 +180,7 @@ type componentEditorForm struct {
 	noLibrary        bool
 	fileStorageLimit string
 	fields           componentInput
+	AudioFilenames   map[string]string
 }
 
 func newComponentEditorForm(source string, input componentInput) componentEditorForm {
@@ -193,6 +195,13 @@ func newComponentEditorForm(source string, input componentInput) componentEditor
 	fields["componentOrder"] = componentJSON(components.Order())
 	maps.Copy(fields, input)
 	return componentEditorForm{BodyMarkdown: body, HasComponents: len(components.Components) > 0, fields: fields}
+}
+
+func (m *module) prepareContentEditor(r *http.Request, source string, input componentInput) componentEditorForm {
+	editor := newComponentEditorForm(source, input)
+	editor.fileStorageLimit = m.fileStorageLimitLabel()
+	editor.AudioFilenames = m.audioFilenames(r, editor.fields)
+	return editor
 }
 
 func (p componentEditorForm) baseline() componentInput {

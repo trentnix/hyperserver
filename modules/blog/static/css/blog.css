@@ -977,6 +977,7 @@ dialog.markdown-image-dialog { width: 440px; }
 .download-library-fields { min-width: calc(100% + var(--dialog-width-shortfall)); }
 .download-library-list { padding: 0; list-style: none; }
 .download-library-actions { margin: 0; }
+.download-library-actions [data-file-selection] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .download-library [data-file-confirm] { margin-inline-start: auto; }
 .download-library button { min-height: 44px; white-space: nowrap; }
 .download-library-list label { display: flex; align-items: center; gap: 14px; min-height: 64px; margin: 0; padding: 12px 4px; border-bottom: 1px solid #edf0f4; cursor: pointer; }

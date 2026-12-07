@@ -90,7 +90,7 @@ func TestFilePickerPermissions(t *testing.T) {
 	}
 	poster := registeredPoster(t, h)
 	own := testDownload(t, h, "Own.txt", "Poster attachment")
-	for _, path := range []string{"/post/files", "/post/files/pick", "/post/files/pick?q=admin"} {
+	for _, path := range []string{"/post/files/pick", "/post/files/pick?q=admin"} {
 		response := h.request("GET", path, nil, true)
 		requireStatus(t, response, http.StatusOK)
 		body := response.Body.String()

@@ -1,5 +1,5 @@
 {{ define "blog.filePickerTemplate" }}
-<template id="file-picker-template">
+<template data-file-picker-template>
   <dialog class="download-library" aria-labelledby="download-library-title" hx-boost:inherited="false">
     <header class="page-manager-heading">
       <h2 id="download-library-title">Choose files</h2>
@@ -8,7 +8,7 @@
     <div class="download-library-body">
       <div class="download-library-fields">
         <form id="file-library-search" action="/post/files/pick" method="get" hx-get="/post/files/pick" hx-trigger="load, submit, input changed delay:250ms" hx-target="#file-library-results" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace">
-          <label for="file-library-query">Search files</label>
+          <label for="file-library-query" data-file-search-label>Search files</label>
           <input id="file-library-query" type="search" name="q" maxlength="240" autocomplete="off">
           <input type="hidden" name="extension">
         </form>

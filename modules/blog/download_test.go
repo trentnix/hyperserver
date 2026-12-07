@@ -418,7 +418,7 @@ func TestDownloadAccessAndReuse(t *testing.T) {
 	poster := registeredPoster(t, h)
 	requireStatus(t, h.request("GET", "/files/"+entry.ID, nil, false), http.StatusNotFound)
 	requireStatus(t, uploadTestDownload(t, h, "duplicate.txt", []byte("Private administrator file")), http.StatusConflict)
-	listing := h.request("GET", "/post/files", nil, false)
+	listing := h.request("GET", "/post/files/pick", nil, false)
 	requireStatus(t, listing, http.StatusOK)
 	if strings.Contains(listing.Body.String(), entry.ID) {
 		t.Fatal("private library entry exposed")
@@ -446,7 +446,7 @@ func TestDownloadAccessAndReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireStatus(t, h.request("GET", "/files/"+entry.ID, nil, false), http.StatusOK)
-	listing = h.request("GET", "/post/files", nil, false)
+	listing = h.request("GET", "/post/files/pick", nil, false)
 	if !strings.Contains(listing.Body.String(), entry.ID) {
 		t.Fatal("history reuse missing")
 	}

@@ -25,9 +25,8 @@ type pageContent struct {
 	HTML              template.HTML
 	Error             string
 	ErrorFields       string
-	ComponentInputs   componentInput
+	ContentEditor     componentEditorForm
 	TimeZone          string
-	fileStorageLimit  string
 	UploadStorageFull bool
 	Parent            *Page
 	Children          []Page
@@ -38,12 +37,6 @@ type pageContent struct {
 	SaveActions       publicationActions
 	EditURL           string
 	ReturnURL         string
-}
-
-func (p pageContent) ContentEditor() componentEditorForm {
-	editor := newComponentEditorForm(p.Markdown, p.ComponentInputs)
-	editor.fileStorageLimit = p.fileStorageLimit
-	return editor
 }
 
 // Publication supplies the page editor's selected radio value.
@@ -326,7 +319,6 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 		// Keep invalid input available for correction, not just parsed numbers.
 		data.DisplayOrderText = r.PostForm.Get("displayOrder")
 		data.Slug = strings.TrimSpace(r.PostForm.Get("slug"))
-		data.ComponentInputs = componentForm(r.PostForm)
 	}
 	page := m.views["pageEditor"].Content(r, data)
 	if page.IsHtmx() && status >= 400 {
@@ -334,7 +326,7 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 	} else {
 		data.TagSuggestions = m.tagSuggestions(r)
 		data.TimeZone = m.siteTimeZone().String()
-		data.fileStorageLimit = m.fileStorageLimitLabel()
+		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, componentForm(r.PostForm))
 		data.UploadStorageFull = m.uploadStorageFull(r)
 		stored := p
 		if r.Method == http.MethodPost && p.ID != "" {

@@ -251,21 +251,17 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 	return postDownload{ID: id, Label: name, Size: size}, http.StatusOK, nil
 }
 
-func (m *module) downloadLibrary(w http.ResponseWriter, r *http.Request) {
-	account, permission, ok := m.mediaActor(w, r)
-	if !ok {
-		return
+func (m *module) canReadDownload(ctx context.Context, id, accountID string, permission role) (bool, error) {
+	if permission == roleAdmin {
+		return true, nil
 	}
-	entries, err := m.availableDownloads(r.Context(), account.ID, permission)
-	if err != nil {
-		logger.LogRequestError(r, err)
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "Unable to load files."})
-		return
+	allowed, err := m.privateMediaForWriter(ctx, id, accountID)
+	if err != nil || allowed {
+		return allowed, err
 	}
-	writeJSON(w, r, http.StatusOK, entries)
+	return m.publicMedia(ctx, id)
 }
 
-// The JSON metadata and HTML chooser use the same file visibility rules.
 func (m *module) availableDownloads(ctx context.Context, accountID string, permission role) ([]postDownload, error) {
 	files, err := m.media.List(ctx)
 	if err != nil {
@@ -281,13 +277,7 @@ func (m *module) availableDownloads(ctx context.Context, accountID string, permi
 		if !validDownloadID(file.ID) {
 			continue
 		}
-		allowed := permission == roleAdmin
-		if !allowed {
-			allowed, err = m.privateMediaForWriter(ctx, file.ID, accountID)
-			if err == nil && !allowed {
-				allowed, err = m.publicMedia(ctx, file.ID)
-			}
-		}
+		allowed, err := m.canReadDownload(ctx, file.ID, accountID, permission)
 		if err != nil {
 			return nil, err
 		}

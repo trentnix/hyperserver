@@ -25,12 +25,21 @@
       assert(!section.hidden && document.activeElement === section.querySelector('[data-download-upload]'), 'Adding a PDF must reveal its editor and focus Upload.');
       const upload = section.querySelector('[data-download-files]');
       assert(!upload.multiple && upload.accept === '.pdf', 'The PDF component must accept one PDF.');
-      section.querySelector('[data-download-browse]').click();
+      const browse = section.querySelector('[data-download-browse]');
+      browse.focus();
+      browse.click();
       await wait(() => document.querySelector('.download-library input[type="radio"]'));
       const library = document.querySelector('.download-library');
+      const selection = library.querySelector('[data-file-selection]');
+      const use = library.querySelector('[data-file-confirm]');
       assert(library.querySelectorAll('li').length === 1 && library.querySelector('input[type="radio"]'), 'The library must show only PDFs with a single choice.');
+      assert(library.querySelector('h2').textContent === 'Choose a PDF' && library.querySelector('label[for="file-library-query"]').textContent === 'Search PDF files' &&
+        use.textContent === 'Use PDF' && use.disabled && selection.textContent === 'No PDF selected', 'The empty PDF chooser must identify its file type and action.');
       library.querySelector('input[type="radio"]').click();
-      library.querySelector('.form-actions button:last-child').click();
+      assert(selection.textContent === 'preview.pdf' && !form.elements.pdf.value, 'The footer must identify the selected file before it is applied.');
+      use.click();
+      await wait(() => !library.isConnected);
+      assert(document.activeElement === browse && section.closest('dialog').open, 'Choosing a file must return to the still-open PDF settings.');
       assert(JSON.parse(form.elements.pdf.value).length === 1 && !form.elements.content.required, 'PDF-only posts must be allowed.');
       assert(!section.querySelector('ol, li, .download-type, [data-downloads-count], .download-actions'), 'The single PDF editor must not show a file list, type badge, count, or a second remove action.');
       assert(section.querySelector('[data-pdf-document] a').href.endsWith('?preview=1') && section.querySelector('[data-download-upload-label]').textContent === 'Replace PDF', 'The selected PDF needs an Open link and a replacement action.');
@@ -58,6 +67,9 @@
       authorDescription.dispatchEvent(new Event('input', {bubbles: true}));
       firstOption.click();
       const saved = form.elements.pdf.value;
+      upload.dispatchEvent(new Event('cancel', {bubbles: true}));
+      assert(section.closest('dialog').open && form.elements.pdf.value === saved,
+        'Canceling a native replacement picker must keep the current PDF and settings.');
       const invalid = new DataTransfer();
       invalid.items.add(new File(['Not a PDF'], 'invalid.pdf', {type: 'application/pdf'}));
       upload.files = invalid.files;
@@ -84,8 +96,14 @@
       section.querySelector('[data-download-browse]').click();
       await wait(() => document.querySelector('.download-library input[type="radio"]'));
       const replacementRow = [...document.querySelectorAll('.download-library li')].find(row => row.textContent.includes('uploaded-preview.pdf'));
+      const chooser = replacementRow.closest('dialog');
+      const currentPDF = chooser.querySelector('input[type="radio"]:disabled');
+      assert(currentPDF?.value === original.id && currentPDF.closest('li').textContent.includes('Current PDF'), 'The current document must not be selectable as a replacement.');
       replacementRow.querySelector('input').click();
-      document.querySelector('.download-library .form-actions button:last-child').click();
+      const replace = chooser.querySelector('[data-file-confirm]');
+      assert(replace.textContent === 'Replace PDF' && chooser.querySelector('[data-file-selection]').textContent === 'uploaded-preview.pdf' &&
+        form.elements.pdf.value === saved, 'A replacement must remain provisional until confirmed.');
+      replace.click();
       await wait(() => !document.querySelector('.download-library'));
       assert(JSON.parse(form.elements.pdf.value).length === 1 && JSON.parse(form.elements.pdf.value)[0].id === replacement.id, 'Library selection must replace the PDF without adding a second document.');
       const name = section.querySelector('[data-downloads-list] input');
@@ -196,6 +214,16 @@
       const restoredPresentation = document.querySelector('.pdf-editor-presentation-option input');
       assert(restoredPresentation.checked === presentationMode, 'Reopening the editor must retain the presentation setting.');
       if (oldCanvas) assert(oldCanvas.width === 0, 'HTMX navigation must release the previous presentation canvas.');
+      const editor = document.querySelector('#post-form');
+      await wait(() => componentRowIn(editor, 'pdf-preview'));
+      componentRowIn(editor, 'pdf-preview').querySelector('[data-component-edit]').click();
+      const browse = editor.querySelector('[data-post-component="pdf-preview"] [data-download-browse]');
+      browse.click();
+      await wait(() => document.querySelector('.download-library [data-file-results]'));
+      const library = document.querySelector('.download-library');
+      library.querySelector('[data-file-cancel]').click();
+      await wait(() => !library.isConnected);
+      assert(browse.closest('dialog').open, 'The HTMX-loaded editor must bring its library and stay open after Cancel.');
       await report('PASS');
     }
   } catch (error) { await report(error.message + '\n' + error.stack); }

@@ -16,18 +16,19 @@ func TestBrowserAudio(t *testing.T) {
 	}
 	for _, width := range []string{"320", "390", "1100", "3440"} {
 		t.Run(width, func(t *testing.T) {
+			var audioID string
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/audio.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
 					h := registeredBrowserHarness(t)
 					h.login(t)
-					testAudio(t, h)
+					audioID = testAudio(t, h).ID
 					testPDF(t, h)
 					testDownload(t, h, "Notes.txt", "Not an MP3")
 					return h
 				},
 				routes: func(h *harness) map[string]http.HandlerFunc {
-					return map[string]http.HandlerFunc{"/post/files": func(w http.ResponseWriter, r *http.Request) {
+					return map[string]http.HandlerFunc{"/post/files/" + audioID + "/name": func(w http.ResponseWriter, r *http.Request) {
 						// A slow metadata response must not expose the storage ID.
 						select {
 						case <-r.Context().Done():

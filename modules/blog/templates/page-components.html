@@ -17,7 +17,6 @@
 <div id="dialog-host"></div>
 {{ template "blog.albumTemplates" . }}
 {{ if .LayoutData.Writer }}
-{{ template "blog.filePickerTemplate" . }}
 <template id="upload-recovery-template"><span class="image-upload-recovery"><a target="_blank" rel="noopener" hx-boost="false"></a></span></template>
 <template id="upload-retry-template"><button type="button" class="button-secondary" data-upload-retry>Retry upload</button></template>
 {{ end }}

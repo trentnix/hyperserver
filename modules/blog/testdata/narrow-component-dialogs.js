@@ -62,6 +62,13 @@
       assert((narrow ? section.getBoundingClientRect().width >= minimum : section.getBoundingClientRect().width <= body.clientWidth + 1) &&
         section.scrollWidth <= section.clientWidth + 1, type + ' must fit its fields, accounting for the dialog scrollbar.');
       checkScroll(body, done);
+      for (const input of section.querySelectorAll('input[type="file"]')) {
+        const source = section.querySelector('textarea[name]');
+        const before = source.value;
+        input.dispatchEvent(new Event('cancel', {bubbles: true}));
+        assert(settings.open && section.matches('.component-panel-active') && source.value === before,
+          type + ' must keep its settings open and unchanged when a native file picker is canceled.');
+      }
       if (type === 'photo-album') {
         const browse = section.querySelector('[data-album-browse]');
         browse.focus();
@@ -154,6 +161,7 @@
         if (browse) {
           browse.focus();
           browse.click();
+          await waitForComponent(() => document.querySelector('.download-library [data-file-results]'), type + ' file library results');
           const library = document.querySelector('.download-library');
           const cancel = library.querySelector('[data-file-cancel]');
           checkScroll(library.querySelector('.download-library-body'), cancel);
