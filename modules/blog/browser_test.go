@@ -522,7 +522,7 @@ func TestBrowserAdminNavigation(t *testing.T) {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/admin-navigation.js",
-				startPath:  "/login",
+				startPath:  "/post/manage",
 				setup:      adminNavigationBrowserHarness,
 			})
 		})

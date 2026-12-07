@@ -13,6 +13,12 @@
   window.addEventListener('error', event => report(event.message));
   try {
     if (!sessionStorage.getItem('admin-navigation-login')) {
+      if (location.pathname === '/post/manage') {
+        const signIn = document.querySelector('#article-content [role="alert"] a[href="/login"]');
+        assert(signIn?.textContent === 'Sign in to continue' && signIn.getClientRects().length, 'A signed-out admin bookmark must show a usable sign-in link.');
+        signIn.click();
+        return;
+      }
       document.querySelector('#email').value = 'trentnix@gmail.com';
       document.querySelector('#password').value = 'Sample-Password-123!';
       sessionStorage.setItem('admin-navigation-login', 'true');

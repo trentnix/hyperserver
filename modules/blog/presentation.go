@@ -73,7 +73,9 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 				}
 				return data
 			}
-			data.ReaderSearch = r.Context().Value(adminPageKey{}) == nil && !loginPage && !registerPage && !strings.HasPrefix(r.URL.Path, "/auth/")
+			management := r.Context().Value(adminPageKey{}) != nil
+			data.SignInRequired = management && !data.SignedIn
+			data.ReaderSearch = !management && !loginPage && !registerPage && !strings.HasPrefix(r.URL.Path, "/auth/")
 			data.Description = data.Profile.Bio
 			if data.Writer {
 				data.EditorOwner = account.ID
@@ -154,6 +156,7 @@ type navigation struct {
 	ReaderSearch                             bool
 	EditorOwner, Description                 string
 	SignedIn, Admin, Registration, ShowLogin bool
+	SignInRequired                           bool
 	Writer                                   bool
 	NeedsVerification                        bool
 	Invitation                               bool

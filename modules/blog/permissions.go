@@ -68,7 +68,12 @@ func (m *module) requireRole(next http.HandlerFunc, allowed func(role) bool) htt
 	return m.requireSetup(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(context.WithValue(r.Context(), adminPageKey{}, true))
 		w.Header().Set("Cache-Control", "no-store")
-		permission, err := m.access.Role(r.Context(), user.GetUserFromContext(r.Context()))
+		account := user.GetUserFromContext(r.Context())
+		if account == nil {
+			m.app.ContentManager.HandleError(w, r, "You're signed out.", nil, http.StatusForbidden)
+			return
+		}
+		permission, err := m.access.Role(r.Context(), account)
 		if err != nil {
 			m.app.ContentManager.HandleError(w, r, "Unable to check your site access. Please try again.", err, http.StatusServiceUnavailable)
 			return

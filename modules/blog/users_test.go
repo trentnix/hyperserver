@@ -457,6 +457,41 @@ func TestPostManagementDeniesMissingRole(t *testing.T) {
 	}
 }
 
+func TestManagementAccessFeedback(t *testing.T) {
+	h := usersHarness(t)
+	registeredPoster(t, h)
+	posterCookies := h.cookies
+	const signIn = `<a href="/login" hx-boost="false">Sign in to continue</a>`
+	for _, tc := range []struct {
+		name, path      string
+		cookies         map[string]*http.Cookie
+		needsSignInLink bool
+	}{
+		{"signed-out writer route", "/post/manage", nil, true},
+		{"signed-out admin route", "/profile", nil, true},
+		{"poster on admin route", "/profile", posterCookies, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, hx := range []bool{false, true} {
+				h.cookies = make(map[string]*http.Cookie)
+				for name, cookie := range tc.cookies {
+					h.cookies[name] = cookie
+				}
+				w := h.request(http.MethodGet, tc.path, nil, hx)
+				requireStatus(t, w, http.StatusForbidden)
+				body := html.UnescapeString(w.Body.String())
+				if strings.Contains(body, signIn) != tc.needsSignInLink || strings.Contains(body, "You're signed out.") != tc.needsSignInLink ||
+					strings.Contains(body, "You don't have permission to access this page.") == tc.needsSignInLink {
+					t.Fatalf("HTMX=%v: wrong access feedback: %s", hx, body)
+				}
+				if w.Header().Get("Cache-Control") != "no-store" || strings.Contains(body, "reader-search-form") {
+					t.Fatalf("HTMX=%v: access response must not be cached or offer reader search", hx)
+				}
+			}
+		})
+	}
+}
+
 func TestRoleUsesAuthenticatedRequestAccount(t *testing.T) {
 	// No repository is supplied. An established request must not load the account again.
 	access := &Access{}

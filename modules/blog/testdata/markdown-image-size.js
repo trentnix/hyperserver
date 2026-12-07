@@ -16,7 +16,7 @@
   try {
     if (location.pathname === '/post/s/markdown-image-size') {
       const [full, limited] = document.querySelectorAll('.post-body img[data-markdown-image]');
-      await waitForComponent(() => full?.naturalWidth && limited?.naturalWidth, 'published images');
+      await Promise.all([full.decode(), limited.decode()]);
       assert(!full.dataset.markdownImageSize && limited.dataset.markdownImageSize === 'custom' &&
         full.getBoundingClientRect().height > 360, 'Only the selected image should have custom limits after saving.');
       const bounds = checkBounds(limited, 'The published image must preserve its proportions and respect the custom limits.');
