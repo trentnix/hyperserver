@@ -444,14 +444,21 @@ func (m *module) requireEditorFeedback(next http.HandlerFunc, view string) http.
 }
 
 func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Request) {
+	fail := func(message string, status int) {
+		if legacyEditorJSON(w, r) {
+			writeJSON(w, r, status, map[string]string{"error": message})
+			return
+		}
+		m.writeEditorPartial(w, r, "componentSettingsError", status, editorFeedback{Error: message})
+	}
 	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {
-		m.writeEditorPartial(w, r, "componentSettingsError", err.StatusCode, editorFeedback{Error: err.Message})
+		fail(err.Message, err.StatusCode)
 		return
 	}
 	id := r.PostForm.Get("id")
 	definition, ok := postComponentCatalog.instance(id)
 	if !ok {
-		m.writeEditorPartial(w, r, "componentSettingsError", http.StatusBadRequest, editorFeedback{Error: "Unknown component. Reopen the editor and try again."})
+		fail("Unknown component. Reopen the editor and try again.", http.StatusBadRequest)
 		return
 	}
 	field := id
@@ -459,7 +466,7 @@ func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Reques
 		field = definition.Field
 	}
 	if _, err := postComponentCatalog.requiredComponent(id, componentInput{field: r.PostForm.Get("source")}); err != nil {
-		m.writeEditorPartial(w, r, "componentSettingsError", http.StatusUnprocessableEntity, editorFeedback{Error: err.Error()})
+		fail(err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

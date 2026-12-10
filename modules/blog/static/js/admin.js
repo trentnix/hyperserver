@@ -3,6 +3,13 @@ import './component-editors.js';
 import './series-editor.js';
 import './editor-drafts.js';
 
+document.documentElement.toggleAttribute('data-htmx-unavailable', !window.htmx);
+
+const editorVersion = new URL(import.meta.url).pathname.split('/')[2];
+document.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
+  if (ctx.request.method === 'GET') ctx.request.headers['X-Blog-Editor-Version'] = editorVersion;
+});
+
 document.addEventListener('click', event => {
   const preview = event.target.closest('[data-preview-profile-theme]');
   if (preview) {

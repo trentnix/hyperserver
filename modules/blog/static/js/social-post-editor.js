@@ -51,7 +51,7 @@ function initialize(root) {
     }
 
     function loadPreview(force = false) {
-      if (!section.isConnected || section.hidden || controls.disabled || !url.value.trim() || !url.validity.valid) return;
+      if (!window.htmx || !section.isConnected || section.hidden || controls.disabled || !url.value.trim() || !url.validity.valid) return;
       const value = {url: url.value.trim(), imageID: picker.querySelector('[data-image-value]').value};
       const key = JSON.stringify(value);
       if (force || key !== previewKey) htmx.trigger(previewContent, 'social-preview:load', {key});
@@ -74,10 +74,12 @@ function initialize(root) {
     });
     previewContent.addEventListener('htmx:after:request', event => {
       const {ctx} = event.detail;
-      // Do not swap a login page, an error, or a response for an obsolete URL.
-      if (ctx !== request || ctx.request.signal.aborted || ctx.response.status !== 200 ||
+      const body = ctx.text.trimStart();
+      const card = ctx.response.status === 200 && /^<section class="(?:social-post|x-post)-component"/.test(body);
+      const feedback = [401, 403, 503].includes(ctx.response.status) && body.startsWith('<p data-social-post-preview-feedback ');
+      // Swap only the card or scoped feedback for the current URL.
+      if (ctx !== request || ctx.request.signal.aborted || !(card || feedback) ||
           !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-          !/^<section class="(?:social-post|x-post)-component"/.test(ctx.text.trimStart()) ||
           ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
     });
     previewContent.addEventListener('htmx:error', event => event.stopPropagation());
@@ -90,10 +92,14 @@ function initialize(root) {
         previewStatus.textContent = '';
         return;
       }
+      retry.hidden = false;
+      if (previewContent.querySelector('[data-social-post-preview-feedback]')) {
+        previewStatus.textContent = '';
+        return;
+      }
       const validation = ctx.response?.status === 422 && ctx.response.headers.get('Content-Type')?.startsWith('text/plain');
       previewStatus.textContent = ctx.request.signal.reason === 'timeout' ? 'The preview timed out. Try again.' :
         (validation && ctx.text?.trim()) || 'Unable to load the preview. Try again.';
-      retry.hidden = false;
     });
 
     function preview() {
@@ -164,7 +170,7 @@ function initialize(root) {
       focus: () => (source.hidden ? fields[0] : source).focus()
     });
     // Repeated component panels are cloned locally, outside HTMX swaps.
-    queueMicrotask(() => { if (section.isConnected) htmx.process(previewContent); });
+    queueMicrotask(() => { if (section.isConnected) window.htmx?.process(previewContent); });
     read();
   }
 }

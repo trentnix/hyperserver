@@ -8,6 +8,9 @@
     <input type="hidden" name="seriesVersion" value="{{ .Version }}">
     <input type="hidden" name="seriesBaseline" value="{{ .Baseline }}">
     <input type="hidden" name="seriesRemovalIndex" value="{{ .RemovalIndex }}">
+    {{ template "blog.pickerSignInTemplate" .Picker }}
+    <div data-series-load hidden hx-get="{{ .Picker.SearchURL }}" hx-trigger="series:load from:self" hx-target="next [data-series-load-result]" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace" hx-config='{"timeout":10000,"redirect":"error"}'></div>
+    <div data-series-load-result hidden></div>
     <div data-series-actions{{ if .Selection }} hidden{{ end }}>
       <p class="form-hint">This post isn’t part of a series.</p>
       <div class="series-actions"><button type="button" data-series-create>Create a series</button><button type="button" class="button-secondary" data-series-find>Find a series</button></div>
@@ -58,6 +61,13 @@
   {{ if .Posts }}<span>Includes: {{ range $index, $title := .Posts }}{{ if $index }} · {{ end }}{{ $title }}{{ end }}</span>{{ end }}
 </button></li>
 {{ end }}
+{{- end }}
+
+{{ define "blog.seriesSelection" -}}
+<template data-series-selection-response data-id="{{ .Data.Selection }}" data-version="{{ .Data.Version }}" data-baseline="{{ .Data.Baseline }}">
+  <textarea>{{ .Data.Picker.Source }}</textarea>
+  {{ template "blog.postPickerSelected" .Data.Members }}
+</template>
 {{- end }}
 
 {{ define "blog.seriesNavigation" }}{{ template "blog.seriesLinks" .Data }}{{ end }}

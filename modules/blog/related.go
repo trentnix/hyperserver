@@ -18,11 +18,8 @@ func (s *sqliteRepository) PublicPostLinks(ctx context.Context, ids []string) ([
 	if len(ids) > maxRelatedLinks {
 		return nil, fmt.Errorf("too many related post IDs")
 	}
-	args := []any{s.now().Unix()}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	return s.listPosts(ctx, "SELECT id, slug, title, '', '', published, draft, '', version, '', author_id FROM blog_post_current WHERE draft=0 AND published<=? AND id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+")", args...)
+	selection, args := sqlIDList(ids)
+	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current WHERE id IN "+selection+" AND draft=0 AND published<=?", append(args, s.now().Unix())...)
 }
 
 func (s *sqliteRepository) PublicPageLinks(ctx context.Context, ids []string) ([]Page, error) {
@@ -32,12 +29,9 @@ func (s *sqliteRepository) PublicPageLinks(ctx context.Context, ids []string) ([
 	if len(ids) > maxRelatedLinks {
 		return nil, fmt.Errorf("too many related page IDs")
 	}
-	args := make([]any, 0, len(ids))
-	for _, id := range ids {
-		args = append(args, id)
-	}
+	selection, args := sqlIDList(ids)
 	rows, err := s.db.QueryContext(ctx, publishedPages+`SELECT id, slug, title FROM blog_page_current
-WHERE id IN (SELECT id FROM visible) AND id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
+WHERE id IN (SELECT id FROM visible) AND id IN `+selection, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +71,10 @@ func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, err
 }
 
 type relatedChoice struct {
-	ID, Title, State, Kind string
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state,omitempty"`
+	Kind  string `json:"kind,omitempty"`
 }
 
 // Choices expose private content only to writers who can edit it.
@@ -90,35 +87,39 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid related content search.", http.StatusBadRequest)
 		return
 	}
-	needPosts, needPages := query != "", query != ""
+	var postIDs, pageIDs []string
 	for _, id := range ids {
 		if !validRelatedLink(id) {
 			http.Error(w, "Invalid related link.", http.StatusBadRequest)
 			return
 		}
-		if strings.HasPrefix(id, relatedPagePrefix) {
-			needPages = true
+		if pageID, ok := strings.CutPrefix(id, relatedPagePrefix); ok {
+			pageIDs = append(pageIDs, pageID)
 		} else {
-			needPosts = true
+			postIDs = append(postIDs, id)
 		}
 	}
 	var result postPickerChoices
 	var posts []Post
 	var pages []relatedChoice
 	var err error
-	if needPosts {
+	if query != "" {
 		posts, err = m.posts.ListMetadata(r.Context())
-		if err != nil {
-			m.storageError(w, r, err)
-			return
-		}
+	} else if len(postIDs) > 0 {
+		posts, err = m.posts.PostMetadataByIDs(r.Context(), postIDs)
 	}
-	if needPages {
+	if err != nil {
+		m.storageError(w, r, err)
+		return
+	}
+	if query != "" {
 		pages, err = m.relatedPageChoices(r.Context(), m.requestRole(r) == roleAdmin)
-		if err != nil {
-			m.storageError(w, r, err)
-			return
-		}
+	} else if len(pageIDs) > 0 {
+		pages, err = m.pageStore.PageChoicesByIDs(r.Context(), pageIDs, m.requestRole(r) == roleAdmin)
+	}
+	if err != nil {
+		m.storageError(w, r, err)
+		return
 	}
 	match := newContentMatcher(query)
 	needle := []byte(match.query)
@@ -162,6 +163,10 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		result.Choices = append(exact, result.Choices...)
 	}
 	result.Choices = result.Choices[:min(len(result.Choices), 30)]
+	if legacyEditorJSON(w, r) {
+		writeLegacyPostChoices(w, r, "choices", result)
+		return
+	}
 	m.renderPostPickerChoices(w, r, result)
 }
 
@@ -183,13 +188,17 @@ func (m *module) relatedPageChoices(ctx context.Context, admin bool) ([]relatedC
 	}
 	choices := make([]relatedChoice, 0, len(pages))
 	for _, page := range pages {
-		state := ""
-		if !page.Published {
-			state = "Draft"
-		} else if admin && !visible[page.ID] {
-			state = "Hidden"
-		}
-		choices = append(choices, relatedChoice{ID: relatedPagePrefix + page.ID, Title: page.Title, State: state, Kind: "Page"})
+		choices = append(choices, relatedPageChoice(page.ID, page.Title, page.Published, !admin || visible[page.ID]))
 	}
 	return choices, nil
+}
+
+func relatedPageChoice(id, title string, published, visible bool) relatedChoice {
+	choice := relatedChoice{ID: relatedPagePrefix + id, Title: title, Kind: "Page"}
+	if !published {
+		choice.State = "Draft"
+	} else if !visible {
+		choice.State = "Hidden"
+	}
+	return choice
 }

@@ -23,6 +23,7 @@
     <p id="profile-bio-help" class="form-hint">Shown beside your portrait. Up to 500 characters.</p>
   </div>
   <h2>Images</h2>
+  <p class="form-hint editor-htmx-notice">Library browsing is unavailable. You can still upload images and save. Reload the editor to try again.</p>
   {{ template "blog.uploadStorageNotice" }}
   <p id="profile-image-help" class="form-hint">PNG, JPEG, or GIF · Up to 8 MiB and 20 million pixels. Selected images become public when you save the profile.</p>
   {{ range .Data.ImageFields }}

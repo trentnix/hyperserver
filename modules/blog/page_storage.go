@@ -51,6 +51,40 @@ ORDER BY display_order IS NULL, display_order, updated DESC, id`, includeDrafts)
 	return pages, rows.Err()
 }
 
+// PageChoicesByIDs walks only the selected pages and their published ancestors.
+// A published page is visible only if its entire path to a root is published.
+func (s *sqliteRepository) PageChoicesByIDs(ctx context.Context, ids []string, admin bool) ([]relatedChoice, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	selection, args := sqlIDList(ids)
+	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE
+selected AS (SELECT id, title, parent_id, published, display_order, updated FROM blog_page_current WHERE id IN `+selection+`),
+ancestors(id, parent_id) AS (
+ SELECT id, parent_id FROM selected WHERE published=1
+ UNION ALL
+ SELECT a.id, p.parent_id FROM ancestors a JOIN blog_current_pages p ON p.id=a.parent_id WHERE p.published=1
+)
+SELECT s.id, s.title, s.published, EXISTS(SELECT 1 FROM ancestors a WHERE a.id=s.id AND a.parent_id IS NULL)
+FROM selected s ORDER BY s.display_order IS NULL, s.display_order, s.updated DESC, s.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var choices []relatedChoice
+	for rows.Next() {
+		var id, title string
+		var published, visible bool
+		if err := rows.Scan(&id, &title, &published, &visible); err != nil {
+			return nil, err
+		}
+		if visible || admin {
+			choices = append(choices, relatedPageChoice(id, title, published, visible))
+		}
+	}
+	return choices, rows.Err()
+}
+
 // SearchPages returns matching metadata in relevance order, retaining the normal
 // page order for ties. It scans bodies without keeping them in the result list.
 func (s *sqliteRepository) SearchPages(ctx context.Context, query string) ([]Page, error) {

@@ -42,7 +42,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 			if roleErr != nil {
 				logger.LogRequestError(r, roleErr)
 			}
-			data := navigation{Profile: profile.Current(), SignedIn: account != nil, NeedsVerification: account != nil && account.NeedsVerification(), Admin: permission == roleAdmin, Writer: permission.valid()}
+			data := navigation{Profile: profile.Current(), SignedIn: account != nil, NeedsVerification: account != nil && account.NeedsVerification(), Admin: permission == roleAdmin, Writer: permission.valid(), EditorVersion: s.editorVersion}
 			data.Invitation = r.Context().Value(invitationPageKey{}) != nil
 			data.UserManagement = data.Admin && access.multiUser
 			if data.Admin && !access.multiUser {
@@ -154,7 +154,7 @@ type navigation struct {
 	Recent                                   []ArchiveEntry
 	RecentUnavailable                        bool
 	ReaderSearch                             bool
-	EditorOwner, Description                 string
+	EditorOwner, EditorVersion, Description  string
 	SignedIn, Admin, Registration, ShowLogin bool
 	SignInRequired                           bool
 	Writer                                   bool

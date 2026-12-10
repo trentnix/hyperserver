@@ -1204,7 +1204,7 @@
       location.assign('/post/s/photo-album');
       return;
     }
-    assert(!document.querySelector('script[src="/assets/js/admin.js"]'), 'Anonymous viewer must work without admin scripts.');
+    assert(!document.querySelector('script[data-blog-editor-script]'), 'Anonymous viewer must work without admin scripts.');
     await report('PASS');
   } catch (error) { await report(error.message + '\n' + error.stack); }
 })();

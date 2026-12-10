@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/modules/blog"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -60,7 +61,7 @@ func blogConfig(t *testing.T) config.Config {
 // a test-only selection of modules, rendering, and authentication providers.
 func TestDefaultApplication(t *testing.T) {
 	cfg := blogConfig(t)
-	app, err := newApplication(t.Context(), cfg)
+	app, err := newApplication(t.Context(), cfg, &blog.Site{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestDefaultApplicationRequiresBlogConfiguration(t *testing.T) {
 	if err := os.Remove(filepath.Join(cfg.App.WorkingDirectory, "modules/blog/config.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	app, err := newApplication(t.Context(), cfg)
+	app, err := newApplication(t.Context(), cfg, &blog.Site{})
 	if app != nil {
 		_ = app.ShutdownContext(context.Background())
 		t.Fatal("started without blog configuration")

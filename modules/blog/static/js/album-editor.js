@@ -86,7 +86,7 @@ function initialize(root) {
         item.querySelector('[data-album-caption]').value = photo.caption;
         cards.set(photo.path, item);
         list.insertBefore(item, list.children[index] || null);
-        htmx.process(item);
+        window.htmx?.process(item);
       });
       updatePositions();
       updateRecovery();

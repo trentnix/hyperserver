@@ -4,7 +4,26 @@
     <p class="form-hint" id="link-help">Paste a URL to fetch its preview, or enter the details yourself.</p>
     <label for="post-link" data-link-source-label>Link preview (JSON)</label>
     <textarea id="post-link" name="link" rows="3" aria-describedby="link-help">{{ .Source }}</textarea>
-    <fieldset data-link-controls data-component-fields hidden disabled></fieldset>
+    <fieldset data-link-controls data-component-fields hidden disabled>
+      <label>URL<input id="link-url" data-link-field="url" type="url" maxlength="2048" placeholder="https://example.com/article" required></label>
+      <button type="button" class="button-secondary" data-link-fetch>Fetch preview</button>
+      <div class="link-editor-preview" data-link-preview aria-label="Card preview" hidden>
+        <a class="link-preview-card" target="_blank" rel="noopener" hx-boost="false">
+          <span class="link-preview-details"><span class="link-preview-domain"></span><strong class="link-preview-title"></strong><span class="link-preview-description" hidden></span><span class="link-preview-site" hidden></span></span>
+          <img alt="" hidden>
+        </a>
+      </div>
+      <label>Title<input id="link-title" data-link-field="title" maxlength="240" required></label>
+      <label>Description (optional)<textarea id="link-description" data-link-field="description" rows="2" maxlength="1000"></textarea></label>
+      <label>Site name (optional)<input id="link-siteName" data-link-field="siteName" maxlength="200"></label>
+      <div class="link-image-controls">
+        <button type="button" class="button-secondary" data-link-upload>Upload image</button>
+        <input type="file" data-link-file accept="image/png,image/jpeg,image/gif" hidden>
+        {{ if not .NoLibrary }}<button type="button" class="button-secondary" data-link-browse>Choose image</button>{{ end }}
+        <label class="link-image-toggle" data-link-image-toggle hidden><input type="checkbox" checked>Show image</label>
+        <button type="button" class="button-secondary" data-link-remove-image hidden>Remove image</button>
+      </div>
+    </fieldset>
     {{ template "blog.uploadStorageNotice" }}
     <div data-link-status role="status"></div>
   </section>

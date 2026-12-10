@@ -243,9 +243,11 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"filePickerResults",
 		"postPickerChoices",
 		"seriesSearchResults",
+		"seriesSelection",
 		"mastodonEmbed",
 		"embedFrame",
 		"embedPreview",
+		"socialPreviewFeedback",
 		"writingPreview",
 		"componentSettingsError",
 		"users",
@@ -387,6 +389,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	m.access.accounts, m.access.administration = m.accounts, m.administration
 	if m.site != nil {
 		m.site.populateNavigation = m.populateNavigation
+		m.site.checkContent = store.checkHealth
 	}
 	return nil
 }

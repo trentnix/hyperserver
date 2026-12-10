@@ -26,20 +26,12 @@ func (m *module) filePicker(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid file search.", http.StatusBadRequest)
 		return
 	}
-	files, err := m.availableDownloads(r.Context(), account.ID, permission)
+	files, err := m.availableDownloads(r.Context(), account.ID, permission, view.Extension, view.Query)
 	if err != nil {
 		m.storageError(w, r, err)
 		return
 	}
-	search := strings.ToLower(view.Query)
-	for _, file := range files {
-		if view.Extension != "" && !strings.HasSuffix(file.ID, "."+view.Extension) {
-			continue
-		}
-		if strings.Contains(strings.ToLower(file.Label+" "+file.TypeLabel()), search) {
-			view.Files = append(view.Files, file)
-		}
-	}
+	view.Files = files
 	body, err := m.views["filePickerResults"].RenderPartial(r, view)
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to load files.", err, http.StatusInternalServerError)

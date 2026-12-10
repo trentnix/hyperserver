@@ -530,6 +530,9 @@ func (unavailablePages) GetPageByID(context.Context, string, bool) (Page, error)
 func (unavailablePages) PublicPageLinks(context.Context, []string) ([]Page, error) {
 	return nil, errors.New("private storage failure")
 }
+func (unavailablePages) PageChoicesByIDs(context.Context, []string, bool) ([]relatedChoice, error) {
+	return nil, errors.New("private storage failure")
+}
 func (unavailablePages) SavePage(context.Context, Page, []string) (Page, error) {
 	return Page{}, errors.New("private storage failure")
 }

@@ -72,7 +72,7 @@ export function createMarkdownEditor(textarea, {compact = false, upload, chooseI
         {name: 'media-library', action: () => chooseImage(path => api.insertImage(path)), className: 'tool-library', title: 'Choose existing image'},
         ...(previewTemplate ? ['|', {name: 'preview', action: EasyMDE.togglePreview, className: 'tool-preview', title: 'Preview', noDisable: true}] : [])
       ])
-    ].filter(item => form.dataset.mediaLibrary !== 'false' || item.name !== 'media-library'),
+    ].filter(item => item.name !== 'media-library' || window.htmx && form.dataset.mediaLibrary !== 'false'),
     previewRender: previewTemplate ? (markdown, pane) => {
       const active = previewButton.classList.contains('active');
       previewButton.textContent = previewButton.title = active ? 'Edit Markdown' : 'Preview';

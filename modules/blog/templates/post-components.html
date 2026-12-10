@@ -16,6 +16,7 @@
   </template>
   {{ template "blog.uploadStorageNotice" }}
   {{ template "blog.markdownHelp" . }}
+  <p class="form-hint editor-htmx-notice">Previews, library browsing, and post search are unavailable. You can still edit and save. Reload the editor to try again.</p>
   <p class="form-hint" data-component-fallback hidden>The full editor didn’t load. You can edit existing component settings. Reload to add, move, or remove components.</p>
   <div class="post-components" data-post-components{{ if .RequireBody }} data-content-required{{ end }}>
   <input type="hidden" name="componentOrder" value="{{ .ComponentOrderJSON }}">
@@ -24,7 +25,10 @@
   {{ range $id, $source := .ExtraComponents }}<textarea name="{{ $id }}" data-component-instance hidden>{{ $source }}</textarea>{{ end }}
   <template data-component-dialog-template>
     <dialog class="component-dialog">
-      <div class="component-dialog-body"><div id="component-settings-feedback" hidden></div></div>
+      <div class="component-dialog-body">
+        <p class="form-hint editor-htmx-notice">Previews, library browsing, and post search are unavailable. You can still edit these settings.</p>
+        <div id="component-settings-feedback" hidden></div>
+      </div>
       <template data-component-settings-error-template>{{ template "blog.componentSettingsMessage" }}</template>
       <footer><button type="button" class="button-secondary" data-component-cancel>Cancel</button><button type="button" data-component-done
         hx-post="/post/component-settings" hx-target="#component-settings-feedback" hx-swap="innerHTML show:none settle:0"
@@ -51,7 +55,9 @@
 
 {{ define "blog.componentSettingsMessage" }}<p data-component-settings-error class="field-error" role="alert" tabindex="-1">{{ template "blog.editorFeedbackText" . }}</p>{{ end }}
 
-{{ define "blog.editorFeedbackText" }}{{ with . }}{{ if .SignInURL }}You're signed out. <a data-editor-feedback-sign-in href="{{ .SignInURL }}" target="_blank" rel="noopener" hx-boost="false">Sign in again</a> in a new tab, then return here and try again.{{ else }}{{ .Error }}{{ end }}{{ end }}{{ end }}
+{{ define "blog.editorFeedbackText" }}{{ with . }}{{ if .SignInURL }}You're signed out. {{ template "blog.editorSignIn" .SignInURL }} in a new tab, then return here and try again.{{ else }}{{ .Error }}{{ end }}{{ end }}{{ end }}
+
+{{ define "blog.editorSignIn" }}<a data-editor-feedback-sign-in href="{{ . }}" target="_blank" rel="noopener" hx-boost="false">Sign in again</a>{{ end }}
 
 {{ define "blog.componentStatus" }}
 <span class="component-unsaved" data-component-unsaved title="Save to apply these changes." hidden>Unsaved changes</span>

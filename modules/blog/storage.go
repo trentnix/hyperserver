@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/trentnix/hyperserver/config"
@@ -29,6 +30,20 @@ type sqliteRepository struct {
 	db           *sql.DB
 	now          func() time.Time
 	searchBodies searchBodyCache
+}
+
+func (s *sqliteRepository) checkHealth(ctx context.Context) error {
+	var posts, pages bool
+	return dbsqlite.ReadHealth(ctx, s.db, `SELECT EXISTS(SELECT 1 FROM blog_post_current), EXISTS(SELECT 1 FROM blog_page_current)`, &posts, &pages)
+}
+
+// sqlIDList builds an IN list for a nonempty, bounded selection.
+func sqlIDList(ids []string) (string, []any) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return "(" + strings.Repeat("?,", len(ids)-1) + "?)", args
 }
 
 // openRepository keeps storage selection and schema setup inside the blog.

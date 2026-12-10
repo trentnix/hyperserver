@@ -1,0 +1,54 @@
+(async () => {
+  const errors = [];
+  window.addEventListener('error', event => errors.push(event.message));
+  window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)));
+  await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
+  const report = message => fetch('/test/result', {method: 'POST', body: message});
+  const assert = (value, message) => { if (!value) throw new Error(message); };
+  const visible = control => Boolean(control?.getClientRects().length);
+  const set = (field, value) => { field.value = value; field.dispatchEvent(new Event('input', {bubbles: true})); };
+  try {
+    if (sessionStorage.getItem('without-htmx-save')) {
+      assert(document.querySelector('.post-heading h1')?.textContent === 'Editor without HTMX', 'The native save must persist the draft.');
+      assert(document.querySelector('.web-embed')?.textContent.includes('Native embed'), 'The native save must preserve the embed.');
+      await report('PASS');
+      return;
+    }
+
+    const form = document.querySelector('#post-form');
+    await waitForComponent(() => form.querySelector('.CodeMirror') && visible(form.querySelector('.editor-htmx-notice')), 'editor and fallback notice');
+    assert(!window.htmx && !visible(form.querySelector('.tool-preview')) && !visible(form.querySelector('.tool-library')), 'The writing toolbar must hide unavailable previews and library browsing.');
+    assert(visible(form.querySelector('[data-image-upload]')) && !visible(form.querySelector('[data-media-browse]')), 'Image uploads must stay available without library browsing.');
+    const series = form.querySelector('[data-series-panel] details');
+    series.open = true;
+    assert(!visible(series.querySelector('[data-series-find]')), 'Series search must be hidden without HTMX.');
+
+    const add = type => addTestComponent(form.querySelector('[data-component-add="' + type + '"]'));
+    const embed = await add('embed');
+    assert(!visible(embed.querySelector('[data-embed-preview-button]')), 'Embed must hide its unavailable preview button.');
+    assert(visible(embed.closest('dialog').querySelector('.editor-htmx-notice')), 'The fallback notice must be visible inside settings.');
+    set(embed.querySelector('#embed-url'), 'https://widgets.example.test/demo');
+    set(embed.querySelector('#embed-title'), 'Native embed');
+    await closeComponentSettings(form);
+    assert(componentRowIn(form, 'embed'), 'Embed settings must still apply locally.');
+
+    const social = await add('social-post');
+    const url = social.querySelector('[data-social-post-field="url"]');
+    url.focus();
+    set(url, 'https://www.reddit.com/r/golang/comments/1abcde/golang/');
+    url.blur();
+    assert(!visible(social.querySelector('[data-social-post-live-preview]')), 'Social preview must stay closed without HTMX.');
+    await closeComponentSettings(form);
+
+    for (const [kind, selector] of [['related-posts', '[data-post-picker-search]'], ['file-downloads', '[data-download-browse]'], ['audio', '[data-audio-browse]']]) {
+      const panel = await add(kind);
+      assert(!visible(panel.querySelector(selector)), kind + ' must hide its unavailable picker.');
+      panel.closest('dialog').querySelector('[data-component-cancel]').click();
+    }
+    assert(errors.length === 0, 'The editor must not raise errors when HTMX is missing: ' + errors.join(', '));
+    set(form.elements.title, 'Editor without HTMX');
+    form.querySelector('.CodeMirror').CodeMirror.setValue('Keep this text.');
+    sessionStorage.setItem('without-htmx-save', '1');
+    form.requestSubmit();
+  } catch (error) { await report(String(error) + '\n' + error.stack); }
+})();

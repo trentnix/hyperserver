@@ -92,6 +92,14 @@ func testBrowser(t *testing.T, browser, width string, scenario browserScenario) 
 			handler(w, r)
 			return
 		}
+		if path, ok := strings.CutPrefix(r.URL.Path, "/assets/"+h.blog.site.editorVersion+"/"); ok {
+			if handler := routes["/assets/"+path]; handler != nil {
+				request := r.Clone(r.Context())
+				request.URL.Path = "/assets/" + path
+				handler(w, request)
+				return
+			}
+		}
 		switch r.URL.Path {
 		case "/test/image.svg":
 			sizes := map[string][2]int{"large": {3200, 1800}, "small": {160, 100}, "tall": {360, 1800}, "wide": {2400, 320}, "square": {900, 900}, "tiny": {48, 48}}
@@ -147,7 +155,7 @@ func testBrowser(t *testing.T, browser, width string, scenario browserScenario) 
 		case "/test/browser.js":
 			w.Header().Set("Content-Type", "text/javascript")
 			io.WriteString(w, `document.addEventListener('DOMContentLoaded', () => fetch('/test/ready', {method: 'POST'}), {once: true});`+"\n")
-			w.Write(script)
+			w.Write(bytes.ReplaceAll(script, []byte("import('/assets/js/"), []byte("import('/assets/"+h.blog.site.editorVersion+"/js/")))
 			return
 		case "/test/ready":
 			readyOnce.Do(func() { close(ready) })

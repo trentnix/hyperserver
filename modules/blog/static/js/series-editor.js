@@ -1,4 +1,4 @@
-import {createPostPicker} from './post-picker.js';
+import {createPostPicker, pickerFeedback} from './post-picker.js';
 import {jsonComponentValue, registerSourceComparison} from './post-components.js';
 
 const initialized = new WeakSet();
@@ -29,6 +29,8 @@ function initialize(root) {
     const results = section.querySelector('[data-series-search-results]');
     const searchStatus = section.querySelector('[data-series-search-status]');
     const retry = section.querySelector('[data-series-search-retry]');
+    const loader = section.querySelector('[data-series-load]');
+    const loaded = section.querySelector('[data-series-load-result]');
     const lifetime = new AbortController();
     let savedID = section.dataset.savedSeries;
     let request, searchRequest, baseline, searching = false, focusMatch = false;
@@ -39,16 +41,15 @@ function initialize(root) {
     });
     const snapshot = () => [id.value, version.value, jsonComponentValue(source.value)];
     const savedPosts = () => baseline?.[0] === id.value ? JSON.parse(baseline[2])?.posts : null;
-    function setStatus(message = '', failed = false) {
-      status.textContent = message;
+    function setStatus(message = '', failed = false, signedOut = false) {
+      const recoveryStatus = form.querySelector('[data-series-reload-status]');
+      for (const element of [status, recoveryStatus]) {
+        if (!element) continue;
+        element.replaceChildren(pickerFeedback(section, message, signedOut));
+        element.hidden = !(message || signedOut);
+      }
       status.className = failed ? 'field-error' : 'form-hint';
       status.setAttribute('role', failed ? 'alert' : 'status');
-      status.hidden = !message;
-      const recoveryStatus = form.querySelector('[data-series-reload-status]');
-      if (recoveryStatus) {
-        recoveryStatus.textContent = message;
-        recoveryStatus.hidden = !message;
-      }
     }
     function update() {
       source.disabled = !id.value;
@@ -108,20 +109,20 @@ function initialize(root) {
       search.value = '';
       clearMatches();
     }
-    function read() {
+    function read(members) {
       cancelRequests();
       searching = false;
       clearSearch();
       setStatus();
-      picker.read(false);
+      picker.read(false, members);
       update();
-      if (details.open && !selection.hidden) picker.load();
+      if (!members && details.open && !selection.hidden) picker.load();
     }
-    function stage(value, revision, content) {
+    function stage(value, revision, content, members) {
       id.value = value;
       version.value = revision;
       source.value = content;
-      read();
+      read(members);
       source.dispatchEvent(new Event('input', {bubbles: true}));
     }
     function cancelChoice() {
@@ -181,55 +182,100 @@ function initialize(root) {
       picker.load();
       leave.focus({preventScroll: true});
     });
-    function loadCurrentSeries() {
-      if (!request) chooseSeries(postID ? '' : id.value, true);
-    }
     form.addEventListener('click', event => {
-      if (event.target.closest('[data-series-reload-summary]')) loadCurrentSeries();
+      if (event.target.closest('[data-series-reload-summary]')) chooseSeries(postID ? '' : id.value, true);
     });
 
-    async function chooseSeries(value, reloading = false) {
-      request?.abort();
-      const active = request = new AbortController();
-      const timeout = setTimeout(() => active.abort(), 10000);
+    function chooseSeries(value, reloading = false) {
+      if (request) return;
+      if (window.htmx) htmx.trigger(loader, 'series:load', {value, reloading});
+      else if (reloading) reloadWithoutHTMX(value);
+    }
+
+    const seriesParameters = value => new URLSearchParams(value ? {collection: value} : {});
+    const isSelectionFragment = (type, html) => type?.startsWith('text/html') && html.trimStart().startsWith('<template data-series-selection-response ');
+
+    function startLoad(active, reloading) {
+      request = active;
       setStatus(reloading ? 'Loading current series…' : '');
       if (!reloading) searchStatus.textContent = 'Loading series…';
       update();
-      try {
-        const response = await fetch(section.dataset.seriesUrl + (value ? '?collection=' + encodeURIComponent(value) : ''), {signal: active.signal, redirect: 'error'});
-        if (!response.ok || !(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error();
-        const data = await response.json();
-        if (request !== active || !section.isConnected) return;
-        if (reloading) {
-          if (postID) {
-            savedID = data.id;
-            original.value = data.baseline;
-          }
-        }
-        stage(data.id, data.version, data.source);
-        if (reloading) {
-          if (postID) {
-            baseline = snapshot();
-            form.dispatchEvent(new CustomEvent('blog:editor-adopt-fields', {detail: ['seriesID', 'seriesVersion', 'seriesBaseline', 'seriesRemovalIndex', 'series']}));
-          }
-          update();
-          setStatus('Current series loaded. Your post edits are unchanged.');
-          details.open = true;
-          details.querySelector('summary').focus({preventScroll: true});
-          section.scrollIntoView({block: 'start'});
-        } else {
-          section.querySelector('[data-post-picker-title]').focus();
-        }
-      } catch {
-        if (request !== active || !section.isConnected) return;
-        searchStatus.textContent = `${results.children.length} series shown.`;
-        setStatus(reloading ? 'Unable to load the current series. Your edits are unchanged. Try again.' : 'Unable to load the series. Choose it again to retry.', true);
-      } finally {
-        clearTimeout(timeout);
-        if (request === active) request = undefined;
-        if (section.isConnected) update();
-      }
     }
+
+    function finishLoad(active, reloading, response, signedOut) {
+      if (active !== request || !section.isConnected) return;
+      request = undefined;
+      const content = response?.content.querySelector('textarea');
+      if (!content) {
+        searchStatus.textContent = `${results.children.length} series shown.`;
+        setStatus(reloading ? 'Unable to load the current series. Your edits are unchanged. Try again.' : 'Unable to load the series. Choose it again to retry.', true, signedOut);
+        update();
+        return;
+      }
+      if (reloading && postID) {
+        savedID = response.dataset.id;
+        original.value = response.dataset.baseline;
+      }
+      stage(response.dataset.id, response.dataset.version, content.value, response.content.querySelectorAll('[data-choice-id]'));
+      if (!reloading) {
+        section.querySelector('[data-post-picker-title]').focus();
+        return;
+      }
+      if (postID) {
+        baseline = snapshot();
+        form.dispatchEvent(new CustomEvent('blog:editor-adopt-fields', {detail: ['seriesID', 'seriesVersion', 'seriesBaseline', 'seriesRemovalIndex', 'series']}));
+      }
+      update();
+      setStatus('Current series loaded. Your post edits are unchanged.');
+      details.open = true;
+      details.querySelector('summary').focus({preventScroll: true});
+      section.scrollIntoView({block: 'start'});
+    }
+
+    // Ordinary saves can still reach the conflict screen if HTMX did not load.
+    async function reloadWithoutHTMX(value) {
+      const active = new AbortController();
+      startLoad(active, true);
+      const url = new URL(loader.getAttribute('hx-get'), location.href);
+      url.search = seriesParameters(value).toString();
+      const timeout = setTimeout(() => active.abort(), 10000);
+      let fragment, signedOut;
+      try {
+        const response = await fetch(url, {headers: {Accept: 'text/html'}, signal: active.signal, redirect: 'error'});
+        signedOut = response.status === 401;
+        if (response.status === 200) {
+          const html = await response.text();
+          if (!active.signal.aborted && isSelectionFragment(response.headers.get('Content-Type'), html)) {
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            fragment = template.content.firstElementChild;
+          }
+        }
+      } catch { /* Show the same retry message as an unsuccessful HTMX request. */ }
+      finally { clearTimeout(timeout); }
+      finishLoad(active, true, fragment, signedOut);
+    }
+
+    loader.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
+      ctx.request.body = seriesParameters(ctx.sourceEvent.detail.value);
+    });
+    loader.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+      loaded.replaceChildren();
+      startLoad(ctx.request, ctx.sourceEvent.detail.reloading);
+    });
+    loader.addEventListener('htmx:after:request', event => {
+      const {ctx} = event.detail;
+      if (ctx.request !== request || ctx.request.signal.aborted || ctx.response.status !== 200 ||
+          !isSelectionFragment(ctx.response.headers.get('Content-Type'), ctx.text) ||
+          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    });
+    loader.addEventListener('htmx:error', event => event.stopPropagation());
+    loader.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
+      if (ctx.request !== request) return;
+      const fragment = loaded.querySelector('template[data-series-selection-response]');
+      fragment?.remove();
+      finishLoad(ctx.request, ctx.sourceEvent.detail.reloading, fragment, ctx.response?.status === 401);
+    });
     search.addEventListener('htmx:config:request', event => {
       const query = search.value.trim();
       if (searchPanel.hidden || request || !query) { event.preventDefault(); return; }
@@ -248,8 +294,8 @@ function initialize(root) {
           ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
     });
     search.addEventListener('htmx:error', event => event.stopPropagation());
-    search.addEventListener('htmx:finally:request', event => {
-      if (event.detail.ctx !== searchRequest) return;
+    search.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
+      if (ctx !== searchRequest) return;
       searchRequest = undefined;
       results.removeAttribute('aria-busy');
       const marker = results.querySelector('template[data-series-search-response]');
@@ -257,13 +303,14 @@ function initialize(root) {
       marker?.remove();
       const count = results.children.length;
       results.hidden = count === 0;
-      searchStatus.textContent = !marker ? 'Unable to search series. Try again.' : count ? `${count} series shown.` : 'No matching series.';
+      const message = !marker ? 'Unable to search series. Try again.' : count ? `${count} series shown.` : 'No matching series.';
+      searchStatus.replaceChildren(pickerFeedback(section, message, ctx.response?.status === 401));
       if (focusMatch && document.activeElement === search) results.querySelector('button')?.focus();
       focusMatch = false;
     });
     retry.addEventListener('click', () => {
       search.focus();
-      htmx.trigger(search, 'series-search:retry');
+      window.htmx?.trigger(search, 'series-search:retry');
     });
     results.addEventListener('click', event => {
       const button = event.target.closest('[data-series-choice]:not(:disabled)');

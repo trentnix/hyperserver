@@ -5,6 +5,7 @@ package routing
 import (
 	"fmt"
 	"net/http"
+	"reflect"
 	"runtime"
 
 	"github.com/trentnix/hyperserver/pkg/ratelimit"
@@ -114,12 +115,22 @@ func (r *Routes) canRegister(pattern string, handler http.Handler) bool {
 		return false
 	}
 	// Check before wrapping, which would hide a nil handler from ServeMux.
-	function, isFunction := handler.(http.HandlerFunc)
-	if handler == nil || isFunction && function == nil {
+	if nilHandler(handler) {
 		r.state.err = fmt.Errorf("register route %q: nil handler", pattern)
 		return false
 	}
 	return true
+}
+
+func nilHandler(handler http.Handler) bool {
+	switch value := reflect.ValueOf(handler); value.Kind() {
+	case reflect.Invalid:
+		return true
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
 }
 
 func (r *Routes) register(pattern string, handler http.Handler) {

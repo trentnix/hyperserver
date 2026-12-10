@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -78,7 +79,7 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 	if postID != "" {
 		path += "/" + postID
 	}
-	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: postPickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", SearchURL: path, MaxPosts: maxSeriesPosts}}
+	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: postPickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", SearchURL: path, SignInURL: loginURL, MaxPosts: maxSeriesPosts}}
 	data.Baseline = seriesBaseline("", "")
 	var current *Series
 	var err error
@@ -138,7 +139,7 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 }
 
 // The read-only endpoint supplies series search, details, and post choices.
-func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request) {
+func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request, current Post) {
 	if r.URL.Query().Get("choices") == "1" {
 		m.seriesPostChoices(w, r)
 		return
@@ -147,7 +148,7 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request) {
 		m.searchSeries(w, r)
 		return
 	}
-	data, err := m.loadSeriesEditor(r, r.PathValue("id"), r.URL.Query().Get("collection"))
+	data, err := m.loadSeriesEditor(r, current.ID, r.URL.Query().Get("collection"))
 	if err != nil {
 		var invalid contentError
 		if errors.Is(err, errAccessDenied) {
@@ -163,12 +164,24 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This series is now managed by another author. Reload the post editor to view it.", http.StatusForbidden)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, struct {
-		ID       string `json:"id"`
-		Version  int64  `json:"version"`
-		Source   string `json:"source"`
-		Baseline string `json:"baseline"`
-	}{data.Selection, data.Version, data.Picker.Source, data.Baseline})
+	if legacyEditorJSON(w, r) {
+		writeLegacySeriesSelection(w, r, data)
+		return
+	}
+	var members []relatedChoice
+	if data.Value != nil {
+		now := m.currentTime()
+		for _, post := range data.Value.Posts {
+			members = append(members, seriesPostChoice(post, now))
+		}
+		if current.ID != "" && !slices.ContainsFunc(data.Value.Posts, func(post Post) bool { return post.ID == current.ID }) {
+			members = append(members, seriesPostChoice(current, now))
+		}
+	}
+	m.writeSeriesPartial(w, r, "seriesSelection", struct {
+		*seriesEditorData
+		Members []relatedChoice
+	}{data, members})
 }
 
 func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
@@ -192,9 +205,17 @@ func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	body, err := m.views["seriesSearchResults"].RenderPartial(r, choices)
+	if legacyEditorJSON(w, r) {
+		writeJSON(w, r, http.StatusOK, choices)
+		return
+	}
+	m.writeSeriesPartial(w, r, "seriesSearchResults", choices)
+}
+
+func (m *module) writeSeriesPartial(w http.ResponseWriter, r *http.Request, view string, data any) {
+	body, err := m.views[view].RenderPartial(r, data)
 	if err != nil {
-		m.app.ContentManager.HandleError(w, r, "Unable to search series.", err, http.StatusInternalServerError)
+		m.app.ContentManager.HandleError(w, r, "Unable to load the series.", err, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -293,30 +314,46 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 	if m.requestRole(r) != roleAdmin {
 		scope = user.GetUserFromContext(r.Context()).ID
 	}
-	posts, err := m.series.AvailableSeriesPosts(r.Context(), collection, scope)
+	var posts []Post
+	var err error
+	if query != "" {
+		posts, err = m.series.AvailableSeriesPosts(r.Context(), collection, scope)
+	} else if len(ids) > 0 {
+		posts, err = m.series.AvailableSeriesPosts(r.Context(), collection, scope, ids...)
+	}
 	if err != nil {
 		m.storageError(w, r, err)
 		return
 	}
 	var result postPickerChoices
 	match := newContentMatcher(query)
+	now := m.currentTime()
 	for _, post := range posts {
 		if !m.canEditPost(r.Context(), post) {
 			continue
 		}
-		choice := relatedChoice{ID: post.ID, Title: post.Title}
-		if post.Draft {
-			choice.State = "Draft"
-		} else if post.Scheduled(m.currentTime()) {
-			choice.State = "Scheduled"
-		}
+		choice := seriesPostChoice(post, now)
 		if slices.Contains(ids, post.ID) {
 			result.Selected = append(result.Selected, choice)
 		} else if query != "" && match.rank(post.Title, "", "") >= 0 && len(result.Choices) < 30 {
 			result.Choices = append(result.Choices, choice)
 		}
 	}
+	if legacyEditorJSON(w, r) {
+		writeLegacyPostChoices(w, r, "posts", result)
+		return
+	}
 	m.renderPostPickerChoices(w, r, result)
+}
+
+func seriesPostChoice(post Post, now time.Time) relatedChoice {
+	choice := relatedChoice{ID: post.ID, Title: post.Title}
+	if post.Draft {
+		choice.State = "Draft"
+	} else if post.Scheduled(now) {
+		choice.State = "Scheduled"
+	}
+	return choice
 }
 
 type seriesNavigation struct {

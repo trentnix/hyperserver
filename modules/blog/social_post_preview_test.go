@@ -13,7 +13,17 @@ func TestSocialPostPreview(t *testing.T) {
 		h := registeredBrowserHarness(t)
 		input := postSocialPost{URL: "https://x.com/user/status/123", Description: "Context <script> & text", ImageID: strings.Repeat("b", 64) + ".png"}
 		fields := url.Values{"socialPost": {componentJSON(input)}}
-		requireStatus(t, h.request("POST", "/post/social-preview", fields, hx), http.StatusForbidden)
+		signedOut := h.request("POST", "/post/social-preview", fields, hx)
+		if hx {
+			requireStatus(t, signedOut, http.StatusUnauthorized)
+			if !strings.Contains(signedOut.Body.String(), `data-social-post-preview-feedback`) ||
+				!strings.Contains(signedOut.Body.String(), `data-editor-feedback-sign-in href="/login" target="_blank"`) ||
+				signedOut.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("signed-out preview must offer sign-in without replacing the draft", signedOut.Body.String())
+			}
+		} else {
+			requireStatus(t, signedOut, http.StatusForbidden)
+		}
 		h.login(t)
 		cases := append(socialPostCases(), additionalSocialPostCases()...)
 		cases = append(cases, struct {

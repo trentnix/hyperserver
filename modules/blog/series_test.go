@@ -347,19 +347,37 @@ func TestSeriesCapacityAndPrivateMetadata(t *testing.T) {
 	}
 }
 
+type countedSeriesPosts struct {
+	repository
+	reads int
+}
+
+func (p *countedSeriesPosts) GetByID(ctx context.Context, id string, includeDrafts bool) (Post, error) {
+	p.reads++
+	return p.repository.GetByID(ctx, id, includeDrafts)
+}
+
 func TestSeriesJoinAndLeave(t *testing.T) {
 	h := registeredBrowserHarness(t)
 	h.login(t)
-	first, second := seriesPost(t, h, "First"), seriesPost(t, h, "Second")
+	first, second := seriesPost(t, h, `First " & <draft>`), seriesPost(t, h, "Second")
 	value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Shared series"}, []string{first.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := "/post/series/" + second.ID
+	posts := &countedSeriesPosts{repository: h.blog.posts}
+	h.blog.posts = posts
 	w := h.request("GET", path+"?collection="+value.ID, nil, true)
 	requireStatus(t, w, http.StatusOK)
-	if !strings.Contains(w.Body.String(), first.ID) || !strings.Contains(w.Body.String(), second.ID) {
-		t.Fatal("joining an existing series did not preserve its members and add the source post")
+	if posts.reads != 1 {
+		t.Fatalf("series selection read the joining post %d times, want 1", posts.reads)
+	}
+	body := w.Body.String()
+	if !strings.HasPrefix(body, `<template data-series-selection-response data-id="`+value.ID+`"`) ||
+		!strings.Contains(body, `title="First &#34; &amp; &lt;draft&gt;" data-choice-id="`+first.ID+`"`) ||
+		!strings.Contains(body, `title="Second" data-choice-id="`+second.ID+`"`) || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("selection must return the saved members and joining post as escaped, uncached metadata", body)
 	}
 	for _, ids := range [][]string{{first.ID, second.ID}, {second.ID}, {}} {
 		fields := postFields(second, true)

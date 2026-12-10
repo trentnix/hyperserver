@@ -58,7 +58,9 @@ Nginx's runtime error log is disabled because it can expose token-bearing URLs. 
 
 `GET /health/live` returns 204 when the process can respond. `GET /health/ready` returns 204 only after startup and while the selected checks pass. It returns a generic 503 during shutdown or a dependency failure. Both forbid caching.
 
-The framework's [HealthHandler](../pkg/application/health.go) checks account repositories and session stores that implement `CheckHealth(context.Context) error`. The blog command requires SMTP connectivity when enabled registration requires verification. Readiness does not currently probe blog content or upload storage. A TCP probe does not prove that SMTP authentication or delivery will succeed. Custom mail senders can implement the same method. Applications can supply additional bounded checks without enabling unrelated services.
+The framework's [HealthHandler](../pkg/application/health.go) checks account repositories and session stores that implement `CheckHealth(context.Context) error`. The blog command also checks that SQLite can read current posts and pages. Readiness does not probe upload storage. When enabled registration requires verification, the command checks SMTP connectivity. A TCP probe does not prove that SMTP authentication or delivery will succeed. Applications can supply additional bounded checks without enabling unrelated services.
+
+SQLite readiness reads disable the lock wait on the pooled connection for the probe. They restore the normal lock wait before returning the connection. If SQLite must open a replacement connection first, the driver's connection setup still uses the configured lock wait.
 
 Probes are read-only and cooperative. They do not prove write permissions, available disk capacity, or future delivery. Check write and delivery failures through the operation's logs and the failure exercises too. The listener starts after initialization and closes before resource cleanup. Docker's 25-second stop grace covers the app's ten-second HTTP drain and ten-second resource cleanup budgets.
 

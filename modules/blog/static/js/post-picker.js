@@ -2,6 +2,10 @@ import {markField} from './forms.js';
 
 const validID = id => typeof id === 'string' && /^[A-Z2-7]{26}$/.test(id);
 
+export function pickerFeedback(section, text, signedOut) {
+  return signedOut ? section.querySelector('[data-picker-sign-in]').content.cloneNode(true) : text;
+}
+
 export function createPostPicker(section, {
   source, maxPosts = 12, exclude = "", includePages = false, currentID = "",
   keepEmpty = false, onRemove = () => {}, parameters = () => ({}),
@@ -38,7 +42,7 @@ export function createPostPicker(section, {
   function closeSuggestions() {
     suggesting = false;
     hideSuggestions();
-    if (searchPanel.contains(status)) status.textContent = '';
+    if (searchPanel.contains(status) && !status.querySelector('[data-editor-feedback-sign-in]')) status.textContent = '';
   }
 
   function highlight(index) {
@@ -125,7 +129,7 @@ export function createPostPicker(section, {
     results.removeAttribute('aria-busy');
   }
 
-  const loadChoices = () => htmx.trigger(search, 'post-picker:load');
+  const loadChoices = () => window.htmx?.trigger(search, 'post-picker:load');
   const choice = node => ({id: node.dataset.choiceId, title: node.title, kind: node.dataset.choiceKind, state: node.dataset.choiceState});
   function updateSelection() {
     serialize();
@@ -205,6 +209,7 @@ export function createPostPicker(section, {
   search.addEventListener('htmx:error', event => event.stopPropagation());
   search.addEventListener('htmx:finally:request', event => {
     if (event.detail.ctx !== request) return;
+    const signedOut = request.response?.status === 401;
     const hadQuery = new URL(request.request.action, location.href).searchParams.get('q');
     request = undefined;
     results.removeAttribute('aria-busy');
@@ -212,13 +217,13 @@ export function createPostPicker(section, {
     if (section.hidden) return;
     const metadata = results.querySelector('[data-post-picker-metadata]');
     if (!metadata) {
-      if (hadQuery && !suggesting) return;
+      if (hadQuery && !suggesting && !signedOut) return;
       const retry = retryTemplate.content.firstElementChild.cloneNode(true);
       retry.addEventListener('click', () => {
         (search.disabled ? title : search).focus();
         if (!request) loadChoices();
       });
-      status.append(`Unable to load ${content}. `, retry);
+      status.append(pickerFeedback(section, `Unable to load ${content}.`, signedOut), ' ', retry);
       revealSearchFeedback(status);
       return;
     }
@@ -241,7 +246,7 @@ export function createPostPicker(section, {
     if (open || status.textContent) revealSearchFeedback(open ? results : status);
   });
 
-  function read(load = true) {
+  function read(load = true, members) {
     discardRequest();
     pendingInput = false;
     let value, ids, selectionField;
@@ -261,8 +266,9 @@ export function createPostPicker(section, {
     }
     selectedIDs = ids;
     field = selectionField;
-    resolved = false;
+    resolved = Boolean(members);
     targets.clear();
+    for (const node of members || []) targets.set(node.dataset.choiceId, choice(node));
     title.value = value.title || '';
     source.hidden = sourceLabel.hidden = true;
     controls.hidden = false;
@@ -279,6 +285,7 @@ export function createPostPicker(section, {
   search.addEventListener('input', () => {
     discardRequest();
     closeSuggestions();
+    status.textContent = '';
     results.replaceChildren();
     pendingInput = true;
     suggesting = Boolean(search.value.trim());
@@ -292,7 +299,7 @@ export function createPostPicker(section, {
       return;
     }
     if (event.key === 'Tab') {
-      if (event.shiftKey || !status.querySelector('button')) closeSuggestions();
+      if (event.shiftKey || !status.querySelector('a, button')) closeSuggestions();
       return;
     }
     if (['ArrowDown', 'ArrowUp'].includes(event.key) && !results.hidden && results.children.length) {
@@ -336,6 +343,6 @@ export function createPostPicker(section, {
     snapshot: () => source.value,
     clear: () => { source.value = ''; search.value = ''; read(false); },
     restore: copy => { source.value = copy; read(); },
-    focus: () => { (source.hidden ? search.disabled ? title : search : source).focus(); if (!request) loadChoices(); }
+    focus: () => { (source.hidden ? search.disabled || !window.htmx ? title : search : source).focus(); if (!request) loadChoices(); }
   };
 }

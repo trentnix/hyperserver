@@ -1,7 +1,7 @@
 // A separate native dialog keeps the current editor and its unsaved writing intact.
 // HTMX owns browsing requests. JavaScript only connects a choice to the unsaved editor.
 export function openMediaLibrary(select, {multiple = false, excluded = [], limit = 50} = {}) {
-  if (document.querySelector('.media-browser')) return;
+  if (!window.htmx || document.querySelector('.media-browser')) return;
   const opener = document.activeElement;
   const dialog = document.querySelector('#media-browser-template').content.firstElementChild.cloneNode(true);
   const results = dialog.querySelector('[data-media-results]');

@@ -26,6 +26,10 @@ export function validEntry(entry) {
 // HTMX owns searching and HTML results. Choices remain local until the editor
 // accepts them, so searches and failed requests cannot discard unsaved edits.
 export function openFileLibrary(existing, add, status, form, {maxFiles, extension}) {
+  if (!window.htmx) {
+    setMediaStatus(status, 'Library browsing is unavailable. Reload the editor to try again.', true);
+    return;
+  }
   if (document.querySelector('.download-library')) return;
   const single = Boolean(extension);
   const kind = extension?.toUpperCase();

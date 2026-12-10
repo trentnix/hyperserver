@@ -369,19 +369,26 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 	}
 	parent := save(Page{Title: "Page choice parent", Slug: "private-parent"})
 	child := save(Page{Title: "Page choice child", Slug: "private-child", ParentID: parent.ID, Published: true})
-	public := save(Page{Title: "Page choice public", Slug: "public-page", Published: true})
+	grandchild := save(Page{Title: "Locked grandchild", Slug: "private-grandchild", ParentID: child.ID, Published: true})
+	public := save(Page{Title: "Page choice public", Slug: "public-page", Published: true, ParentID: h.projectsID})
 	query := "/post/related?" + url.Values{"q": {"Page choice"}, "ids": {relatedPagePrefix + child.ID}}.Encode()
-	response := h.request(http.MethodGet, query, nil, false)
+	response := h.request(http.MethodGet, query, nil, true)
 	result := readPostPickerChoices(t, response)
 	if len(result.Selected) != 0 || len(result.Choices) != 1 || result.Choices[0].ID != relatedPagePrefix+public.ID || strings.Contains(response.Body.String(), child.Title) {
 		t.Fatalf("poster must see only public pages: %+v", result)
 	}
 	fields := url.Values{"title": {"Link to a hidden page"}, "componentOrder": {`["related-posts"]`}, "related": {componentJSON(postRelated{Links: []string{relatedPagePrefix + child.ID}})}}
 	requireStatus(t, h.request(http.MethodPost, "/post", fields, false), http.StatusUnprocessableEntity)
-	w := h.request("GET", "/post/related?q=does-not-match&ids="+private.ID+","+own.ID, nil, false)
+	w := h.request("GET", "/post/related?q=does-not-match&ids="+private.ID+","+own.ID, nil, true)
 	choices := readPostPickerChoices(t, w)
 	if len(choices.Selected) != 1 || choices.Selected[0].ID != own.ID || len(choices.Choices) != 0 || strings.Contains(w.Body.String(), private.Title) {
 		t.Fatalf("picker leaked private metadata or lost a selection during search: %+v", choices)
+	}
+	selected := []string{private.ID, own.ID, relatedPagePrefix + parent.ID, relatedPagePrefix + grandchild.ID, relatedPagePrefix + public.ID}
+	selectionPath := "/post/related?" + url.Values{"ids": {strings.Join(selected, ",")}}.Encode()
+	result = readPostPickerChoices(t, h.request(http.MethodGet, selectionPath, nil, true))
+	if len(result.Choices) != 0 || len(result.Selected) != 2 || result.Selected[0].ID != own.ID || result.Selected[1].ID != relatedPagePrefix+public.ID {
+		t.Fatalf("selected labels exposed private content or missed visible descendants: %+v", result)
 	}
 	for _, test := range []struct {
 		id     string
@@ -394,11 +401,19 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 		requireStatus(t, h.request("GET", "/post/related?"+query, nil, false), http.StatusBadRequest)
 	}
 	h.cookies = adminCookies
-	response = h.request(http.MethodGet, query, nil, false)
+	response = h.request(http.MethodGet, query, nil, true)
 	result = readPostPickerChoices(t, response)
 	if len(result.Selected) != 1 ||
 		result.Selected[0].State != "Hidden" || result.Selected[0].Kind != "Page" || len(result.Choices) != 2 || result.Choices[0].State != "Draft" {
 		t.Fatalf("admin must see draft and hidden statuses: %+v", result)
+	}
+	result = readPostPickerChoices(t, h.request(http.MethodGet, selectionPath, nil, true))
+	states := make(map[string]string)
+	for _, choice := range result.Selected {
+		states[choice.ID] = choice.State
+	}
+	if len(states) != len(selected) || states[private.ID] != "Draft" || states[relatedPagePrefix+parent.ID] != "Draft" || states[relatedPagePrefix+grandchild.ID] != "Hidden" || states[relatedPagePrefix+public.ID] != "" {
+		t.Fatalf("selected labels returned incorrect visibility: %+v", result)
 	}
 	requireStatus(t, h.request(http.MethodPost, "/post", fields, false), http.StatusSeeOther)
 	h.cookies = nil
@@ -498,7 +513,7 @@ func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := h.request(http.MethodGet, "/post/related?q=GUIDE", nil, false)
+	w := h.request(http.MethodGet, "/post/related?q=GUIDE", nil, true)
 	result := readPostPickerChoices(t, w)
 	if len(result.Choices) != 30 || result.Choices[0].ID != relatedPagePrefix+page.ID {
 		t.Fatalf("the exact page title must lead the capped matches: %+v", result)
@@ -518,16 +533,16 @@ func TestRelatedSelectionResolvesOnlySelectedKinds(t *testing.T) {
 	}
 	check := func(id string) {
 		t.Helper()
-		w := h.request(http.MethodGet, "/post/related?"+url.Values{"ids": {id}}.Encode(), nil, false)
+		w := h.request(http.MethodGet, "/post/related?"+url.Values{"ids": {id}}.Encode(), nil, true)
 		result := readPostPickerChoices(t, w)
 		if len(result.Selected) != 1 || result.Selected[0].ID != id {
 			t.Fatalf("selection must resolve independently: %+v", result)
 		}
 	}
 	pageStore := h.blog.pageStore
+	h.blog.posts = failedRelatedPosts{h.blog.posts}
 	h.blog.pageStore = unavailablePages{}
 	check(post.ID)
-	h.blog.pageStore = pageStore
-	h.blog.posts = failedRelatedPosts{h.blog.posts}
+	h.blog.pageStore = unavailablePageNavigation{pageStore}
 	check(relatedPagePrefix + page.ID)
 }

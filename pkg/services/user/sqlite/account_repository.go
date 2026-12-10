@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/mattn/go-sqlite3"
 	"github.com/trentnix/hyperserver/pkg/database"
+	dbsqlite "github.com/trentnix/hyperserver/pkg/database/sqlite"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
 	accounts "github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -80,7 +81,7 @@ func (s *AccountRepository) CheckHealth(ctx context.Context) error {
 		return database.ErrDatabaseUnavailable
 	}
 	var count int
-	return s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM (SELECT 1 FROM "+userTableName+" LIMIT 1)").Scan(&count)
+	return dbsqlite.ReadHealth(ctx, s.db, "SELECT COUNT(*) FROM (SELECT 1 FROM "+userTableName+" LIMIT 1)", &count)
 }
 
 // GetByID loads an account by ID, or returns [accounts.ErrUserNotFound].

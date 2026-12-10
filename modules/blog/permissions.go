@@ -94,6 +94,16 @@ func (m *module) requireWriter(next http.HandlerFunc) http.Handler {
 	return m.requireRole(next, role.valid)
 }
 
+func (m *module) requirePicker(next http.HandlerFunc) http.Handler {
+	return m.requireRoleWithFeedback(next, role.valid, func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
+		if user.GetUserFromContext(r.Context()) == nil && !legacyEditorJSON(w, r) {
+			http.Error(w, message, http.StatusUnauthorized)
+			return
+		}
+		m.app.ContentManager.HandleError(w, r, message, err, status)
+	})
+}
+
 func (m *module) canEditPost(ctx context.Context, p Post) bool {
 	account := user.GetUserFromContext(ctx)
 	permission, err := m.access.Role(ctx, account)
@@ -101,20 +111,27 @@ func (m *module) canEditPost(ctx context.Context, p Post) bool {
 }
 
 func (m *module) requirePostOwner(next http.HandlerFunc) http.Handler {
-	return m.requireWriter(func(w http.ResponseWriter, r *http.Request) {
-		if id := r.PathValue("id"); id != "" {
-			post, err := m.posts.GetByID(r.Context(), id, true)
-			if err != nil {
-				m.storageError(w, r, err)
-				return
-			}
-			if !m.canEditPost(r.Context(), post) {
-				m.app.ContentManager.HandleError(w, r, "You can manage only your own posts.", nil, http.StatusForbidden)
-				return
-			}
+	return m.requireWriter(m.ownedPost(func(w http.ResponseWriter, r *http.Request, _ Post) { next(w, r) }))
+}
+
+func (m *module) ownedPost(next func(http.ResponseWriter, *http.Request, Post)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if id == "" {
+			next(w, r, Post{})
+			return
 		}
-		next(w, r)
-	})
+		post, err := m.posts.GetByID(r.Context(), id, true)
+		if err != nil {
+			m.storageError(w, r, err)
+			return
+		}
+		if !m.canEditPost(r.Context(), post) {
+			m.app.ContentManager.HandleError(w, r, "You can manage only your own posts.", nil, http.StatusForbidden)
+			return
+		}
+		next(w, r, post)
+	}
 }
 
 func (m *module) requireHistoryOwner(next http.HandlerFunc) http.Handler {

@@ -30,7 +30,7 @@ func relatedDefinition() componentDefinition {
 		TemplateFile: "templates/components/related.html", Template: "blog.relatedEditor", Icon: "blog.relatedIcon", Script: "related-editor.js",
 		Parse: func(source string) (componentContent, error) { return parseRelated(source) }, Renderer: relatedRenderer{},
 		EditorData: func(data componentEditorData) any {
-			return postPickerData{ID: "post-related", Name: "related", Source: data.Source, TitleLabel: "Heading", SearchURL: "/post/related", MaxPosts: maxRelatedLinks, OptionalTitle: true, IncludePages: true}
+			return postPickerData{ID: "post-related", Name: "related", Source: data.Source, TitleLabel: "Heading", SearchURL: "/post/related", SignInURL: loginURL, MaxPosts: maxRelatedLinks, OptionalTitle: true, IncludePages: true}
 		},
 	}
 }

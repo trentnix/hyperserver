@@ -14,11 +14,10 @@ import (
 
 // newApplication selects the blog and authentication modules with one shared
 // administrator rule. The framework initializes and owns the configured services.
-func newApplication(ctx context.Context, cfg config.Config) (*application.Application, error) {
+func newApplication(ctx context.Context, cfg config.Config, site *blog.Site) (*application.Application, error) {
 	if cfg.HTTP.ListenHost == "" || cfg.HTTP.Port == 0 {
 		return nil, errors.New("configure http.listenHost and a nonzero http.port")
 	}
-	site := &blog.Site{}
 	return application.New(ctx, cfg, application.Options{
 		AccountProviders:      configured.AccountProviders(cfg),
 		SessionProviders:      configured.SessionProviders(cfg),

@@ -27,22 +27,29 @@ type seriesRepository interface {
 	SeriesForPost(context.Context, string, bool) (*Series, error)
 	GetSeries(context.Context, string) (*Series, error)
 	SearchSeries(context.Context, string, string) ([]seriesChoice, error)
-	AvailableSeriesPosts(context.Context, string, string) ([]Post, error)
+	AvailableSeriesPosts(ctx context.Context, collection, authorID string, ids ...string) ([]Post, error)
 }
 
-func (s *sqliteRepository) AvailableSeriesPosts(ctx context.Context, collection, authorID string) ([]Post, error) {
-	return s.listPosts(ctx, `SELECT p.id,p.slug,p.title,'','',p.published,p.draft,'',p.version,'',p.author_id
+// AvailableSeriesPosts limits the lookup to the supplied IDs, or lists eligible metadata for a search.
+func (s *sqliteRepository) AvailableSeriesPosts(ctx context.Context, collection, authorID string, ids ...string) ([]Post, error) {
+	query := `SELECT p.id,p.slug,p.title,'','',p.published,p.draft,'',p.version,'',p.author_id
 FROM blog_post_current p LEFT JOIN blog_collection_content c ON c.post_id=p.id
-WHERE (?='' OR p.author_id=?) AND (c.collection_id IS NULL OR c.collection_id=?)
-ORDER BY p.draft DESC,p.published DESC,p.rowid DESC`, authorID, authorID, collection)
+WHERE (?='' OR p.author_id=?) AND (c.collection_id IS NULL OR c.collection_id=?)`
+	args := []any{authorID, authorID, collection}
+	if len(ids) > 0 {
+		selection, idArgs := sqlIDList(ids)
+		query += " AND p.id IN " + selection
+		args = append(args, idArgs...)
+	}
+	return s.listPosts(ctx, query+" ORDER BY p.draft DESC,p.published DESC,p.rowid DESC", args...)
 }
 
 // seriesChoice contains only the metadata needed to choose a manageable series.
 type seriesChoice struct {
-	ID    string
-	Title string
-	Count int
-	Posts []string
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Count int      `json:"count"`
+	Posts []string `json:"posts"`
 }
 
 // SearchSeries matches series names and current member writing. Name matches

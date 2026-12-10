@@ -171,7 +171,7 @@ function initialize(root) {
       focus: () => focusField(source.hidden ? errorField || url : source)
     });
     // Repeated component panels are cloned locally, outside HTMX swaps.
-    queueMicrotask(() => { if (section.isConnected) htmx.process(button); });
+    queueMicrotask(() => { if (section.isConnected) window.htmx?.process(button); });
     read();
   }
 }

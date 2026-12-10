@@ -5,9 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog"
+	"github.com/trentnix/hyperserver/pkg/database/sqlite"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 )
 
@@ -18,7 +23,8 @@ func (healthMail) CheckHealth(context.Context) error                 { return er
 
 func TestCommandHealthDuringSetupAndShutdown(t *testing.T) {
 	cfg := blogConfig(t)
-	app, err := newApplication(t.Context(), cfg)
+	site := &blog.Site{}
+	app, err := newApplication(t.Context(), cfg, site)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +36,7 @@ func TestCommandHealthDuringSetupAndShutdown(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		app.Config.Auth.RegisterRequiresVerification = required
 		ctx, cancel := context.WithCancel(t.Context())
-		s, err := newHTTPServer(ctx, app)
+		s, err := newHTTPServer(ctx, app, site)
 		if err != nil {
 			cancel()
 			t.Fatal(err)
@@ -56,5 +62,72 @@ func TestCommandHealthDuringSetupAndShutdown(t *testing.T) {
 		cancel()
 		check("/health/ready", http.StatusServiceUnavailable)
 		check("/health/live", http.StatusNoContent)
+	}
+}
+
+func TestCommandReadinessWhenOnlyBlogContentFails(t *testing.T) {
+	cfg := blogConfig(t)
+	// WAL permits readers during an exclusive transaction. Use rollback
+	// journaling to also exercise the failure path when reads are blocked.
+	path := "modules/blog/config.yaml"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "_journal=WAL", "_journal=DELETE")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	site := &blog.Site{}
+	app, err := newApplication(t.Context(), cfg, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Shutdown() })
+	s, err := newHTTPServer(t.Context(), app, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func(path string) int {
+		w := httptest.NewRecorder()
+		s.Handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w.Code
+	}
+	if got := status("/health/ready"); got != http.StatusNoContent {
+		t.Fatalf("readiness before content failure = %d", got)
+	}
+	db, err := sqlite.OpenExisting(filepath.Join(cfg.App.WorkingDirectory, "blog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := conn.ExecContext(t.Context(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	if got, elapsed := status("/health/ready"), time.Since(started); got != http.StatusServiceUnavailable || elapsed >= 2*time.Second {
+		t.Fatalf("readiness under a content lock = %d after %s", got, elapsed)
+	}
+	if _, err := conn.ExecContext(t.Context(), "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	if got := status("/health/ready"); got != http.StatusNoContent {
+		t.Fatalf("readiness after releasing the content lock = %d", got)
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "DROP VIEW blog_post_current"); err != nil {
+		t.Fatal(err)
+	}
+	if got := status("/health/ready"); got != http.StatusServiceUnavailable {
+		t.Fatalf("readiness with inaccessible posts = %d", got)
+	}
+	if got := status("/health/live"); got != http.StatusNoContent {
+		t.Fatalf("liveness with inaccessible posts = %d", got)
 	}
 }

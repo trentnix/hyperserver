@@ -34,6 +34,7 @@ func requestArticle(h *harness, path string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", "https://blog.example"+path, nil)
 	r.Header.Set("HX-Request", "true")
 	r.Header.Set("HX-Target", "div#article-content")
+	r.Header.Set(editorVersionHeader, h.blog.site.editorVersion)
 	for _, cookie := range h.cookies {
 		r.AddCookie(cookie)
 	}

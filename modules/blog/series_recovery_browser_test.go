@@ -12,11 +12,15 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 	if browser == "" {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check series recovery")
 	}
-	for _, mode := range []string{"pending", "recover_none", "stale_untouched", "stale", "removed", "series_only", "undo_removal", "last_member"} {
+	for _, mode := range []string{"pending", "recover_none", "stale_untouched", "stale", "removed", "series_only", "undo_removal", "last_member", "without_htmx"} {
 		t.Run(mode, func(t *testing.T) {
+			startPath := "/post/manage"
+			if mode == "without_htmx" {
+				startPath = "/test/series-editor"
+			}
 			var sourceID, collectionID string
 			testBrowser(t, browser, "390", browserScenario{
-				scriptFile: "testdata/series-recovery.js", startPath: "/post/manage", authenticated: true,
+				scriptFile: "testdata/series-recovery.js", startPath: startPath, authenticated: true,
 				setup: func(t *testing.T) *harness {
 					h := registeredBrowserHarness(t)
 					h.login(t)
@@ -39,7 +43,7 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 					return []byte(strings.NewReplacer("TEST_MODE", mode, "SOURCE_ID", sourceID).Replace(string(source)))
 				},
 				routes: func(h *harness) map[string]http.HandlerFunc {
-					return map[string]http.HandlerFunc{
+					routes := map[string]http.HandlerFunc{
 						"/test/change-series": func(w http.ResponseWriter, r *http.Request) {
 							value, err := h.blog.series.GetSeries(r.Context(), collectionID)
 							if err != nil {
@@ -60,6 +64,15 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 							w.WriteHeader(http.StatusNoContent)
 						},
 					}
+					if mode == "without_htmx" {
+						routes["/test/series-editor"] = func(w http.ResponseWriter, r *http.Request) {
+							http.Redirect(w, r, "/post/update/"+sourceID, http.StatusSeeOther)
+						}
+						routes["/assets/lib/htmx/htmx.min.js"] = func(w http.ResponseWriter, _ *http.Request) {
+							w.Header().Set("Content-Type", "text/javascript")
+						}
+					}
+					return routes
 				},
 			})
 		})

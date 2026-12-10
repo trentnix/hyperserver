@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,5 +109,45 @@ func TestFilePickerPermissions(t *testing.T) {
 	}
 	if _, err := h.blog.writePost(ctx, Post{Title: "Unauthorized attachment", Markdown: source, Draft: true}); err == nil {
 		t.Fatal("saving must reject a private file even if a client forges its selection")
+	}
+}
+
+type pickerAccessReads struct {
+	mediaMetadataRepository
+	ids []string
+}
+
+func (s *pickerAccessReads) GetMediaMetadata(ctx context.Context, id string) (mediaMetadata, error) {
+	s.ids = append(s.ids, id)
+	return s.mediaMetadataRepository.GetMediaMetadata(ctx, id)
+}
+
+func TestFilePickerFiltersBeforeAccessChecks(t *testing.T) {
+	h := usersHarness(t)
+	private := testPDF(t, h)
+	testAudio(t, h)
+	registeredPoster(t, h)
+	own := testDownload(t, h, "Matched.txt", "Poster's attachment")
+	reads := &pickerAccessReads{mediaMetadataRepository: h.blog.mediaMetadata}
+	h.blog.mediaMetadata = reads
+	for _, test := range []struct{ query, readID, shownID string }{
+		{"?q=matched", own.ID, own.ID},
+		{"?extension=pdf", private.ID, ""},
+		{"?extension=pdf&q=matched", "", ""},
+	} {
+		reads.ids = nil
+		response := h.request(http.MethodGet, "/post/files/pick"+test.query, nil, true)
+		requireStatus(t, response, http.StatusOK)
+		var expected []string
+		if test.readID != "" {
+			expected = append(expected, test.readID)
+		}
+		if !slices.Equal(reads.ids, expected) {
+			t.Fatalf("%s checked access to %v, want %v", test.query, reads.ids, expected)
+		}
+		body := response.Body.String()
+		if strings.Contains(body, private.ID) || strings.Contains(body, own.ID) != (test.shownID == own.ID) {
+			t.Fatalf("%s returned the wrong attachments: %s", test.query, body)
+		}
 	}
 }

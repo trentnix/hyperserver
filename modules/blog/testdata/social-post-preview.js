@@ -141,6 +141,20 @@
     set(description, context);
     await wait(() => card()?.querySelector('.x-post-description')?.textContent === context);
     assert(document.activeElement === preview, 'Loading a retried preview must preserve keyboard focus.');
+    await fetch('/auth/logout', {method: 'POST', redirect: 'manual'});
+    url.focus(); set(url, reddit.URL); description.focus();
+    const signInLink = () => target.querySelector('[data-editor-feedback-sign-in]');
+    await wait(() => signInLink() && !retry.hidden);
+    const signIn = signInLink();
+    assert(signIn.getAttribute('href') === '/login' && signIn.target === '_blank' && signIn.rel === 'noopener' && signIn.getAttribute('hx-boost') === 'false',
+      'Preview recovery must offer sign-in in another tab.');
+    assert(!card() && editor.closest('dialog').open && document.querySelector('#post-form') === form && description.value === context,
+      'Signing out must not replace the editor or modify the draft.');
+    const login = await fetch(signIn.href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
+    assert(login.type === 'opaqueredirect', 'Signing back in must succeed.');
+    retry.click();
+    await wait(() => card()?.dataset.socialProvider === reddit.Kind);
+    assert(!signInLink() && retry.hidden && description.value === context, 'Retry must restore the preview and keep the draft.');
     const copy = source.value;
     await removeTestComponent(editor.querySelector('[data-component-remove]'));
     assert(preview.hidden && !frame(), 'Removing the component must release its preview.');

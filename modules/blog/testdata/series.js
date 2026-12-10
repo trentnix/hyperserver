@@ -171,9 +171,21 @@
       find.focus();
       find.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
       assert(document.activeElement === matches.querySelector('button'), 'Search results must be reachable from the keyboard.');
+      const nativeFetch = window.fetch;
+      const requests = [];
+      window.fetch = (path, options) => {
+        const url = new URL(path, location.href);
+        if (url.pathname === '/post/series') requests.push({params: [...url.searchParams.keys()], htmx: options.headers['HX-Request']});
+        return nativeFetch(path, options);
+      };
       matches.querySelector('button').click();
-      await wait(() => post.elements.seriesID.value && !panel().querySelector('[data-post-picker-results]').hasAttribute('aria-busy'));
+      await wait(() => post.elements.seriesID.value);
       const staged = JSON.parse(post.elements.series.value).posts.length;
+      const titles = [...panel().querySelectorAll('[data-post-picker-id] strong')].map(node => node.textContent);
+      assert(requests.length === 1 && requests[0].htmx === 'true' && requests[0].params.join() === 'collection' &&
+        titles.length === staged && titles.includes('Unsaved post title') && titles.includes('Series target private draft') && !titles.includes('Selected post'),
+        'Selecting an existing series must load every member title in one HTMX request and send no unsaved post fields.');
+      window.fetch = nativeFetch;
       assert(staged === 4, `Selecting an existing series must stage its full saved order. Found ${staged} posts.`);
       assert(!panel().querySelector('[data-series-unsaved]').hidden, 'Staged series changes must show as unsaved.');
       sessionStorage.setItem('series-stage', 'joined');

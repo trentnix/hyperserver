@@ -2,17 +2,19 @@ package blog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/trentnix/hyperserver/pkg/services/user"
+	xhtml "golang.org/x/net/html"
 )
 
 func TestSeriesSearchWritingAndRanking(t *testing.T) {
@@ -107,7 +109,7 @@ func TestSeriesSearchPermissionsAndHTTP(t *testing.T) {
 		strings.Contains(body, "Mixed collection") || strings.Contains(body, other.Title) {
 		t.Fatal("series search returned the wrong series or exposed unescaped or private metadata", body)
 	}
-	w = h.request("GET", "/post/series?q=", nil, false)
+	w = h.request("GET", "/post/series?q=", nil, true)
 	requireStatus(t, w, http.StatusOK)
 	if strings.Contains(w.Body.String(), "data-series-choice") {
 		t.Fatal("a blank search returned the series inventory")
@@ -179,17 +181,44 @@ func TestSeriesReloadCurrentMembership(t *testing.T) {
 	path := "/post/series/" + post.ID
 	read := func() (string, int64, string) {
 		t.Helper()
-		w := h.request("GET", path, nil, false)
+		r := httptest.NewRequest(http.MethodGet, "https://blog.example"+path, nil)
+		r.Header.Set("Accept", "text/html")
+		for _, cookie := range h.cookies {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.app.Handler.ServeHTTP(w, r)
 		requireStatus(t, w, http.StatusOK)
-		var data struct {
-			ID      string
-			Version int64
-			Source  string
+		nodes := xhtml.NewTokenizer(w.Body)
+		kind := nodes.Next()
+		markup := nodes.Token()
+		if kind != xhtml.StartTagToken || markup.Data != "template" {
+			t.Fatal("series reload did not return a scoped template")
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil {
-			t.Fatal(err)
+		var id, source string
+		var version int64
+		for _, attr := range markup.Attr {
+			switch attr.Key {
+			case "data-id":
+				id = attr.Val
+			case "data-version":
+				var err error
+				version, err = strconv.ParseInt(attr.Val, 10, 64)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
-		return data.ID, data.Version, data.Source
+		for kind := nodes.Next(); kind != xhtml.ErrorToken; kind = nodes.Next() {
+			if kind == xhtml.StartTagToken && nodes.Token().Data == "textarea" {
+				if nodes.Next() == xhtml.TextToken {
+					source = string(nodes.Text())
+				}
+				return id, version, source
+			}
+		}
+		t.Fatal("series reload did not return its source")
+		return "", 0, ""
 	}
 	if id, version, source := read(); id != "" || version != 0 || source != "" {
 		t.Fatal("an unassigned post did not return empty series state")
@@ -219,5 +248,57 @@ func TestSeriesReloadCurrentMembership(t *testing.T) {
 	h.cookies = nil
 	if w := h.request("GET", path, nil, false); w.Code == http.StatusOK {
 		t.Fatal("anonymous callers could reload series state")
+	}
+}
+
+type selectedSeriesPosts struct{ seriesRepository }
+
+func (s selectedSeriesPosts) AvailableSeriesPosts(ctx context.Context, collection, authorID string, ids ...string) ([]Post, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("expected a selected-ID lookup")
+	}
+	return s.seriesRepository.AvailableSeriesPosts(ctx, collection, authorID, ids...)
+}
+
+func TestSeriesSelectedPostChoices(t *testing.T) {
+	h := usersHarness(t)
+	foreign := seriesPost(t, h, "Other author's post")
+	poster := registeredPoster(t, h)
+	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
+	save := func(title string) Post {
+		t.Helper()
+		post, err := h.blog.persistPost(t.Context(), Post{Title: title, Markdown: "Body", Draft: true, AuthorID: poster.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return post
+	}
+	selected, inSeries := save("Selected draft"), save("Draft in series")
+	value, err := h.blog.writeSeries(ctx, Series{Title: "Own series"}, []string{inSeries.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.blog.series = selectedSeriesPosts{h.blog.series}
+	path := "/post/series?choices=1"
+	result := readPostPickerChoices(t, h.request(http.MethodGet, path, nil, true))
+	if len(result.Choices) != 0 || len(result.Selected) != 0 {
+		t.Fatalf("blank picker returned an inventory: %+v", result)
+	}
+	path += "&ids=" + strings.Join([]string{selected.ID, selected.ID, foreign.ID, inSeries.ID}, ",")
+	for _, test := range []struct {
+		collection string
+		ids        []string
+	}{{"", []string{selected.ID}}, {value.ID, []string{inSeries.ID, selected.ID}}} {
+		result := readPostPickerChoices(t, h.request(http.MethodGet, path+"&collection="+test.collection, nil, true))
+		var ids []string
+		for _, choice := range result.Selected {
+			ids = append(ids, choice.ID)
+			if choice.State != "Draft" {
+				t.Fatalf("selected draft lost its status: %+v", choice)
+			}
+		}
+		if len(result.Choices) != 0 || !slices.Equal(ids, test.ids) {
+			t.Fatalf("collection %q selected choices = %+v, want %v", test.collection, result, test.ids)
+		}
 	}
 }

@@ -93,13 +93,21 @@ func TestRegistrationErrorsAreSharedAndSticky(t *testing.T) {
 	}
 }
 
+type pointerHandler struct{ status int }
+
+func (h *pointerHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(h.status) }
+
+type functionHandler func(http.ResponseWriter, *http.Request)
+
+func (h functionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h(w, r) }
+
 func TestRegistrationRejectsNilHandlersBeforeWrapping(t *testing.T) {
 	for _, register := range []func(*Routes, http.Handler){
 		func(r *Routes, h http.Handler) { r.Handle("GET /test", h) },
 		func(r *Routes, h http.Handler) { r.HandleWithBodyLimit("GET /test", h, 10) },
 		func(r *Routes, h http.Handler) { r.HandleWithoutBodyLimit("GET /test", h) },
 	} {
-		for _, h := range []http.Handler{nil, http.HandlerFunc(nil)} {
+		for _, h := range []http.Handler{nil, http.HandlerFunc(nil), (*pointerHandler)(nil), functionHandler(nil)} {
 			mux := http.NewServeMux()
 			r := rateScope(t, NewRoutes(mux), 1)
 			register(r, h)

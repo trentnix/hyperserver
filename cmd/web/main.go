@@ -13,6 +13,7 @@ import (
 
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/maintenance"
+	"github.com/trentnix/hyperserver/modules/blog"
 	"github.com/trentnix/hyperserver/pkg/application"
 	"github.com/trentnix/hyperserver/pkg/health"
 	"github.com/trentnix/hyperserver/pkg/server"
@@ -42,12 +43,13 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer lock.Close()
-	app, err := newApplication(ctx, cfg)
+	site := &blog.Site{}
+	app, err := newApplication(ctx, cfg, site)
 	if err != nil {
 		return err
 	}
 	return app.Run(ctx, func(ctx context.Context) (*http.Server, net.Listener, error) {
-		httpServer, err := newHTTPServer(ctx, app)
+		httpServer, err := newHTTPServer(ctx, app, site)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -59,8 +61,8 @@ func run(ctx context.Context) error {
 	})
 }
 
-func newHTTPServer(ctx context.Context, app *application.Application) (*http.Server, error) {
-	var checks []health.Check
+func newHTTPServer(ctx context.Context, app *application.Application, site *blog.Site) (*http.Server, error) {
+	checks := []health.Check{{Name: "blog content", Run: site.CheckHealth}}
 	if app.Config.Auth.RegistrationEnabled && app.Config.Auth.RegisterRequiresVerification && app.Mail != nil {
 		checks = append(checks, health.Check{Name: "mail", Run: app.Mail.CheckHealth})
 	}

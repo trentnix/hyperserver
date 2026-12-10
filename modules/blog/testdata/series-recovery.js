@@ -17,6 +17,55 @@
     assert(style.borderLeftWidth === (failed ? '4px' : '0px'), 'Loading and success messages must use neutral styling. Failures must retain the error panel.');
   };
   try {
+    if ('TEST_MODE' === 'without_htmx') {
+      const form = document.querySelector('#post-form');
+      const panel = form?.querySelector('[data-series-panel]');
+      const title = panel?.querySelector('[data-post-picker-title]');
+      const phase = sessionStorage.getItem('series-native-recovery');
+      assert(!window.htmx, 'The native recovery scenario must disable HTMX.');
+      if (phase === 'save') {
+        assert(document.querySelector('.post-heading h1')?.textContent === 'Keep this post edit', 'Saving after recovery must persist the post edit.');
+        const saved = new DOMParser().parseFromString(await (await nativeFetch('/post/update/SOURCE_ID')).text(), 'text/html');
+        assert(JSON.parse(saved.querySelector('[name="series"]').value).title === 'Changed in another editor', 'Saving must preserve the current series settings.');
+        await report('PASS');
+        return;
+      }
+      await wait(() => panel.querySelector('[data-post-picker-source]').hidden);
+      if (!phase) {
+        form.elements.title.value = 'Keep this post edit';
+        title.value = 'Stale series edit';
+        title.dispatchEvent(new Event('input', {bubbles: true}));
+        assert((await nativeFetch('/test/change-series', {method: 'POST'})).ok, 'The concurrent series edit must succeed.');
+        sessionStorage.setItem('series-native-recovery', 'conflict');
+        form.requestSubmit();
+        return;
+      }
+      const action = form.querySelector('[data-series-reload-summary]');
+      assert(action && title.value === 'Stale series edit', 'A native save must preserve submitted values on the conflict screen.');
+      const before = form.elements.series.value;
+      window.fetch = () => Promise.resolve(new Response('<h1>Sign in</h1>', {headers: {'Content-Type': 'text/html'}}));
+      action.click();
+      await wait(() => panel.querySelector('[data-series-status]').textContent.includes('Unable to load'));
+      assert(form.elements.series.value === before && !action.disabled && action.isConnected, 'An unexpected response must leave the conflict and Retry available.');
+      window.fetch = nativeFetch;
+      await nativeFetch('/auth/logout', {method: 'POST', redirect: 'manual'});
+      action.click();
+      const feedback = form.querySelector('[data-series-reload-status]');
+      const signIn = () => feedback.querySelector('a[data-editor-feedback-sign-in]');
+      await wait(signIn);
+      assert(signIn().getAttribute('href') === '/login' && signIn().target === '_blank' && signIn().checkVisibility(), 'The conflict must offer sign-in without leaving the post.');
+      assert(form.elements.series.value === before && !action.disabled && action.isConnected, 'Signing out must leave both the conflict and its Retry action intact.');
+      const login = await nativeFetch(signIn().href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
+      assert(login.type === 'opaqueredirect', 'Signing back in from the conflict must succeed.');
+      action.click();
+      await wait(() => title.value === 'Changed in another editor');
+      const members = [...panel.querySelectorAll('[data-post-picker-id] strong')].map(node => node.textContent);
+      assert(members.join() === 'Review first,Review second' && form.elements.title.value === 'Keep this post edit' && !action.isConnected,
+        'Native recovery must load member titles, clear the conflict, and keep the post edit.');
+      sessionStorage.setItem('series-native-recovery', 'save');
+      form.requestSubmit();
+      return;
+    }
     await htmx.ajax('GET', '/post/update/SOURCE_ID', {target: '#article-content', swap: 'innerHTML'});
     await wait(() => document.querySelector('#post-form .CodeMirror') && document.querySelector('[data-series-panel]'));
     let form = document.querySelector('#post-form');

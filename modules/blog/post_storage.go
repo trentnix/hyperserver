@@ -12,6 +12,8 @@ import (
 )
 
 const postColumns = "id, slug, title, summary, markdown, published, draft, preview_image, version, tags, author_id"
+const postMetadataColumns = "id, slug, title, '', '', published, draft, '', version, '', author_id"
+const postMetadataOrder = " ORDER BY draft DESC, CASE WHEN draft=0 THEN published END DESC, rowid DESC"
 
 // scanPost decodes a row in postColumns order and maps missing rows to errNotFound.
 func scanPost(row interface{ Scan(...any) error }) (Post, error) {
@@ -40,7 +42,15 @@ func (s *sqliteRepository) ListPublished(ctx context.Context, limit int) ([]Post
 
 // ListMetadata returns drafts newest-created first, then posts newest-published first.
 func (s *sqliteRepository) ListMetadata(ctx context.Context) ([]Post, error) {
-	return s.listPosts(ctx, "SELECT id, slug, title, '', '', published, draft, '', version, '', author_id FROM blog_post_current ORDER BY draft DESC, CASE WHEN draft=0 THEN published END DESC, rowid DESC")
+	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current"+postMetadataOrder)
+}
+
+func (s *sqliteRepository) PostMetadataByIDs(ctx context.Context, ids []string) ([]Post, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	selection, args := sqlIDList(ids)
+	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current WHERE id IN "+selection+postMetadataOrder, args...)
 }
 
 // SearchPosts scans current content with Unicode case folding. Only matching

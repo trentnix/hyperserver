@@ -8,6 +8,8 @@ Choose **Remove** on the component row. The latest removal offers **Undo** for a
 
 **Done** checks the component settings. If something needs correction, the dialog stays open and keeps your edits. Saving also checks the complete post or page, including its media and related-content references. Unsaved indicators, browser recovery, and revision history apply to every component.
 
+If the editor cannot load HTMX, you can still edit and save. Reload the editor to restore live previews, library browsing, and post search.
+
 Fields that support Markdown have a formatting toolbar for headings, lists, links, and code blocks.
 
 | Component | Content |

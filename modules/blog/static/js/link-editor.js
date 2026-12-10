@@ -1,23 +1,9 @@
-import {componentDOMID, initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
+import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
 import {openMediaLibrary, uploadImage, runFormUpload, setMediaStatus, showUploadFailure, uploadStorageFull, updateUploadStorage} from './media.js';
 import {markField} from './forms.js';
 
 const initialized = new WeakSet();
 const imageID = /^[a-f0-9]{64}\.(png|jpeg|gif)$/;
-
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-function button(text, action) {
-  const node = element('button', text, 'button-secondary');
-  node.type = 'button';
-  node.addEventListener('click', action);
-  return node;
-}
 
 function validSource(value) {
   return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['url', 'title', 'description', 'siteName', 'imageID', 'hideImage'].includes(key)) && ['url', 'title', 'description', 'siteName', 'imageID'].every(key => value[key] === undefined || typeof value[key] === 'string') &&
@@ -32,30 +18,32 @@ function initialize(root) {
     const form = source.form;
     const controls = section.querySelector('[data-link-controls]');
     const status = section.querySelector('[data-link-status]');
+    const fields = Object.fromEntries([...controls.querySelectorAll('[data-link-field]')].map(input => [input.dataset.linkField, input]));
+    const fetchButton = controls.querySelector('[data-link-fetch]');
+    const preview = controls.querySelector('[data-link-preview]');
+    const card = preview.querySelector('a');
+    const domain = card.querySelector('.link-preview-domain');
+    const title = card.querySelector('.link-preview-title');
+    const description = card.querySelector('.link-preview-description');
+    const site = card.querySelector('.link-preview-site');
+    const image = card.querySelector('img');
+    const toggle = controls.querySelector('[data-link-image-toggle]');
+    const showImage = toggle.querySelector('input');
+    const uploadInput = controls.querySelector('[data-link-file]');
+    const uploadButton = controls.querySelector('[data-link-upload]');
+    const removeImage = controls.querySelector('[data-link-remove-image]');
     let link = {};
     let request;
     const lifetime = new AbortController();
-    const fields = {};
-    for (const [key, title, limit] of [['url', 'URL', 2048], ['title', 'Title', 240], ['description', 'Description (optional)', 1000], ['siteName', 'Site name (optional)', 200]]) {
-      const label = element('label', title);
-      const input = element(key === 'description' ? 'textarea' : 'input');
-      input.id = componentDOMID(section, 'link-' + key);
-      input.maxLength = limit;
-      if (key === 'url') input.type = 'url';
-      if (key === 'description') input.rows = 2;
-      if (key === 'url' || key === 'title') input.required = true;
-      label.append(input);
-      fields[key] = input;
+    for (const [key, input] of Object.entries(fields)) {
       input.addEventListener('input', () => {
         link[key] = input.value;
         markField(input, false);
         serialize();
         render();
       });
-      controls.append(label);
     }
-    fields.url.placeholder = 'https://example.com/article';
-    const fetchButton = button('Fetch preview', () => {
+    fetchButton.addEventListener('click', () => {
       if (!fields.url.reportValidity()) return;
       if (link.title || link.description || link.siteName || link.imageID) {
         const message = uploadStorageFull(form) ? 'Fetching again replaces the title, description, and site name. Your image and post text stay as they are.' :
@@ -63,23 +51,8 @@ function initialize(root) {
         window.blogConfirm({title: 'Replace preview details?', message, action: 'Replace details', cancel: 'Keep editing'}, fetchPreview);
       } else fetchPreview();
     });
-    fetchButton.dataset.linkFetch = '';
-    fields.url.parentElement.after(fetchButton);
-    const preview = element('div', '', 'link-editor-preview');
-    preview.setAttribute('aria-label', 'Card preview');
-    fetchButton.after(preview);
-    const imageControls = element('div', '', 'link-image-controls');
-    const toggle = element('label', '', 'link-image-toggle');
-    const showImage = element('input');
-    showImage.type = 'checkbox';
     showImage.addEventListener('change', () => { link.hideImage = !showImage.checked; serialize(); render(); });
-    toggle.append(showImage, document.createTextNode('Show image'));
-    const uploadInput = element('input');
-    uploadInput.type = 'file';
-    uploadInput.accept = 'image/png,image/jpeg,image/gif';
-    uploadInput.hidden = true;
-    const uploadButton = button('Upload image', () => uploadInput.click());
-    uploadButton.dataset.linkUpload = '';
+    uploadButton.addEventListener('click', () => uploadInput.click());
     uploadButton.disabled = uploadInput.disabled = uploadStorageFull(form);
     uploadInput.addEventListener('change', () => {
       const file = uploadInput.files[0];
@@ -96,17 +69,12 @@ function initialize(root) {
         } catch (error) { if (section.isConnected) showUploadFailure(status, error, () => uploadButton.click()); }
       });
     });
-    imageControls.append(uploadButton, uploadInput);
-    if (form.dataset.mediaLibrary !== 'false') {
-      imageControls.append(button('Choose image', () => openMediaLibrary(path => {
-        if (!section.isConnected) return;
-        link.imageID = path.split('/').pop(); link.hideImage = false;
-        serialize(); render();
-      })));
-    }
-    const removeImage = button('Remove image', () => { delete link.imageID; delete link.hideImage; serialize(); render(); });
-    imageControls.append(toggle, removeImage);
-    controls.append(imageControls);
+    controls.querySelector('[data-link-browse]')?.addEventListener('click', () => openMediaLibrary(path => {
+      if (!section.isConnected) return;
+      link.imageID = path.split('/').pop(); link.hideImage = false;
+      serialize(); render();
+    }));
+    removeImage.addEventListener('click', () => { delete link.imageID; delete link.hideImage; serialize(); render(); });
 
     function serialize() {
       source.value = Object.values(link).some(value => value) ? JSON.stringify(link) : '';
@@ -117,27 +85,23 @@ function initialize(root) {
       fetchButton.textContent = link.title ? 'Refresh preview' : 'Fetch preview';
       toggle.hidden = removeImage.hidden = !link.imageID;
       showImage.checked = !link.hideImage;
-      preview.replaceChildren();
       let destination;
-      try { destination = new URL(link.url); } catch { return; }
-      if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) return;
-      const card = element('a', '', 'link-preview-card');
-      card.href = destination.href;
-      card.target = '_blank';
-      card.rel = 'noopener';
-      card.setAttribute('hx-boost', 'false');
-      const details = element('span', '', 'link-preview-details');
-      details.append(element('span', destination.hostname, 'link-preview-domain'), element('strong', link.title || destination.hostname, 'link-preview-title'));
-      if (link.description) details.append(element('span', link.description, 'link-preview-description'));
-      if (link.siteName) details.append(element('span', link.siteName, 'link-preview-site'));
-      card.append(details);
-      if (link.imageID && !link.hideImage) {
-        const image = element('img');
-        image.src = '/images/' + link.imageID + '?variant=thumbnail';
-        image.alt = '';
-        card.append(image);
+      try { destination = new URL(link.url); } catch { /* Invalid or incomplete URL. */ }
+      preview.hidden = !destination || !['http:', 'https:'].includes(destination.protocol) || Boolean(destination.username || destination.password);
+      image.hidden = preview.hidden || !link.imageID || Boolean(link.hideImage);
+      if (image.hidden) image.removeAttribute('src');
+      else {
+        const path = '/images/' + link.imageID + '?variant=thumbnail';
+        if (image.getAttribute('src') !== path) image.src = path;
       }
-      preview.append(card);
+      if (preview.hidden) { card.removeAttribute('href'); return; }
+      card.href = destination.href;
+      domain.textContent = destination.hostname;
+      title.textContent = link.title || destination.hostname;
+      description.textContent = link.description || '';
+      description.hidden = !link.description;
+      site.textContent = link.siteName || '';
+      site.hidden = !link.siteName;
     }
 
     function read() {

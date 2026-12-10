@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -262,19 +263,31 @@ func (m *module) canReadDownload(ctx context.Context, id, accountID string, perm
 	return m.publicMedia(ctx, id)
 }
 
-func (m *module) availableDownloads(ctx context.Context, accountID string, permission role) ([]postDownload, error) {
+func (m *module) availableDownloads(ctx context.Context, accountID string, permission role, extension, query string) ([]postDownload, error) {
 	files, err := m.media.List(ctx)
 	if err != nil {
 		return nil, err
+	}
+	files = slices.DeleteFunc(files, func(file mediaFile) bool {
+		return !validDownloadID(file.ID) || extension != "" && !strings.HasSuffix(file.ID, "."+extension)
+	})
+	if len(files) == 0 {
+		return nil, nil
 	}
 	slices.SortFunc(files, func(a, b mediaFile) int { return b.Modified.Compare(a.Modified) })
 	metadata, err := m.mediaMetadata.ListMediaMetadata(ctx)
 	if err != nil {
 		return nil, err
 	}
+	query = strings.ToLower(query)
 	var entries []postDownload
 	for _, file := range files {
-		if !validDownloadID(file.ID) {
+		name := metadata[file.ID].Filename
+		if name == "" {
+			name = file.ID
+		}
+		entry := postDownload{ID: file.ID, Label: name, Size: file.Size}
+		if query != "" && !strings.Contains(strings.ToLower(name+" "+entry.TypeLabel()), query) {
 			continue
 		}
 		allowed, err := m.canReadDownload(ctx, file.ID, accountID, permission)
@@ -282,11 +295,7 @@ func (m *module) availableDownloads(ctx context.Context, accountID string, permi
 			return nil, err
 		}
 		if allowed {
-			name := metadata[file.ID].Filename
-			if name == "" {
-				name = file.ID
-			}
-			entries = append(entries, postDownload{ID: file.ID, Label: name, Size: file.Size})
+			entries = append(entries, entry)
 		}
 	}
 	return entries, nil

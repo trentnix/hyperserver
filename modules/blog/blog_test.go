@@ -560,6 +560,7 @@ func (h *harness) request(method, path string, values url.Values, hx bool) *http
 	}
 	if hx {
 		r.Header.Set("HX-Request", "true")
+		r.Header.Set(editorVersionHeader, h.blog.site.editorVersion)
 	}
 	for _, cookie := range h.cookies {
 		r.AddCookie(cookie)

@@ -18,7 +18,7 @@ function initialize(root) {
     picker.read(false);
     // Process locally cloned controls after the surrounding editor initializes.
     queueMicrotask(() => {
-      if (!section.isConnected) return;
+      if (!window.htmx || !section.isConnected) return;
       htmx.process(section.querySelector('[data-post-picker-search]'));
       picker.load();
     });

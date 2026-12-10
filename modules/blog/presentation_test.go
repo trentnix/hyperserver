@@ -121,7 +121,7 @@ func TestAdministrationScripts(t *testing.T) {
 	h.verify(t)
 	h.login(t)
 	w = h.request(http.MethodGet, "/", nil, false)
-	if !strings.Contains(w.Body.String(), `type="module" src="/assets/js/admin.js"`) {
+	if !strings.Contains(w.Body.String(), `type="module" src="/assets/`+h.blog.site.editorVersion+`/js/admin.js"`) {
 		t.Fatal("admin shell must load its native module entry point")
 	}
 }

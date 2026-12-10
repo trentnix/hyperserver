@@ -304,7 +304,7 @@ func (s *SQLiteStore) CheckHealth(ctx context.Context) error {
 		return ErrDatabaseNotConfigured
 	}
 	var count int
-	return s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM (SELECT 1 FROM "+quoteIdentifier(s.tableName)+" LIMIT 1)").Scan(&count)
+	return sqlitedb.ReadHealth(ctx, s.db, "SELECT COUNT(*) FROM (SELECT 1 FROM "+quoteIdentifier(s.tableName)+" LIMIT 1)", &count)
 }
 
 // Close releases the store's pool. Call it after requests and cleanup work finish.

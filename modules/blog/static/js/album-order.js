@@ -2,7 +2,7 @@ import {enableAlbumReordering} from './album-reorder.js';
 
 // Reordering stays provisional until Done. The post editor owns persistence.
 export function openAlbumOrder(photos, source, apply, opener = document.activeElement) {
-  if (document.querySelector('.album-order-dialog')) return;
+  if (!window.htmx || document.querySelector('.album-order-dialog')) return;
   const dialog = document.querySelector('#album-order-template').content.firstElementChild.cloneNode(true);
   dialog.style.setProperty('--album-order-width', Math.min(960, photos.length * 320 + 24) + 'px');
   dialog.querySelector('[name=albumOrder]').value = source;

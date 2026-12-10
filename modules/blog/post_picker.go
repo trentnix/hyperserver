@@ -4,9 +4,9 @@ import "net/http"
 
 // postPickerData configures the ordered picker shared by series and related content.
 type postPickerData struct {
-	ID, Name, Source, TitleLabel, SearchURL string
-	MaxPosts                                int
-	OptionalTitle, IncludePages             bool
+	ID, Name, Source, TitleLabel, SearchURL, SignInURL string
+	MaxPosts                                           int
+	OptionalTitle, IncludePages                        bool
 }
 
 type postPickerChoices struct {
