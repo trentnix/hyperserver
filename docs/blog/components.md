@@ -133,7 +133,7 @@ Enter a **Button label** such as “View the project” and a **Destination URL*
 
 ## Video
 
-Paste a YouTube or Vimeo URL. Title and caption are optional. **Fetch details** copies available source text. You can edit or clear it. Refresh asks before replacing text. Missing source fields or failed requests leave your text intact.
+Paste a YouTube or Vimeo URL. Title and caption are optional. **Fetch details** copies available source text. You can edit or clear it. Refresh asks before replacing text. Missing source fields, failed requests, and responses that arrive after you edit leave your text intact. If your session expires, use **Sign in again**, then return to the editor and choose **Retry details**.
 
 Fetching uses the link-preview limits above and imports no thumbnail or embed HTML.
 

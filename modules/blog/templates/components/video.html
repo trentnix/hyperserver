@@ -6,14 +6,34 @@
     <textarea id="post-video" name="video" rows="3" aria-describedby="video-help">{{ .Source }}</textarea>
     <fieldset data-video-controls data-component-fields hidden disabled>
       <div class="video-url-field"><label for="video-url">Video URL</label><input id="video-url" data-video-field="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="video-help" required></div>
-      <button type="button" class="button-primary" data-video-fetch>Fetch details</button>
+      <button type="button" class="button-primary" data-video-fetch hx-post="/post/video-details"
+        hx-trigger="video:fetch from:self" hx-target="next [data-video-status]" hx-swap="innerHTML show:none settle:0"
+        hx-sync="closest dialog:drop" hx-disable="this" hx-indicator="next .video-fetch-feedback"
+        hx-config='{"timeout":10000,"redirect":"error"}'>Fetch details</button>
       <div class="video-details">
         <label for="video-title">Title (optional)</label><input id="video-title" data-video-field="title" maxlength="240">
         <label for="video-caption">Caption (optional)</label><textarea id="video-caption" data-video-field="caption" rows="2" maxlength="1000"></textarea>
       </div>
     </fieldset>
-    <div data-video-status role="status"></div>
+    <div class="video-fetch-feedback">
+      <div data-video-loading role="status">Fetching video details…</div>
+      <div data-video-status aria-live="polite"></div>
+    </div>
   </section>
 {{ end }}
+
+{{ define "blog.videoDetails" -}}
+<div data-video-details-result{{ if or .Data.VerifyURL .Data.Feedback.Error }} class="form-error" role="alert"{{ end }}>
+  {{- with .Data -}}
+    {{- if .VerifyURL -}}
+      <a href="{{ .VerifyURL }}" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and try again.
+    {{- else if .Feedback.Error -}}
+      {{ template "blog.editorFeedbackText" .Feedback }}
+    {{- else -}}
+      <template data-video-details-values data-title="{{ .Video.Title }}" data-caption="{{ .Video.Caption }}"></template>{{ .Message }}
+    {{- end -}}
+  {{- end -}}
+</div>
+{{- end }}
 
 {{ define "blog.videoIcon" }}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>{{ end }}

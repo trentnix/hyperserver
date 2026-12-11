@@ -35,6 +35,8 @@ func installVideoFixture(t *testing.T, m *module) {
 				io.WriteString(w, `<head><meta property="og:title" content="`+strings.Repeat("x", maxLinkHTML)+`"></head>`)
 			case "ggggggggggg":
 				http.Redirect(w, r, "https://www.youtube.com/watch?v=M7lc1UVf-VE", http.StatusFound)
+			case "hhhhhhhhhhh":
+				io.WriteString(w, `<head><meta property="og:title" content="&quot;&lt;script&gt; &amp; title"><meta property="og:description" content="&lt;b&gt;Caption &amp; text&lt;/b&gt;"></head>`)
 			default:
 				io.WriteString(w, `<head><meta property="og:title" content="Source video title"><meta property="og:description" content="Source video description."><meta property="og:image" content="https://blocked.test/unused.png"></head><body>`)
 				io.WriteString(w, strings.Repeat("x", 2*maxLinkHTML))
@@ -67,6 +69,43 @@ func installVideoFixture(t *testing.T, m *module) {
 	}
 	transport.DialContext = dialer.DialContext
 	m.linkClient = client
+}
+
+func TestVideoDetailsFragment(t *testing.T) {
+	h := newHarness(t)
+	installVideoFixture(t, h.blog)
+	const path = "/post/video-details"
+	fields := url.Values{"url": {"https://youtu.be/hhhhhhhhhhh"}}
+	check := func(status int, want ...string) {
+		t.Helper()
+		w := h.request(http.MethodPost, path, fields, true)
+		requireStatus(t, w, status)
+		body := w.Body.String()
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") ||
+			w.Header().Get("HX-Redirect") != "" || !strings.HasPrefix(body, "<div data-video-details-result") {
+			t.Fatalf("expected an uncached editor fragment, got %v: %s", w.Header(), body)
+		}
+		for _, fragment := range want {
+			if !strings.Contains(body, fragment) {
+				t.Fatalf("missing %q in %s", fragment, body)
+			}
+		}
+		if strings.Contains(body, "<script>") || status != http.StatusOK &&
+			(!strings.Contains(body, `class="form-error" role="alert"`) || strings.Contains(body, "data-video-details-values")) {
+			t.Fatalf("unexpected video details in response: %s", body)
+		}
+	}
+	check(http.StatusUnauthorized, `href="/login" target="_blank"`, "Sign in again")
+	h.register(t)
+	h.login(t)
+	check(http.StatusForbidden, `href="/auth/request/verify" target="_blank"`)
+	h.verify(t)
+	check(http.StatusOK, `data-title="&#34;&lt;script&gt; &amp; title"`, `data-caption="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`, "Video details fetched.")
+	fields.Set("url", "https://youtu.be/ddddddddddd")
+	check(http.StatusOK, `data-title="Title only"`, `data-caption=""`, "No description was available.")
+	fields.Set("url", "https://example.test/video")
+	check(http.StatusUnprocessableEntity, "Enter a YouTube or Vimeo video URL.")
 }
 
 func TestVideoFetchDetails(t *testing.T) {

@@ -7,6 +7,28 @@
     while (!predicate()) { if (Date.now() > end) throw new Error('Timed out: ' + predicate); await new Promise(resolve => setTimeout(resolve, 25)); }
   };
   const set = (input, value) => { input.value = value; input.dispatchEvent(new Event('input', {bubbles: true})); };
+  const refresh = async (section, accept = true) => {
+    section.querySelector('[data-video-fetch]').click();
+    const confirmation = () => document.querySelector('dialog[open] [data-confirm-' + (accept ? 'accept' : 'cancel') + ']');
+    await wait(confirmation);
+    confirmation().click();
+  };
+  const holdRequest = (button, check) => {
+    let release;
+    button.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+      check?.(ctx.request);
+      const send = ctx.fetch;
+      ctx.fetch = async (...args) => {
+        const response = await send(...args);
+        await new Promise(resolve => { release = resolve; });
+        return response;
+      };
+    }, {once: true});
+    return () => release;
+  };
+  const holdFetch = button => holdRequest(button, request => {
+    assert(request.body.toString() === new URLSearchParams({url: button.closest('fieldset').querySelector('[data-video-field="url"]').value}).toString(), 'Send only the video URL.');
+  });
   const title = 'A video title that wraps across several lines on a narrow phone screen';
   const caption = 'A caption with <markup> and & characters.\nA second line stays with the video.';
   try {
@@ -15,6 +37,7 @@
       await wait(() => document.querySelector('[data-video-editor] [name="video"]').hidden && document.querySelector('#post-form .CodeMirror'));
       const form = document.querySelector('#post-form');
       const section = form.querySelector('[data-video-editor]');
+      const fetchButton = section.querySelector('[data-video-fetch]');
       assert(section.hidden && section.querySelector('fieldset').disabled, 'An unused video component must not block validation.');
       form.elements.title.value = 'Video component review'; form.elements.slug.value = 'video-component-review';
       form.querySelector('[data-component-picker] summary').click();
@@ -25,22 +48,17 @@
       assert(!form.querySelector('#video-title').required, 'Video titles must be optional.');
       const componentHeight = section.getBoundingClientRect().height;
       set(form.querySelector('#video-url'), 'https://attacker.test/watch?v=M7lc1UVf-VE');
-      section.querySelector('[data-video-fetch]').click();
-      await wait(() => !form.dataset.uploading && section.querySelector('[data-video-status]').textContent.includes('YouTube or Vimeo'));
+      fetchButton.click();
+      await wait(() => section.querySelector('[data-video-status]').textContent.includes('YouTube or Vimeo'));
       set(form.querySelector('#video-url'), 'https://youtu.be/M7lc1UVf-VE?t=1m30s');
-      const fetchBeforeLoading = window.fetch;
-      let finishLoading;
-      window.fetch = async (...args) => {
-        const response = await fetchBeforeLoading(...args);
-        if (args[0] === '/post/video-details') await new Promise(resolve => { finishLoading = resolve; });
-        return response;
-      };
-      section.querySelector('[data-video-fetch]').click();
-      await wait(() => finishLoading);
-      assert(section.querySelector('[data-video-status]').textContent.includes('Fetching') && Math.abs(section.getBoundingClientRect().height - componentHeight) < 1, 'Fetching details must not resize the component.');
-      finishLoading();
-      await wait(() => !form.dataset.uploading && form.querySelector('#video-title').value === 'Source video title');
-      window.fetch = fetchBeforeLoading;
+      const finishLoading = holdFetch(fetchButton);
+      fetchButton.click();
+      await wait(finishLoading);
+      assert(fetchButton.disabled && !form.querySelector('#video-title').disabled && section.querySelector('[data-video-loading]').checkVisibility(), 'HTMX must disable Fetch, keep fields editable, and show progress.');
+      assert(Math.abs(section.getBoundingClientRect().height - componentHeight) < 1, 'Fetching details must not resize the component.');
+      finishLoading()();
+      await wait(() => form.querySelector('#video-title').value === 'Source video title' && !fetchButton.disabled);
+      assert(!fetchButton.disabled && !section.querySelector('[data-video-loading]').checkVisibility(), 'HTMX must restore the button and hide progress after fetching.');
       assert(Math.abs(section.getBoundingClientRect().height - componentHeight) < 1, 'The fetch confirmation must not resize the component.');
       assert(form.querySelector('#video-caption').value === 'Source video description.', 'Fetch details must copy the source description into the caption.');
       assert(section.querySelector('[data-video-status]').textContent === 'Video details fetched.' && !section.querySelector('[data-component-unsaved]').hidden, 'Fetched details must have a concise confirmation and remain marked unsaved.');
@@ -48,43 +66,76 @@
       assert(!section.querySelector('[data-video-status]').textContent && !section.querySelector('[data-component-unsaved]').hidden, 'Editing the title must clear the fetch confirmation while retaining the unsaved indicator.');
       assert(Math.abs(section.getBoundingClientRect().height - componentHeight) < 1, 'Clearing the fetch confirmation must not resize the component.');
       set(form.querySelector('#video-caption'), caption);
-      section.querySelector('[data-video-fetch]').click();
-      await wait(() => document.querySelector('[data-confirm-cancel]'));
-      document.querySelector('[data-confirm-cancel]').click();
+      await refresh(section, false);
       assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'Canceling refresh must preserve author edits.');
-      section.querySelector('[data-video-fetch]').click();
-      document.querySelector('[data-confirm-accept]').click();
-      await wait(() => !form.dataset.uploading && form.querySelector('#video-title').value === 'Source video title');
+      await refresh(section);
+      await wait(() => form.querySelector('#video-title').value === 'Source video title');
       assert(form.querySelector('#video-caption').value === 'Source video description.', 'Confirmed refresh must replace available details.');
       set(form.querySelector('#video-caption'), caption);
       assert(!section.querySelector('[data-video-status]').textContent, 'Editing the caption must clear the fetch confirmation.');
       set(form.querySelector('#video-title'), title);
       set(form.querySelector('#video-url'), 'https://youtube.com/watch?v=ccccccccccc');
-      section.querySelector('[data-video-fetch]').click();
-      document.querySelector('[data-confirm-accept]').click();
-      await wait(() => !form.dataset.uploading && section.querySelector('[data-video-status]').classList.contains('upload-error'));
+      await refresh(section);
+      await wait(() => section.querySelector('[data-video-status] .form-error[role="alert"]'));
       assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'Failed fetching must preserve manual details.');
       set(form.querySelector('#video-url'), 'https://youtu.be/ddddddddddd');
-      section.querySelector('[data-video-fetch]').click();
-      document.querySelector('[data-confirm-accept]').click();
-      await wait(() => !form.dataset.uploading && form.querySelector('#video-title').value === 'Title only');
+      await refresh(section);
+      await wait(() => form.querySelector('#video-title').value === 'Title only');
       assert(form.querySelector('#video-caption').value === caption && section.querySelector('[data-video-status]').textContent.includes('No description'), 'Missing source descriptions must preserve the author caption and explain the result.');
       set(form.querySelector('#video-url'), 'https://youtu.be/M7lc1UVf-VE?t=1m30s');
-      const originalFetch = window.fetch;
-      let releaseDetails;
-      window.fetch = async (...args) => {
-        const response = await originalFetch(...args);
-        if (args[0] === '/post/video-details') await new Promise(resolve => { releaseDetails = resolve; });
-        return response;
-      };
-      section.querySelector('[data-video-fetch]').click();
-      document.querySelector('[data-confirm-accept]').click();
-      await wait(() => releaseDetails);
+      const releaseDetails = holdFetch(fetchButton);
+      await refresh(section);
+      await wait(releaseDetails);
       set(form.querySelector('#video-title'), title);
-      releaseDetails();
-      await wait(() => !form.dataset.uploading && section.querySelector('[data-video-status]').textContent.includes('details changed'));
-      window.fetch = originalFetch;
+      releaseDetails()();
+      await wait(() => section.querySelector('[data-video-status]').textContent.includes('details changed'));
       assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'An in-flight response must not overwrite newer edits.');
+
+      const staged = form.elements.video.value;
+      const logout = await fetch('/auth/logout', {method: 'POST', redirect: 'manual'});
+      assert(logout.type === 'opaqueredirect', 'The session must be signed out before retrying.');
+      await refresh(section);
+      const signIn = () => section.querySelector('[data-editor-feedback-sign-in]');
+      await wait(signIn);
+      assert(signIn().getAttribute('href') === '/login' && signIn().target === '_blank' && fetchButton.textContent === 'Retry details', 'An expired session must offer sign-in without leaving the editor.');
+      assert(form.elements.video.value === staged, 'The signed-out response must preserve all video fields.');
+      const login = await fetch(signIn().href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
+      assert(login.type === 'opaqueredirect', 'Signing back in must succeed.');
+      await refresh(section);
+      await wait(() => form.querySelector('#video-title').value === 'Source video title');
+      assert(form.querySelector('#video-caption').value === 'Source video description.' && form.elements.title.value === 'Video component review', 'Retry must fill the video details and preserve the rest of the post.');
+      set(form.querySelector('#video-title'), title);
+      set(form.querySelector('#video-caption'), caption);
+
+      const dialog = section.closest('dialog');
+      const done = dialog.querySelector('[data-component-done]');
+      for (const videoFirst of [true, false]) {
+        const releaseVideo = holdFetch(fetchButton);
+        await refresh(section);
+        await wait(releaseVideo);
+        const videoFinished = new Promise(resolve => fetchButton.addEventListener('htmx:finally:request', resolve, {once: true}));
+        const releaseDone = holdRequest(done);
+        done.click();
+        await wait(releaseDone);
+        if (videoFirst) {
+          releaseVideo()();
+          await videoFinished;
+          assert(dialog.open && !section.querySelector('[data-video-details-result]'), 'A canceled lookup must not swap into the editor while Done is pending.');
+          await wait(() => !fetchButton.disabled);
+          fetchButton.click();
+          assert(!document.querySelector('.editor-confirmation[open]'), 'Retry must not open a replacement prompt while Done is pending.');
+        }
+        releaseDone()();
+        await wait(() => !done.hasAttribute('aria-busy'));
+        assert(!dialog.open, 'One click on Done must apply manual settings without waiting for the lookup.');
+        if (!videoFirst) {
+          releaseVideo()();
+          await videoFinished;
+        }
+        form.querySelector('[data-component-row="video"] [data-component-edit]').click();
+        assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'Neither response order may let the canceled lookup overwrite the manual settings.');
+      }
+
       set(form.querySelector('#video-url'), 'https://attacker.test/watch?v=M7lc1UVf-VE');
       form.requestSubmit();
       await wait(() => form.querySelector('#editor-errors').textContent.includes('YouTube or Vimeo'));
@@ -131,10 +182,10 @@
       await wait(() => document.querySelector('#video-title'));
       const form = document.querySelector('#post-form');
       assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'Reopening the editor must preserve video fields.');
+      form.querySelector('[data-component-row="video"] [data-component-edit]').click();
       set(form.querySelector('#video-url'), 'https://vimeo.com/123456789/5e2d1c1e6d#t=45s');
-      form.querySelector('[data-video-fetch]').click();
-      document.querySelector('[data-confirm-accept]').click();
-      await wait(() => !form.dataset.uploading && form.querySelector('#video-title').value === 'Source Vimeo title');
+      await refresh(form.querySelector('[data-video-editor]'));
+      await wait(() => form.querySelector('#video-title').value === 'Source Vimeo title');
       assert(form.querySelector('#video-caption').value === 'Source Vimeo description.', 'Vimeo details must be fetched with the unlisted URL.');
       set(form.querySelector('#video-url'), 'https://vimeo.com/123456789/5e2d1c1e6d#t=46s');
       assert(!form.querySelector('[data-video-status]').textContent, 'Editing the URL must clear the fetch confirmation.');

@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"golang.org/x/net/html"
 )
 
@@ -287,24 +288,50 @@ func (m *module) fetchLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *module) fetchVideoDetails(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", htmx.HeaderRequest)
 	m.fetchPreview(w, r, true)
 }
 
+type videoDetailsData struct {
+	Feedback           editorFeedback
+	Video              postVideo
+	Message, VerifyURL string
+}
+
 func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool) {
-	account, permission, ok := m.mediaActor(w, r)
+	fragment := video && htmx.IsHtmxRequest(r)
+	feedback := func(status int, code, message string) {
+		if !fragment {
+			writeMediaError(w, r, status, code, message)
+			return
+		}
+		data := videoDetailsData{Feedback: editorFeedback{Error: message}}
+		switch code {
+		case "authentication_required":
+			data.Feedback.SignInURL = loginURL
+		case "verification_required":
+			data.VerifyURL = "/auth/request/verify"
+		case "access_denied":
+			data.Feedback.Error = "This account cannot fetch video details."
+		}
+		m.writeEditorPartial(w, r, "videoDetails", status, data)
+	}
+	fail := func(status int, message string) { feedback(status, "", message) }
+	account, permission, ok := m.mediaActorWithFeedback(w, r, feedback)
 	if !ok {
 		return
 	}
 	if !m.linkBudget.allow(account.ID, time.Now()) {
 		w.Header().Set("Retry-After", "60")
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "Preview limit reached. Try again in a minute, or enter the details yourself."})
+		fail(http.StatusTooManyRequests, "Preview limit reached. Try again in a minute, or enter the details yourself.")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Unable to read the URL."})
+		fail(http.StatusBadRequest, "Unable to read the URL.")
 		return
 	}
-	destination, err := linkURL(strings.TrimSpace(r.PostForm.Get("url")))
+	rawURL := strings.TrimSpace(r.PostForm.Get("url"))
+	destination, err := linkURL(rawURL)
 	var source videoSource
 	if err == nil && video {
 		source, err = videoURL(destination.String())
@@ -313,7 +340,7 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 		}
 	}
 	if err != nil {
-		writeJSON(w, r, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		fail(http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	select {
@@ -321,7 +348,7 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 		defer func() { <-m.linkProcessing }()
 	default:
 		w.Header().Set("Retry-After", "1")
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "Other previews are loading. Try again shortly."})
+		fail(http.StatusTooManyRequests, "Other previews are loading. Try again shortly.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), linkFetchTimeout)
@@ -333,7 +360,7 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 		if errors.As(err, &textError) {
 			message = textError.Error()
 		}
-		writeJSON(w, r, http.StatusUnprocessableEntity, map[string]string{"error": message})
+		fail(http.StatusUnprocessableEntity, message)
 		return
 	}
 	link, imageURL := linkMetadata(data, destination)
@@ -341,7 +368,7 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 	if video {
 		resolved, err := videoURL(final.String())
 		if err != nil || resolved.Provider != source.Provider || resolved.ID != source.ID || resolved.Hash != source.Hash || link.Title == destination.Hostname() && link.Description == "" {
-			writeJSON(w, r, http.StatusUnprocessableEntity, map[string]string{"error": "No video details were available. You can enter them yourself."})
+			fail(http.StatusUnprocessableEntity, "No video details were available. You can enter them yourself.")
 			return
 		}
 		if link.Title == destination.Hostname() {
@@ -350,10 +377,19 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 		if link.Description == "" {
 			warning = "Title fetched. No description was available."
 		}
+		details := postVideo{URL: rawURL, Title: link.Title, Caption: link.Description}
+		if fragment {
+			message := warning
+			if message == "" {
+				message = "Video details fetched."
+			}
+			m.writeEditorPartial(w, r, "videoDetails", http.StatusOK, videoDetailsData{Video: details, Message: message})
+			return
+		}
 		writeJSON(w, r, http.StatusOK, struct {
 			Video   postVideo `json:"video"`
 			Warning string    `json:"warning,omitempty"`
-		}{postVideo{URL: strings.TrimSpace(r.PostForm.Get("url")), Title: link.Title, Caption: link.Description}, warning})
+		}{details, warning})
 		return
 	}
 	if imageURL != "" && r.PostForm.Get("image") != "false" {

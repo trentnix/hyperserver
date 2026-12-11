@@ -11,6 +11,7 @@
     if (sessionStorage.getItem('without-htmx-save')) {
       assert(document.querySelector('.post-heading h1')?.textContent === 'Editor without HTMX', 'The native save must persist the draft.');
       assert(document.querySelector('.web-embed')?.textContent.includes('Native embed'), 'The native save must preserve the embed.');
+      assert(document.querySelector('.video-component h3')?.textContent === 'Native video', 'The native save must preserve manually entered video details.');
       await report('PASS');
       return;
     }
@@ -31,6 +32,13 @@
     set(embed.querySelector('#embed-title'), 'Native embed');
     await closeComponentSettings(form);
     assert(componentRowIn(form, 'embed'), 'Embed settings must still apply locally.');
+
+    const video = await add('video');
+    assert(!visible(video.querySelector('[data-video-fetch]')), 'Video must hide its unavailable fetch button.');
+    set(video.querySelector('#video-url'), 'https://youtu.be/M7lc1UVf-VE');
+    set(video.querySelector('#video-title'), 'Native video');
+    await closeComponentSettings(form);
+    assert(componentRowIn(form, 'video'), 'Video settings must still apply locally.');
 
     const social = await add('social-post');
     const url = social.querySelector('[data-social-post-field="url"]');

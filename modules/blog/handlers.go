@@ -472,7 +472,7 @@ func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (m *module) writeEditorPartial(w http.ResponseWriter, r *http.Request, view string, status int, data editorFeedback) {
+func (m *module) writeEditorPartial(w http.ResponseWriter, r *http.Request, view string, status int, data any) {
 	body, err := m.views[view].RenderPartial(r, data)
 	if err != nil {
 		logger.LogRequestError(r, err)

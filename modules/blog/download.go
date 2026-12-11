@@ -115,16 +115,30 @@ func (m *module) download(w http.ResponseWriter, r *http.Request) {
 // mediaActor preserves the JSON contract when a fetch upload or picker loses
 // its session. No redirect can replace the author's unsaved form.
 func (m *module) mediaActor(w http.ResponseWriter, r *http.Request) (*user.User, role, bool) {
+	return m.mediaActorWithFeedback(w, r, func(status int, code, message string) {
+		writeMediaError(w, r, status, code, message)
+	})
+}
+
+func writeMediaError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	data := map[string]string{"error": message}
+	if code != "" {
+		data["code"] = code
+	}
+	writeJSON(w, r, status, data)
+}
+
+func (m *module) mediaActorWithFeedback(w http.ResponseWriter, r *http.Request, fail func(status int, code, message string)) (*user.User, role, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	account := user.GetUserFromContext(r.Context())
 	if account == nil {
-		writeJSON(w, r, http.StatusUnauthorized, map[string]string{"code": "authentication_required", "error": "Sign in again to add files or link previews."})
+		fail(http.StatusUnauthorized, "authentication_required", "Sign in again to add files or link previews.")
 		return nil, "", false
 	}
 	permission, err := m.access.Role(r.Context(), account)
 	if err != nil {
 		logger.LogRequestError(r, err)
-		writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": "Unable to check your site access. Try again shortly."})
+		fail(http.StatusServiceUnavailable, "", "Unable to check your site access. Try again shortly.")
 		return nil, "", false
 	}
 	if !permission.valid() {
@@ -132,7 +146,7 @@ func (m *module) mediaActor(w http.ResponseWriter, r *http.Request) (*user.User,
 		if account.NeedsVerification() {
 			code, message = "verification_required", "Verify your email before adding files or link previews."
 		}
-		writeJSON(w, r, http.StatusForbidden, map[string]string{"code": code, "error": message})
+		fail(http.StatusForbidden, code, message)
 		return nil, "", false
 	}
 	return account, permission, true
