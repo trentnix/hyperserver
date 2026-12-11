@@ -2,7 +2,7 @@
 
 This example uses `application.New`, standard HTTP handlers, and prepared HTML templates. Ordinary navigation renders a full page. HTMX updates only the greeting. It opens no database, session, authentication, or mail service.
 
-Use Go 1.27.4. This example also builds with `CGO_ENABLED=0`. Applications that select the built-in SQLite providers still require CGO and a C compiler.
+Use Go 1.27.5. This example also builds with `CGO_ENABLED=0`. Applications that select the built-in SQLite providers still require CGO and a C compiler.
 
 ## Create the application
 

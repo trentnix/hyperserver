@@ -376,7 +376,23 @@ func TestSMTPRejectsUntrustedTLS(t *testing.T) {
 	}
 	for _, port := range []uint16{587, 465, 2465} {
 		t.Run(strconv.Itoa(int(port)), func(t *testing.T) {
-			client, done := smtpTestClient(t, func(conn net.Conn) error {
+			// TCP buffering lets the client send a rejection alert while the server is writing.
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			client, err := newTestMailClient(&config.Config{Mail: config.MailConfig{
+				Hostname: "localhost", Port: port, User: "test", Password: "test",
+				FromAddress: "from@example.invalid", Timeout: 2 * time.Second,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.sender.dialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
+			}
+			serve := func(conn net.Conn) error {
 				if port == 587 {
 					peer := textproto.NewConn(conn)
 					if err := peer.PrintfLine("220 localhost ready"); err != nil {
@@ -395,22 +411,31 @@ func TestSMTPRejectsUntrustedTLS(t *testing.T) {
 						return err
 					}
 				}
-				// TLS 1.2 keeps this certificate-rejection exchange on one flight.
-				// TLS 1.3 can deadlock alert and handshake writes on an unbuffered pipe.
-				server := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12})
+				server := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12})
 				if err := server.Handshake(); err == nil {
 					return errors.New("client accepted an untrusted certificate")
 				}
 				return nil
-			})
-			sender := client.sender
-			sender.config.Port = port
-			dial := sender.dialContext
-			sender.dialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-				return dial(ctx, network, "localhost:587")
 			}
-			err := client.Compose().To("to@example.invalid").Body("Hello").Send(context.Background())
-			<-done
+			done := make(chan error, 1)
+			go func() {
+				done <- func() error {
+					conn, err := listener.Accept()
+					if err != nil {
+						return err
+					}
+					defer conn.Close()
+					if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+						return err
+					}
+					return serve(conn)
+				}()
+			}()
+			err = client.Compose().To("to@example.invalid").Body("Hello").Send(t.Context())
+			listener.Close() // Unblock Accept if the client failed before dialing.
+			if peerErr := <-done; peerErr != nil {
+				t.Errorf("SMTP peer: %v", peerErr)
+			}
 			var certificateError x509.UnknownAuthorityError
 			if !errors.As(err, &certificateError) {
 				t.Fatalf("TLS error=%v, want untrusted certificate", err)
