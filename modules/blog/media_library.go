@@ -2,6 +2,7 @@ package blog
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
+	"github.com/trentnix/hyperserver/pkg/services/user"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
@@ -164,12 +166,60 @@ type mediaLibraryItem struct {
 	Name string
 }
 
+type imageSelection struct {
+	ID       string
+	Feedback editorFeedback
+}
+
+func (m *module) checkImageSelection(w http.ResponseWriter, r *http.Request) {
+	if err := form.Parse(r); err != nil {
+		m.imageSelectionError(w, r, err.Message, nil, err.StatusCode)
+		return
+	}
+	ids := r.PostForm["image"]
+	if len(ids) != 1 || !validImageID(ids[0]) {
+		m.imageSelectionError(w, r, "Choose a valid image.", nil, http.StatusBadRequest)
+		return
+	}
+	switch err := m.checkSelectableImage(r.Context(), ids[0]); {
+	case errors.Is(err, errNotFound):
+		m.imageSelectionError(w, r, "This image is no longer available. Choose another image.", nil, http.StatusNotFound)
+	case err != nil:
+		m.imageSelectionError(w, r, "Unable to check this image. Try again.", err, http.StatusInternalServerError)
+	default:
+		m.writeEditorPartial(w, r, "imageSelection", http.StatusOK, imageSelection{ID: ids[0]})
+	}
+}
+
+func (m *module) imageSelectionError(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
+	if err != nil {
+		logger.LogRequestError(r, err)
+	}
+	data := imageSelection{Feedback: editorFeedback{Error: message}}
+	if status == http.StatusForbidden && user.GetUserFromContext(r.Context()) == nil {
+		status, data.Feedback.SignInURL = http.StatusUnauthorized, loginURL
+	}
+	m.writeEditorPartial(w, r, "imageSelection", status, data)
+}
+
+// A selection does not reserve an image. Saving checks its availability again.
+func (m *module) checkSelectableImage(ctx context.Context, id string) error {
+	image, err := m.images.OpenVariant(ctx, id, displayImage)
+	if errors.Is(err, errImageNotOptimized) {
+		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return image.Content.Close()
+}
+
 // mediaLibraryPage describes a bounded page of existing uploads, not their public visibility.
 type mediaLibraryPage struct {
 	Files                                                   []mediaLibraryItem
 	Page, Pages                                             int
 	Previous, Next                                          string
-	Picking                                                 bool
+	Pick                                                    string
 	Query                                                   mediaQuery
 	Total                                                   int
 	ClearURL                                                string
@@ -258,9 +308,12 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
-	picking := values.Get("pick") == "1"
+	pick := values.Get("pick")
+	if pick != "1" && pick != "image" {
+		pick = ""
+	}
 	var usedBytes int64
-	if !picking {
+	if pick == "" {
 		usedBytes = fileStorageUsed(files)
 	}
 	files = slices.DeleteFunc(files, func(file mediaFile) bool { return !validImageID(file.ID) })
@@ -301,9 +354,9 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 			matches = append(matches, group...)
 		}
 	}
-	data := mediaLibraryPage{Page: number, Pages: max(1, (len(matches)+mediaPageSize-1)/mediaPageSize), Picking: picking, Query: query, Total: len(matches), ClearURL: "/media"}
-	if data.Picking {
-		data.ClearURL += "?pick=1"
+	data := mediaLibraryPage{Page: number, Pages: max(1, (len(matches)+mediaPageSize-1)/mediaPageSize), Pick: pick, Query: query, Total: len(matches), ClearURL: "/media"}
+	if pick != "" {
+		data.ClearURL += "?pick=" + pick
 	} else {
 		limit := m.fileStorageLimit()
 		data.FileStorageUsed = fileStorageSizeLabel(usedBytes)
@@ -345,8 +398,8 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	pageURL := func(number int) string {
 		params := url.Values{"page": {strconv.Itoa(number)}}
-		if data.Picking {
-			params.Set("pick", "1")
+		if pick != "" {
+			params.Set("pick", pick)
 		}
 		if query.Search != "" {
 			params.Set("q", query.Search)

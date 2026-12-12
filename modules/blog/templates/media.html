@@ -1,6 +1,6 @@
 {{ define "blog.mediaLibrary" }}
-<section class="page-manager media-library" data-media-library hx-boost:inherited="false"{{ if .Data.Picking }} hx-target:inherited="#media-results" hx-swap:inherited="innerHTML show:none settle:0" hx-sync:inherited="#media-results:replace"{{ end }}>
-  {{ if not .Data.Picking }}
+<section class="page-manager media-library" data-media-library hx-boost:inherited="false"{{ if .Data.Pick }} hx-target:inherited="#media-results" hx-swap:inherited="innerHTML show:none settle:0" hx-sync:inherited="#media-results:replace"{{ end }}>
+  {{ if not .Data.Pick }}
   <header class="page-manager-heading"><h1>Media</h1><a class="button-primary page-create media-cleanup-link" href="/media/unused">Clean up uploads</a></header>
   <p class="{{ if .Data.FileStorageOverLimit }}form-error{{ else }}form-hint{{ end }}" data-file-storage><strong>Storage for images, downloads, PDFs, and audio</strong> · {{ .Data.FileStorageUsed }} of {{ .Data.FileStorageLimit }} used · {{ if .Data.FileStorageOverLimit }}{{ .Data.FileStorageOverLimit }} over the limit{{ else }}{{ .Data.FileStorageAvailable }} available{{ end }}</p>
   <form class="media-upload" data-media-upload method="post" action="/media/upload" enctype="multipart/form-data" hx-post="/media/upload" hx-encoding="multipart/form-data" hx-target="#library-upload-status" hx-swap="innerHTML" hx-disable="findAll input, findAll button" hx-sync="this:drop">
@@ -14,32 +14,36 @@
     </details>
   </form>
   {{ end }}
-  <form class="media-filters" data-media-filters method="get" action="/media"{{ if .Data.Picking }} hx-get="/media"{{ end }}>
-    {{ if .Data.Picking }}<input type="hidden" name="pick" value="1">{{ end }}
+  <form class="media-filters" data-media-filters method="get" action="/media"{{ if .Data.Pick }} hx-get="/media"{{ end }}>
+    {{ if .Data.Pick }}<input type="hidden" name="pick" value="{{ .Data.Pick }}">{{ end }}
     <div class="media-search"><label for="media-search">Search images</label><input id="media-search" type="search" name="q" value="{{ .Data.Query.Search }}" maxlength="240" placeholder="Name, tag, or post/page title"></div>
     <div><label for="media-usage">Usage</label><select id="media-usage" name="usage"><option value="">All images</option><option value="current"{{ if eq .Data.Query.Usage "current" }} selected{{ end }}>Current content</option><option value="history"{{ if eq .Data.Query.Usage "history" }} selected{{ end }}>History only</option><option value="unused"{{ if eq .Data.Query.Usage "unused" }} selected{{ end }}>Unused</option></select></div>
     <button type="submit">Search</button>
   </form>
-  {{ if .Data.Query.Active }}<p class="media-clear-filters"><a href="{{ .Data.ClearURL }}"{{ if .Data.Picking }} hx-get="{{ .Data.ClearURL }}" data-media-page="{{ .Data.ClearURL }}"{{ end }}>Clear filters</a></p>{{ end }}
-  <p class="form-hint" role="status">{{ .Data.Total }} {{ if eq .Data.Total 1 }}image{{ else }}images{{ end }}{{ if .Data.Query.Active }} found{{ end }} · {{ if .Data.Query.Search }}Best matches first.{{ else }}Newest first.{{ end }}{{ if .Data.Picking }} Choose an image, then save your edits to use it.{{ end }}</p>
+  {{ if .Data.Query.Active }}<p class="media-clear-filters"><a href="{{ .Data.ClearURL }}"{{ if .Data.Pick }} hx-get="{{ .Data.ClearURL }}" data-media-page="{{ .Data.ClearURL }}"{{ end }}>Clear filters</a></p>{{ end }}
+  <p class="form-hint" role="status">{{ .Data.Total }} {{ if eq .Data.Total 1 }}image{{ else }}images{{ end }}{{ if .Data.Query.Active }} found{{ end }} · {{ if .Data.Query.Search }}Best matches first.{{ else }}Newest first.{{ end }}{{ if .Data.Pick }} Choose an image, then save your edits to use it.{{ end }}</p>
   <ul class="media-grid">
   {{ range .Data.Files }}<li>
-    {{ if $.Data.Picking }}<button type="button" class="media-card" data-media-select="{{ .ID }}" aria-label="Select {{ .Name }}">{{ else }}<a class="media-card" href="/media/{{ .ID }}">{{ end }}
+    {{ if $.Data.Pick }}<button type="button" class="media-card" data-media-select="{{ .ID }}" aria-label="Select {{ .Name }}"{{ if eq $.Data.Pick "image" }}
+      name="image" value="{{ .ID }}" hx-post="/media/select" hx-target="#media-choice-status" hx-sync="closest dialog:drop" hx-disable="this" hx-config='{"timeout":10000,"redirect":"error"}'{{ end }}>{{ else }}<a class="media-card" href="/media/{{ .ID }}">{{ end }}
       <img src="/images/{{ .ID }}?variant=thumbnail" alt="" loading="lazy" width="240" height="160">
       <span class="media-card-caption">
         <span class="media-filename" title="{{ .Name }}">{{ .Name }}</span>
         <span class="media-card-meta"><span title="Total storage, including the original and generated copies">{{ .SizeLabel }} stored</span><time datetime="{{ .Modified.UTC.Format "2006-01-02" }}">{{ .Modified.UTC.Format "Jan 2, 2006" }}</time></span>
       </span>
-    {{ if $.Data.Picking }}</button>{{ else }}</a>{{ end }}
+    {{ if $.Data.Pick }}</button>{{ else }}</a>{{ end }}
   </li>{{ else }}<li class="page-manager-empty">{{ if .Data.Query.Active }}No images match these filters. Try a different name or clear the filters.{{ else }}No uploaded images.{{ end }}</li>{{ end }}
   </ul>
   <nav class="media-pagination" aria-label="Media pages">
-    {{ if .Data.Previous }}{{ if .Data.Picking }}<button type="button" hx-get="{{ .Data.Previous }}" data-media-page="{{ .Data.Previous }}">Previous</button>{{ else }}<a href="{{ .Data.Previous }}">Previous</a>{{ end }}{{ end }}
+    {{ if .Data.Previous }}{{ if .Data.Pick }}<button type="button" hx-get="{{ .Data.Previous }}" data-media-page="{{ .Data.Previous }}">Previous</button>{{ else }}<a href="{{ .Data.Previous }}">Previous</a>{{ end }}{{ end }}
     <span>Page {{ .Data.Page }} of {{ .Data.Pages }}</span>
-    {{ if .Data.Next }}{{ if .Data.Picking }}<button type="button" hx-get="{{ .Data.Next }}" data-media-page="{{ .Data.Next }}">Next</button>{{ else }}<a href="{{ .Data.Next }}">Next</a>{{ end }}{{ end }}
+    {{ if .Data.Next }}{{ if .Data.Pick }}<button type="button" hx-get="{{ .Data.Next }}" data-media-page="{{ .Data.Next }}">Next</button>{{ else }}<a href="{{ .Data.Next }}">Next</a>{{ end }}{{ end }}
   </nav>
 </section>
 {{ end }}
+{{ define "blog.imageSelection" -}}
+<span data-image-selection-result{{ with .Data.ID }} data-image-id="{{ . }}"{{ else }} class="upload-error" role="alert"{{ end }}>{{ template "blog.editorFeedbackText" .Data.Feedback }}</span>
+{{- end }}
 
 {{ define "blog.mediaUploadError" }}
 {{ if not .IsHtmx }}<h1>Upload image</h1>{{ end }}

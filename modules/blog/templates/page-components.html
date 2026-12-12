@@ -24,8 +24,8 @@
   <dialog class="media-browser" aria-labelledby="media-browser-title">
     <div class="media-browser-layout">
       <header class="page-manager-heading"><h2 id="media-browser-title">Choose an image</h2><button type="button" data-close-dialog autofocus>Cancel</button></header>
-      <p data-media-status><span class="media-browser-status" data-media-browse-status></span><span class="media-browser-status" data-media-choice-status></span></p>
-      <div id="media-results" data-media-results hx-get="/media?pick=1" hx-trigger="load" hx-target="this" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace"></div>
+      <p data-media-status><span class="media-browser-status" data-media-browse-status></span><span id="media-choice-status" class="media-browser-status" data-media-choice-status aria-live="polite"></span></p>
+      <div id="media-results" data-media-results hx-get="/media?pick=image" hx-trigger="load" hx-target="this" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace"></div>
     </div>
   </dialog>
 </template>

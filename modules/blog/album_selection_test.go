@@ -79,3 +79,32 @@ func TestAlbumSelectionRejectsPoster(t *testing.T) {
 		}
 	}
 }
+
+func TestImageSelection(t *testing.T) {
+	h := usersHarness(t)
+	photo := mediaUpload(t, h.blog, "Private image")
+	const path = "/media/select"
+	fields := url.Values{"image": {photo.ID}}
+	check := func(values url.Values, status int, want string) {
+		t.Helper()
+		response := h.request(http.MethodPost, path, values, true)
+		requireStatus(t, response, status)
+		body := response.Body.String()
+		if response.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(body, "<span data-image-selection-result ") ||
+			!strings.Contains(body, want) || status != http.StatusOK && strings.Contains(body, `data-image-id=`) {
+			t.Fatalf("expected selection feedback, got %v: %s", response.Header(), body)
+		}
+	}
+	check(fields, http.StatusOK, `data-image-id="`+photo.ID+`"`)
+	check(url.Values{"image": {strings.Repeat("f", 64) + ".png"}}, http.StatusNotFound, "no longer available")
+	check(url.Values{"image": {photo.ID, photo.ID}}, http.StatusBadRequest, "Choose a valid image")
+	check(url.Values{"image": {"../private"}}, http.StatusBadRequest, "Choose a valid image")
+	h.blog.images = failingImageStore{}
+	check(fields, http.StatusInternalServerError, "Unable to check this image. Try again.")
+	adminCookies := h.cookies
+	h.cookies = nil
+	check(fields, http.StatusUnauthorized, `href="/login" target="_blank"`)
+	h.cookies = adminCookies
+	registeredPoster(t, h)
+	check(fields, http.StatusForbidden, "don&#39;t have permission")
+}

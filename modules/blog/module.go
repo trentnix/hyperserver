@@ -239,6 +239,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	for _, name := range []string{
 		"albumViewer",
 		"albumSelection",
+		"imageSelection",
 		"albumOrder",
 		"filePickerResults",
 		"postPickerChoices",

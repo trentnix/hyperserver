@@ -94,7 +94,7 @@ func TestMediaLibrary(t *testing.T) {
 			h.register(t)
 			h.login(t)
 		}
-		for _, path := range []string{"/media", "/media?pick=1"} {
+		for _, path := range []string{"/media", "/media?pick=1", "/media?pick=image"} {
 			w := h.request("GET", path, nil, false)
 			requireStatus(t, w, http.StatusForbidden)
 			if strings.Contains(w.Body.String(), f.ID) || w.Header().Get("Cache-Control") != "no-store" {
@@ -111,6 +111,15 @@ func TestMediaLibrary(t *testing.T) {
 		}
 		if !strings.Contains(w.Body.String(), `src="/images/`+f.ID+`?variant=thumbnail"`) {
 			t.Fatal("library requested the full image instead of a thumbnail")
+		}
+		if strings.Contains(w.Body.String(), `hx-post="/media/select"`) {
+			t.Fatal("album and older pickers must keep their existing selection controls")
+		}
+		w = h.request("GET", "/media?pick=image&q=.png", nil, hx)
+		requireStatus(t, w, http.StatusOK)
+		if !strings.Contains(w.Body.String(), `name="image" value="`+f.ID+`" hx-post="/media/select"`) ||
+			!strings.Contains(w.Body.String(), `name="pick" value="image"`) || !strings.Contains(w.Body.String(), `href="/media?pick=image"`) {
+			t.Fatal("single-image mode must keep its selection action when filtering or clearing filters")
 		}
 	}
 	files := make([]mediaFile, mediaPageSize+1)

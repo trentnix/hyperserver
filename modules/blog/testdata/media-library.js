@@ -94,6 +94,30 @@
     await wait(() => !document.querySelector('.media-browser'));
     return id;
   }
+  async function checkSelectionRecovery(dialog, choice, value) {
+    const status = dialog.querySelector('[data-media-choice-status]');
+    const selected = value.value;
+    const hold = event => {
+      const {ctx} = event.detail;
+      assert(ctx.request.method === 'POST' && ctx.request.action === '/media/select' && [...ctx.request.body.keys()].join(',') === 'image' &&
+        ctx.request.body.get('image') === choice.dataset.mediaSelect, 'Selection must send only its image ID through HTMX.');
+      ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
+    };
+    choice.addEventListener('htmx:before:request', hold, {once: true});
+    choice.focus({preventScroll: true});
+    choice.click();
+    await wait(() => status.textContent.includes('Try again') && !choice.disabled);
+    assert(dialog.open && value.value === selected && document.activeElement === choice && !dialog.querySelector('[data-request-error]'),
+      'A network failure must restore focus to the card for retry without changing the editor.');
+
+    await fetch('/auth/logout', {method: 'POST', redirect: 'manual'});
+    choice.click();
+    const signIn = () => status.querySelector('[data-editor-feedback-sign-in]');
+    await wait(() => signIn() && !choice.disabled);
+    assert(signIn().getAttribute('href') === '/login' && signIn().target === '_blank' && value.value === selected, 'Expired access must offer sign-in without changing the editor.');
+    const login = await fetch(signIn().href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
+    assert(login.type === 'opaqueredirect', 'Signing back in must succeed.');
+  }
   async function filter(values) {
     const form = library().querySelector('[data-media-filters]');
     const layout = element => {
@@ -265,26 +289,27 @@
       await open(browse);
       // HTMX must abort an older search before starting its replacement.
       if (stage === 'post') {
-        let pending, wasAborted = false;
+        let pending, releaseSearch, staleFinished = false;
         const hold = event => {
           const {ctx} = event.detail;
           if (!ctx.sourceElement.matches('[data-media-filters]') || ctx.sourceElement.elements.q.value !== 'stale-search') return;
           pending = ctx;
-          ctx.fetch = () => new Promise((resolve, reject) => {
-            ctx.request.signal.addEventListener('abort', () => {
-              wasAborted = true;
-              reject(new DOMException('Aborted', 'AbortError'));
-            }, {once: true});
-          });
+          ctx.fetch = () => new Promise(resolve => { releaseSearch = resolve; });
         };
+        const finish = ({detail: {ctx}}) => { if (ctx === pending) staleFinished = true; };
         document.addEventListener('htmx:before:request', hold);
+        document.addEventListener('htmx:finally:request', finish);
         const search = library().querySelector('[data-media-filters]');
         search.elements.q.value = 'stale-search';
         search.requestSubmit();
-        await wait(() => pending);
+        await wait(() => releaseSearch);
         await filter({q: '.png'});
-        assert(wasAborted && library().querySelector('[name=q]').value === '.png', 'An older search was not canceled or replaced the current search.');
+        assert(pending.request.signal.aborted, 'A new search must cancel the previous request.');
+        releaseSearch(new Response('<p>Stale search results</p>', {headers: {'Content-Type': 'text/html'}}));
+        await wait(() => staleFinished);
+        assert(library().querySelector('[name=q]').value === '.png' && !library().textContent.includes('Stale search results'), 'A late search response must not replace the newer results.');
         document.removeEventListener('htmx:before:request', hold);
+        document.removeEventListener('htmx:finally:request', finish);
       }
       await filter({q: 'not-an-existing-image'});
       assert(!library().querySelector('[data-media-select]') && library().textContent.includes('No images match'), 'Empty search did not explain the result.');
@@ -477,10 +502,9 @@
     // A selected file can disappear between listing and choosing. Do not replace the old selection.
     const picker = form.elements.imageURL.closest('[data-image-picker]');
     const previous = form.elements.imageURL.value;
-    const originalFetch = window.fetch;
     const failLibrary = event => {
       const {ctx} = event.detail;
-      if (ctx.request.action.startsWith('/media')) ctx.request.body.set('usage', 'invalid');
+      if (ctx.request.action === '/media' || ctx.request.action.startsWith('/media?')) ctx.request.body.set('usage', 'invalid');
     };
     document.addEventListener('htmx:config:request', failLibrary);
     picker.querySelector('[data-media-browse]').click();
@@ -491,13 +515,39 @@
     document.removeEventListener('htmx:config:request', failLibrary);
 
     await open(picker.querySelector('[data-media-browse]'));
-    window.fetch = (path, options) => options?.method === 'HEAD' ? Promise.resolve(new Response('', {status: 500})) : originalFetch(path, options);
-    library().querySelector('[data-media-select]').click();
-    await wait(() => library()?.querySelector('[data-media-status]').textContent.includes('Unable to check'));
-    assert(form.elements.imageURL.value === previous, 'Failed image check changed the selection.');
+    const recovering = library().querySelector('[data-media-select]');
+    await checkSelectionRecovery(library(), recovering, form.elements.imageURL);
+    recovering.click();
+    await wait(() => !document.querySelector('.media-browser'));
+    assert(form.elements.imageURL.value === previous && document.activeElement === picker.querySelector('[data-media-browse]'), 'Retry after sign-in must apply the choice and restore focus.');
+
+    await open(picker.querySelector('[data-media-browse]'));
+    const dialog = library();
+    const waiting = dialog.querySelectorAll('[data-media-select]')[1];
+    let request, release;
+    let settled = false;
+    const finish = ({detail: {ctx}}) => { if (ctx.request === request) settled = true; };
+    document.addEventListener('htmx:finally:request', finish);
+    waiting.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+      request = ctx.request;
+      const send = ctx.fetch;
+      ctx.fetch = async (...args) => {
+        const response = await send(...args);
+        await new Promise(resolve => { release = resolve; });
+        const headers = new Headers(response.headers);
+        headers.set('HX-Retarget', '#article-content');
+        return new Response(await response.text(), {status: response.status, headers});
+      };
+    }, {once: true});
+    waiting.click();
+    await wait(() => release);
     library().querySelector('[data-close-dialog]').click();
     await wait(() => !document.querySelector('.media-browser'));
-    window.fetch = originalFetch;
+    release();
+    await wait(() => settled);
+    document.removeEventListener('htmx:finally:request', finish);
+    assert(request.signal.aborted && form.elements.imageURL.value === previous, 'Canceling a pending selection must abort the check and leave the old image in place.');
+    assert(form.isConnected && !document.querySelector('[data-request-error]'), 'A late response from a canceled picker must not replace the editor or report an error.');
 
     await open(picker.querySelector('[data-media-browse]'));
     const choice = library().querySelector('[data-media-select]');
@@ -507,8 +557,8 @@
     const deletion = await fetch('/media/delete/' + choice.dataset.mediaSelect, {method: 'POST', body: new URLSearchParams({version})});
     assert(deletion.ok, 'Fixture deletion failed.');
     choice.click();
-    await wait(() => library()?.querySelector('[data-media-status]').textContent.includes('no longer available'));
-    assert(form.elements.imageURL.value === previous, 'Failed selection overwrote the previous value.');
+    await wait(() => library()?.querySelector('[data-media-status]').textContent.includes('no longer available') && !choice.disabled);
+    assert(form.elements.imageURL.value === previous && !library().querySelector('[data-request-error]'), 'A deleted image must leave the previous value and show one error.');
     library().querySelector('[data-close-dialog]').click();
     await wait(() => !document.querySelector('.media-browser'));
     const listed = await fetch('/media?pick=1');

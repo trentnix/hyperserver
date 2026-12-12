@@ -1,5 +1,5 @@
 // A separate native dialog keeps the current editor and its unsaved writing intact.
-// HTMX owns browsing requests. JavaScript only connects a choice to the unsaved editor.
+// HTMX owns browsing and selection requests. Choices apply to the unsaved editor.
 export function openMediaLibrary(select, {multiple = false, excluded = [], limit = 50} = {}) {
   if (!window.htmx || document.querySelector('.media-browser')) return;
   const opener = document.activeElement;
@@ -8,12 +8,14 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   const browseStatus = dialog.querySelector('[data-media-browse-status]');
   const status = dialog.querySelector('[data-media-choice-status]');
   const selection = new AbortController();
+  const requests = new Set();
   const choices = new Map();
   const excludedIDs = new Set(excluded.map(path => path.split('/').pop()));
   let count;
   let limitNote;
   let confirm;
   let confirming;
+  let focusedChoice;
   let review;
   let reviewList;
   let reviewToggle;
@@ -22,6 +24,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   let browseScroll = 0;
   if (multiple) {
     dialog.classList.add('media-browser-multiple');
+    results.setAttribute('hx-get', '/media?pick=1');
     status.id = 'album-selection-status';
     dialog.querySelector('h2').textContent = 'Choose album photos';
     const controls = document.querySelector('#media-selection-template').content.cloneNode(true);
@@ -35,7 +38,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     confirm = controls.querySelector('[data-media-add-selected]');
     dialog.querySelector('.media-browser-layout').append(controls);
     reviewToggle.addEventListener('click', () => {
-      if (choosing) return;
+      if (confirming) return;
       if (!showingSelected) browseScroll = results.scrollTop;
       showingSelected = !showingSelected;
       results.hidden = showingSelected;
@@ -45,7 +48,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
       else results.scrollTop = browseScroll;
     });
     clearSelection.addEventListener('click', () => {
-      if (choosing) return;
+      if (confirming) return;
       choices.clear();
       showingSelected = false;
       results.hidden = false;
@@ -55,7 +58,6 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
       (results.querySelector('[data-media-select]:not(:disabled)') || dialog.querySelector('[data-close-dialog]')).focus();
     });
   }
-  let choosing = false;
   let browsing;
   let filtering = false;
   function renderSelectionReview() {
@@ -66,7 +68,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
       const button = item.querySelector('[data-media-select]');
       button.dataset.mediaSelect = id;
       button.setAttribute('aria-label', 'Remove ' + name + ' from selection');
-      button.disabled = choosing;
+      button.disabled = Boolean(confirming);
       const image = item.querySelector('img');
       image.src = '/images/' + id + '?variant=thumbnail';
       const filename = item.querySelector('.media-filename');
@@ -93,20 +95,20 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     confirm.textContent = choices.size ? `Add ${choices.size} ${choices.size === 1 ? 'photo' : 'photos'}` : 'Add photos';
     const message = choices.size >= limit ? 'Album limit reached. Deselect a photo to choose another.' : 'Albums can contain up to 50 photos.';
     if (limitNote.textContent !== message) limitNote.textContent = message;
-    confirm.disabled = choosing || choices.size === 0 || results.hasAttribute('aria-busy');
+    confirm.disabled = Boolean(confirming) || choices.size === 0 || results.hasAttribute('aria-busy');
     reviewToggle.textContent = showingSelected ? 'Back to library' : 'Show selected';
     reviewToggle.hidden = !showingSelected && choices.size === 0;
-    reviewToggle.disabled = choosing;
+    reviewToggle.disabled = Boolean(confirming);
     reviewToggle.setAttribute('aria-expanded', String(showingSelected));
     clearSelection.hidden = choices.size === 0;
-    clearSelection.disabled = choosing;
+    clearSelection.disabled = Boolean(confirming);
     for (const button of results.querySelectorAll('[data-media-select]')) {
       const id = button.dataset.mediaSelect;
       const selected = choices.has(id);
       const atLimit = choices.size >= limit && !selected && !excludedIDs.has(id);
       button.setAttribute('aria-pressed', String(selected));
       button.classList.toggle('media-card-at-limit', atLimit);
-      button.disabled = choosing || excludedIDs.has(id) || atLimit;
+      button.disabled = Boolean(confirming) || excludedIDs.has(id) || atLimit;
       if (!excludedIDs.has(id)) {
         button.setAttribute('aria-label', `${selected ? 'Deselect' : 'Select'} ${button.querySelector('.media-filename').textContent}`);
         button.title = atLimit ? 'Album limit reached. Deselect a photo to choose another.' : '';
@@ -138,122 +140,142 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     }
   }
   dialog.addEventListener('htmx:config:request', event => {
-    if (event.detail.ctx.sourceElement !== confirm) return;
-    event.detail.ctx.request.body = new FormData();
-    for (const id of choices.keys()) event.detail.ctx.request.body.append('image', id);
+    if (!dialog.open || confirming) { event.preventDefault(); return; }
+    const {ctx} = event.detail;
+    if (ctx.sourceElement === confirm) {
+      ctx.request.body = new FormData();
+      for (const id of choices.keys()) ctx.request.body.append('image', id);
+    } else if (!multiple && ctx.sourceElement.matches('[data-media-select]')) {
+      focusedChoice = document.activeElement === ctx.sourceElement ? ctx : undefined;
+    }
   });
   dialog.addEventListener('htmx:before:request', event => {
-    if (event.detail.ctx.sourceElement === confirm) {
-      if (choosing || choices.size === 0 || results.hasAttribute('aria-busy')) { event.preventDefault(); return; }
-      confirming = event.detail.ctx;
-      choosing = true;
+    const {ctx} = event.detail;
+    if (!dialog.open || confirming) { event.preventDefault(); return; }
+    if (ctx.sourceElement === confirm || !multiple && results.contains(ctx.sourceElement) && ctx.sourceElement.matches('[data-media-select]')) {
+      if (multiple && choices.size === 0 || results.hasAttribute('aria-busy')) { event.preventDefault(); return; }
+      requests.add(ctx);
+      confirming = ctx;
       updateChoices();
-      setMediaStatus(status, 'Checking selected photos…');
+      setMediaStatus(status, multiple ? 'Checking selected photos…' : 'Checking image…');
       return;
     }
-    if (choosing) { event.preventDefault(); return; }
-    browsing = event.detail.ctx;
+    requests.add(ctx);
+    browsing = ctx;
     filtering = browsing.sourceElement.matches('[data-media-filters]');
     results.setAttribute('aria-busy', 'true');
     if (multiple) confirm.disabled = true;
     setMediaStatus(browseStatus, 'Loading images…');
   });
-  // Keep failed responses out of the gallery. This chooser owns its Retry
-  // feedback, including requests whose source was removed while loading.
-  document.addEventListener('htmx:before:swap', event => {
-    if (confirming && event.detail.ctx === confirming) {
-      if (!dialog.open || confirming.response?.status !== 200 || !confirming.text?.includes('data-album-selection-result')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
+  // HTMX dispatches on document if a response arrives after its source was removed.
+  document.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (!requests.has(ctx)) return;
+    if ((ctx !== confirming && ctx !== browsing) || !dialog.open || !opener?.isConnected || ctx.request.signal.aborted ||
+        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget || ctx.hx.reswap || ctx.hx.reselect) {
+      event.preventDefault();
       return;
     }
-    if (!browsing || event.detail.ctx !== browsing || !(browsing.response?.status >= 400)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    if (ctx === confirming) {
+      const marker = multiple ? 'data-album-selection-result' : 'data-image-selection-result';
+      const start = '<span ' + marker;
+      const text = ctx.text.trimStart();
+      if (!ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+          !(text.startsWith(start + ' ') || text.startsWith(start + '>')) ||
+          (multiple && ctx.response.status !== 200)) event.preventDefault();
+    } else if (ctx.response.status >= 400) {
+      event.preventDefault();
+    }
   }, {capture: true, signal: selection.signal});
   document.addEventListener('htmx:error', event => {
-    if ((confirming && event.detail.ctx === confirming) || (browsing && event.detail.ctx === browsing && browsing.text === undefined)) event.stopImmediatePropagation();
+    if (requests.has(event.detail.ctx)) event.stopImmediatePropagation();
   }, {capture: true, signal: selection.signal});
   // A search replaces its source form, so completion may dispatch on document.
   document.addEventListener('htmx:finally:request', event => {
-    if (confirming && event.detail.ctx === confirming) {
-      choosing = false;
-      if (dialog.open && (confirming.response?.status !== 200 || !confirming.text?.includes('data-album-selection-result'))) {
-        setMediaStatus(status, confirming.response?.status === 403 ? 'Your access may have expired. Keep this page open, sign in again, then retry adding the selected photos.' : 'Unable to check the selected photos. Try again.', true);
-      }
-      confirming = null;
-      if (dialog.open) updateChoices();
+    const {ctx} = event.detail;
+    if (!requests.delete(ctx)) return;
+    if (!dialog.open && requests.size === 0) selection.abort();
+    if (ctx === confirming) {
+      confirming = undefined;
+      if (dialog.open) finishSelection(ctx);
       return;
     }
-    if (event.detail.ctx !== browsing) return;
+    if (ctx !== browsing) return;
+    browsing = undefined;
+    if (!dialog.open) return;
     results.removeAttribute('aria-busy');
-    const statusCode = browsing.response?.status || 0;
-    const failed = statusCode < 200 || statusCode >= 300;
+    const failed = ctx.status !== 'swapped' || !ctx.response?.raw.ok;
     const restoreFocus = !failed && document.activeElement === browseStatus;
     setMediaStatus(browseStatus, failed ? 'Unable to load images. Try again.' : '', failed);
     if (failed) {
       const retry = document.querySelector('#media-retry-template').content.firstElementChild.cloneNode(true);
-      retry.setAttribute('hx-get', browsing.request.action);
+      retry.setAttribute('hx-get', ctx.request.action);
       retry.addEventListener('click', () => { browseStatus.tabIndex = -1; browseStatus.focus({preventScroll: true}); });
       browseStatus.append(' ', retry);
       htmx.process(retry);
     }
-    if (multiple) confirm.disabled = choosing || choices.size === 0;
+    if (multiple) confirm.disabled = Boolean(confirming) || choices.size === 0;
     if (restoreFocus) (showingSelected ? reviewToggle : results.querySelector('[data-media-filters] input:not([type=hidden]), [data-media-select]:not(:disabled)') || dialog.querySelector('[data-close-dialog]')).focus({preventScroll: true});
   }, {signal: selection.signal});
-  dialog.addEventListener('htmx:after:swap', event => {
-    if (confirming && event.detail.ctx === confirming) {
-      if (!dialog.open) return;
-      const checked = status.querySelector('[data-album-selection-result]');
+
+  function finishSelection(ctx) {
+    if (!opener?.isConnected) return;
+    const selector = multiple ? '[data-album-selection-result]' : '[data-image-selection-result]';
+    const checked = ctx.status === 'swapped' ? status.querySelector(selector) : null;
+    if (!multiple) {
+      const restoreFocus = focusedChoice === ctx;
+      focusedChoice = undefined;
+      const id = checked?.dataset.imageId;
+      if (id && ctx.response.status === 200 && id === ctx.request.body.get('image')) {
+        select('/images/' + id);
+        dialog.close();
+      } else {
+        if (!checked?.matches('[role="alert"]')) setMediaStatus(status, 'Unable to check this image. Try again.', true);
+        // HTMX re-enables the card after the completion event. Do not steal focus
+        // if the author has already moved to another control.
+        if (restoreFocus) queueMicrotask(() => {
+          if (dialog.open && document.activeElement === document.body) ctx.sourceElement.focus({preventScroll: true});
+        });
+      }
+      return;
+    }
+    if (!checked) {
+      setMediaStatus(status, ctx.response?.status === 403 ?
+        'Your access may have expired. Keep this page open, sign in again, then retry adding the selected photos.' :
+        'Unable to check the selected photos. Try again.', true);
+    } else {
       for (const input of checked.querySelectorAll('[data-album-selection-missing]')) choices.delete(input.value);
       if (checked.hasAttribute('data-album-selection-ready')) {
         select([...checked.querySelectorAll('[data-album-selection-image]')].map(input => '/images/' + input.value));
         dialog.close();
+        return;
       }
-      return;
     }
+    updateChoices();
+  }
+
+  dialog.addEventListener('htmx:after:swap', event => {
+    if (event.detail.ctx !== browsing) return;
+    if (!multiple) setMediaStatus(status, '');
     updateChoices();
     results.scrollTop = 0;
     if (filtering) {
       results.querySelector('[data-media-filters] button')?.focus({preventScroll: true});
     }
   });
-  dialog.addEventListener('click', async event => {
+  dialog.addEventListener('click', event => {
     const button = event.target.closest('[data-media-select]');
-    if (!button || choosing || (results.contains(button) && results.hasAttribute('aria-busy'))) return;
+    if (!multiple || !button || confirming || (results.contains(button) && results.hasAttribute('aria-busy'))) return;
     const id = button.dataset.mediaSelect;
     if (!/^[a-f0-9]{64}\.(png|jpeg|gif)$/.test(id)) return;
-    if (multiple) {
-      if (excludedIDs.has(id)) return;
-      if (choices.has(id)) choices.delete(id);
-      else {
-        if (choices.size >= limit) return;
-        choices.set(id, button.querySelector('.media-filename').textContent);
-      }
-      updateChoices();
-      setMediaStatus(status, '');
-      return;
+    if (excludedIDs.has(id)) return;
+    if (choices.has(id)) choices.delete(id);
+    else {
+      if (choices.size >= limit) return;
+      choices.set(id, button.querySelector('.media-filename').textContent);
     }
-    choosing = true;
-    button.disabled = true;
-    setMediaStatus(status, 'Checking image…');
-    try {
-      // Cleanup can remove an image after the library was opened. Saving also
-      // checks references, because choosing an image does not reserve it.
-      const path = '/images/' + id;
-      const response = await fetch(path, {method: 'HEAD', signal: selection.signal});
-      if (response.status === 404) throw new Error('This image is no longer available. Choose another image or reopen the library.');
-      if (!response.ok) throw new Error('Unable to check this image. Try again, or sign in again if your session has expired.');
-      if (!dialog.open) return;
-      select(path);
-      dialog.close();
-    } catch (error) {
-      if (error.name !== 'AbortError') setMediaStatus(status, error.message, true);
-    } finally {
-      choosing = false;
-      button.disabled = false;
-    }
+    updateChoices();
+    setMediaStatus(status, '');
   });
   document.addEventListener('htmx:before:cleanup', event => {
     if (event.target.contains?.(opener)) dialog.close();
@@ -262,9 +284,8 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     if (!opener?.isConnected) dialog.close();
   }, {signal: selection.signal});
   dialog.addEventListener('close', () => {
-    selection.abort();
-    browsing?.request.abort();
-    confirming?.request.abort();
+    if (requests.size === 0) selection.abort();
+    for (const {request} of requests) request.abort();
     dialog.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   }, {once: true});

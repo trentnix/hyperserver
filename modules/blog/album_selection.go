@@ -33,8 +33,8 @@ func (m *module) checkAlbumSelection(w http.ResponseWriter, r *http.Request) {
 	}
 	data := albumSelection{IDs: ids}
 	for _, id := range ids {
-		image, err := m.images.OpenVariant(r.Context(), id, displayImage)
-		if errors.Is(err, errNotFound) || errors.Is(err, errImageNotOptimized) {
+		err := m.checkSelectableImage(r.Context(), id)
+		if errors.Is(err, errNotFound) {
 			data.Missing = append(data.Missing, id)
 			continue
 		}
@@ -42,13 +42,6 @@ func (m *module) checkAlbumSelection(w http.ResponseWriter, r *http.Request) {
 			m.storageError(w, r, err)
 			return
 		}
-		image.Content.Close()
 	}
-	body, err := m.views["albumSelection"].RenderPartial(r, data)
-	if err != nil {
-		m.app.ContentManager.HandleError(w, r, "Unable to check the selected photos.", err, http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(body))
+	m.writeEditorPartial(w, r, "albumSelection", http.StatusOK, data)
 }
