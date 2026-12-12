@@ -8,10 +8,16 @@
   };
   const set = (input, value) => { input.value = value; input.dispatchEvent(new Event('input', {bubbles: true})); };
   const refresh = async (section, accept = true) => {
-    section.querySelector('[data-video-fetch]').click();
+    const button = section.querySelector('[data-video-fetch]');
+    button.click();
     const confirmation = () => document.querySelector('dialog[open] [data-confirm-' + (accept ? 'accept' : 'cancel') + ']');
     await wait(confirmation);
-    confirmation().click();
+    if (accept) confirmation().click();
+    else {
+      const declined = new Promise(resolve => button.addEventListener('htmx:finally:request', resolve, {once: true}));
+      confirmation().click();
+      await declined;
+    }
   };
   const holdRequest = (button, check) => {
     let release;
@@ -120,7 +126,7 @@
         if (videoFirst) {
           releaseVideo()();
           await videoFinished;
-          assert(dialog.open && !section.querySelector('[data-video-details-result]'), 'A canceled lookup must not swap into the editor while Done is pending.');
+          assert(dialog.open && !section.querySelector('[data-metadata-result]'), 'A canceled lookup must not swap into the editor while Done is pending.');
           await wait(() => !fetchButton.disabled);
           fetchButton.click();
           assert(!document.querySelector('.editor-confirmation[open]'), 'Retry must not open a replacement prompt while Done is pending.');

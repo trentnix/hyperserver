@@ -279,7 +279,9 @@ const uploads = new WeakMap();
 export const uploadStorageFull = form => form.hasAttribute('data-upload-storage-full');
 
 export function updateUploadStorage(form, response) {
-  if (response.headers.get('Upload-Storage-Full') === 'true') form.setAttribute('data-upload-storage-full', '');
+  if (response.headers.get('Upload-Storage-Full') !== 'true' || uploadStorageFull(form)) return;
+  form.setAttribute('data-upload-storage-full', '');
+  disableStorageUploads(form);
 }
 
 function disableStorageUploads(root) {

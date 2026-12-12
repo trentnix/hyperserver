@@ -77,19 +77,17 @@
       }
       if (kind === 'link-preview') {
         let metadataOnly;
-        const fetchOriginal = window.fetch;
-        window.fetch = (path, options) => {
-          if (path !== '/post/link-preview') return fetchOriginal(path, options);
-          metadataOnly = options.body.get('image') === 'false';
-          return Promise.resolve(new Response(JSON.stringify({link: {url: options.body.get('url'), title: 'Preview title'}}), {headers: {'Content-Type': 'application/json'}}));
-        };
+        const button = panel.querySelector('[data-link-fetch]');
+        button.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+          metadataOnly = ctx.request.body.get('image') === 'false';
+        }, {once: true});
         const url = panel.querySelector('input[type="url"]');
-        url.value = 'https://example.test/article';
+        url.value = 'http://example.test/article';
         url.dispatchEvent(new Event('input', {bubbles: true}));
-        panel.querySelector('[data-link-fetch]').click();
-        await waitForComponent(() => panel.querySelector('[data-link-status]').textContent.includes('Preview ready'), 'link preview details');
-        assert(metadataOnly, 'Link previews must fetch text details without importing an image.');
-        window.fetch = fetchOriginal;
+        button.click();
+        await waitForComponent(() => panel.querySelector('[data-metadata-status]').textContent.includes('Preview ready'), 'link preview details');
+        const preview = JSON.parse(panel.querySelector('textarea[name="link"]').value);
+        assert(metadataOnly && preview.title === 'An interesting article' && !preview.imageID, 'Link previews must fetch text details without importing an image.');
       }
       form.querySelector('[data-component-cancel]').click();
       await waitForComponent(() => !form.querySelector('.component-dialog[open]'), 'closed settings');

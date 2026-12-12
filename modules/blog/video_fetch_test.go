@@ -83,7 +83,7 @@ func TestVideoDetailsFragment(t *testing.T) {
 		body := w.Body.String()
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
 			!strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") ||
-			w.Header().Get("HX-Redirect") != "" || !strings.HasPrefix(body, "<div data-video-details-result") {
+			w.Header().Get("HX-Redirect") != "" || !strings.HasPrefix(body, "<div data-video-details-result data-metadata-result") {
 			t.Fatalf("expected an uncached editor fragment, got %v: %s", w.Header(), body)
 		}
 		for _, fragment := range want {
@@ -92,7 +92,7 @@ func TestVideoDetailsFragment(t *testing.T) {
 			}
 		}
 		if strings.Contains(body, "<script>") || status != http.StatusOK &&
-			(!strings.Contains(body, `class="form-error" role="alert"`) || strings.Contains(body, "data-video-details-values")) {
+			(!strings.Contains(body, `class="form-error" role="alert"`) || strings.Contains(body, "data-metadata-values")) {
 			t.Fatalf("unexpected video details in response: %s", body)
 		}
 	}
@@ -101,9 +101,10 @@ func TestVideoDetailsFragment(t *testing.T) {
 	h.login(t)
 	check(http.StatusForbidden, `href="/auth/request/verify" target="_blank"`)
 	h.verify(t)
-	check(http.StatusOK, `data-title="&#34;&lt;script&gt; &amp; title"`, `data-caption="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`, "Video details fetched.")
+	check(http.StatusOK, `data-title="&#34;&lt;script&gt; &amp; title"`, `data-description="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`,
+		`data-video-details-values data-caption="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`, "Video details fetched.")
 	fields.Set("url", "https://youtu.be/ddddddddddd")
-	check(http.StatusOK, `data-title="Title only"`, `data-caption=""`, "No description was available.")
+	check(http.StatusOK, `data-title="Title only"`, `data-description=""`, "No description was available.")
 	fields.Set("url", "https://example.test/video")
 	check(http.StatusUnprocessableEntity, "Enter a YouTube or Vimeo video URL.")
 }

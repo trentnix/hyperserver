@@ -12,6 +12,7 @@
       assert(document.querySelector('.post-heading h1')?.textContent === 'Editor without HTMX', 'The native save must persist the draft.');
       assert(document.querySelector('.web-embed')?.textContent.includes('Native embed'), 'The native save must preserve the embed.');
       assert(document.querySelector('.video-component h3')?.textContent === 'Native video', 'The native save must preserve manually entered video details.');
+      assert(document.querySelector('.link-preview-title')?.textContent === 'Native link', 'The native save must preserve manually entered link details.');
       await report('PASS');
       return;
     }
@@ -35,10 +36,25 @@
 
     const video = await add('video');
     assert(!visible(video.querySelector('[data-video-fetch]')), 'Video must hide its unavailable fetch button.');
+    const source = video.querySelector('textarea[name="video"]');
+    const sourceError = video.querySelector('[data-video-source-error]');
+    source.value = '{';
+    source.dispatchEvent(new Event('change', {bubbles: true}));
+    assert(visible(source) && visible(sourceError), 'The invalid Video source and its explanation must remain visible without HTMX.');
+    source.value = '';
+    source.dispatchEvent(new Event('change', {bubbles: true}));
+    assert(!visible(source) && !visible(sourceError), 'Correcting the source must restore the Video controls and clear the error.');
     set(video.querySelector('#video-url'), 'https://youtu.be/M7lc1UVf-VE');
     set(video.querySelector('#video-title'), 'Native video');
     await closeComponentSettings(form);
     assert(componentRowIn(form, 'video'), 'Video settings must still apply locally.');
+
+    const link = await add('link-preview');
+    assert(!visible(link.querySelector('[data-link-fetch]')), 'Link Preview must hide its unavailable fetch button.');
+    set(link.querySelector('#link-url'), 'https://example.test/article');
+    set(link.querySelector('#link-title'), 'Native link');
+    await closeComponentSettings(form);
+    assert(componentRowIn(form, 'link-preview'), 'Link settings must still apply locally.');
 
     const social = await add('social-post');
     const url = social.querySelector('[data-social-post-field="url"]');

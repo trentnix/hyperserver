@@ -59,6 +59,22 @@
 
 {{ define "blog.editorSignIn" }}<a data-editor-feedback-sign-in href="{{ . }}" target="_blank" rel="noopener" hx-boost="false">Sign in again</a>{{ end }}
 
+{{ define "blog.metadataPreview" -}}
+<div {{ if .Data.Video }}data-video-details-result {{ end }}data-metadata-result{{ if or .Data.VerifyURL .Data.Feedback.Error }} class="form-error" role="alert"{{ end }}>
+  {{- with .Data -}}
+    {{- if .VerifyURL -}}
+      <a href="{{ .VerifyURL }}" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and try again.
+    {{- else if .Feedback.Error -}}
+      {{ template "blog.editorFeedbackText" .Feedback }}
+    {{- else -}}
+      {{- /* Preserve the Video response attributes used by editors already open during deployment. */ -}}
+      <template data-metadata-values{{ if .Video }} data-video-details-values data-caption="{{ .Details.Description }}"{{ end }} data-title="{{ .Details.Title }}" data-description="{{ .Details.Description }}"
+        data-site-name="{{ .Details.SiteName }}" data-image-id="{{ .Details.ImageID }}"{{ if .KeepImage }} data-keep-image="true"{{ end }}{{ with .KeptImageMessage }} data-kept-image-message="{{ . }}"{{ end }}></template>{{ .Message }}
+    {{- end -}}
+  {{- end -}}
+</div>
+{{- end }}
+
 {{ define "blog.componentStatus" }}
 <span class="component-unsaved" data-component-unsaved title="Save to apply these changes." hidden>Unsaved changes</span>
 {{ end }}

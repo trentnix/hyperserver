@@ -17,6 +17,7 @@ func TestBrowserFullUploadStorage(t *testing.T) {
 				scriptFile: "testdata/upload-quota.js", startPath: path, authenticated: true,
 				setup: func(t *testing.T) *harness {
 					h := usersHarness(t)
+					installLinkFixture(t, h.blog)
 					h.blog.settings.FileStorageLimitMiB = 1
 					testDownload(t, h, "Existing document.pdf", "%PDF-1.4\n%%EOF")
 					store := h.blog.downloads.(*fileDownloadStore)

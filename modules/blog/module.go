@@ -248,7 +248,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"embedFrame",
 		"embedPreview",
 		"socialPreviewFeedback",
-		"videoDetails",
+		"metadataPreview",
 		"writingPreview",
 		"componentSettingsError",
 		"users",

@@ -288,33 +288,38 @@ func (m *module) fetchLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *module) fetchVideoDetails(w http.ResponseWriter, r *http.Request) {
-	w.Header().Add("Vary", htmx.HeaderRequest)
 	m.fetchPreview(w, r, true)
 }
 
-type videoDetailsData struct {
-	Feedback           editorFeedback
-	Video              postVideo
-	Message, VerifyURL string
+type metadataPreviewData struct {
+	Feedback                             editorFeedback
+	Details                              postLink
+	Message, VerifyURL, KeptImageMessage string
+	KeepImage, Video                     bool
 }
 
 func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool) {
-	fragment := video && htmx.IsHtmxRequest(r)
+	w.Header().Add("Vary", htmx.HeaderRequest)
+	fragment := htmx.IsHtmxRequest(r)
 	feedback := func(status int, code, message string) {
 		if !fragment {
 			writeMediaError(w, r, status, code, message)
 			return
 		}
-		data := videoDetailsData{Feedback: editorFeedback{Error: message}}
+		data := metadataPreviewData{Feedback: editorFeedback{Error: message}, Video: video}
 		switch code {
 		case "authentication_required":
 			data.Feedback.SignInURL = loginURL
 		case "verification_required":
 			data.VerifyURL = "/auth/request/verify"
 		case "access_denied":
-			data.Feedback.Error = "This account cannot fetch video details."
+			if video {
+				data.Feedback.Error = "This account cannot fetch video details."
+			} else {
+				data.Feedback.Error = "This account cannot fetch link previews."
+			}
 		}
-		m.writeEditorPartial(w, r, "videoDetails", status, data)
+		m.writeEditorPartial(w, r, "metadataPreview", status, data)
 	}
 	fail := func(status int, message string) { feedback(status, "", message) }
 	account, permission, ok := m.mediaActorWithFeedback(w, r, feedback)
@@ -383,7 +388,7 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 			if message == "" {
 				message = "Video details fetched."
 			}
-			m.writeEditorPartial(w, r, "videoDetails", http.StatusOK, videoDetailsData{Video: details, Message: message})
+			m.writeEditorPartial(w, r, "metadataPreview", http.StatusOK, metadataPreviewData{Details: link, Message: message, Video: true})
 			return
 		}
 		writeJSON(w, r, http.StatusOK, struct {
@@ -392,7 +397,8 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 		}{details, warning})
 		return
 	}
-	if imageURL != "" && r.PostForm.Get("image") != "false" {
+	metadataOnly := r.PostForm.Get("image") == "false"
+	if imageURL != "" && !metadataOnly {
 		if m.uploadStorageFull(r) {
 			reportFullUploadStorage(w, true)
 			warning = "Upload storage is full. You can save the link preview without an image."
@@ -408,6 +414,16 @@ func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool
 				warning = "The preview image couldn't be imported. The card can be saved without it."
 			}
 		}
+	}
+	if fragment {
+		preview := metadataPreviewData{Details: link, KeepImage: metadataOnly, Message: "Preview ready. Edit the details or save."}
+		if warning != "" {
+			preview.Message = warning
+			preview.KeepImage = true
+			preview.KeptImageMessage = "Preview details refreshed. Your existing image was kept."
+		}
+		m.writeEditorPartial(w, r, "metadataPreview", http.StatusOK, preview)
+		return
 	}
 	writeJSON(w, r, http.StatusOK, struct {
 		Link    postLink `json:"link"`

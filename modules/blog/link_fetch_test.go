@@ -278,6 +278,9 @@ func installLinkFixture(t *testing.T, m *module) {
 		case "/bad-image":
 			w.Header().Set("Content-Type", "text/html")
 			io.WriteString(w, `<title>Still usable</title><meta property="og:image" content="http://blocked.test/private.png">`)
+		case "/escaped":
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, `<title>&quot;&lt;article&gt; &amp; notes</title>`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -337,6 +340,55 @@ func TestLinkFetchEndpoint(t *testing.T) {
 		h.request("POST", "/post/link-preview", fields, false)
 	}
 	requireStatus(t, h.request("POST", "/post/link-preview", fields, false), http.StatusTooManyRequests)
+}
+
+func TestLinkPreviewFragment(t *testing.T) {
+	h := newHarness(t)
+	installLinkFixture(t, h.blog)
+	fields := url.Values{"url": {"http://example.test/article"}}
+	request := func(status int, want ...string) string {
+		t.Helper()
+		w := h.request(http.MethodPost, "/post/link-preview", fields, true)
+		requireStatus(t, w, status)
+		body := w.Body.String()
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") ||
+			w.Header().Get("HX-Redirect") != "" || !strings.HasPrefix(body, "<div data-metadata-result") {
+			t.Fatalf("expected an uncached editor fragment, got %v: %s", w.Header(), body)
+		}
+		for _, fragment := range want {
+			if !strings.Contains(body, fragment) {
+				t.Fatalf("missing %q in %s", fragment, body)
+			}
+		}
+		return body
+	}
+	request(http.StatusUnauthorized, `role="alert"`, `href="/login" target="_blank"`)
+	h.register(t)
+	h.login(t)
+	request(http.StatusForbidden, `role="alert"`, `href="/auth/request/verify" target="_blank"`)
+	h.verify(t)
+	fields.Set("image", "false")
+	request(http.StatusOK, `data-title="An interesting article"`, `data-site-name="Example publication"`, `data-image-id=""`, `data-keep-image="true"`)
+	files, err := h.blog.imageFiles(t.Context())
+	if err != nil || len(files) != 0 {
+		t.Fatal("metadata-only requests must not store a thumbnail", files, err)
+	}
+	fields.Del("image")
+	body := request(http.StatusOK, `data-title="An interesting article"`, "Preview ready.")
+	_, image, _ := strings.Cut(body, `data-image-id="`)
+	id, _, _ := strings.Cut(image, `"`)
+	if !validImageID(id) || strings.Contains(body, "data-keep-image") {
+		t.Fatalf("expected a replacement thumbnail: %s", body)
+	}
+	fields.Set("url", "http://example.test/escaped")
+	request(http.StatusOK, `data-title="&#34;&lt;article&gt; &amp; notes"`)
+	fields.Set("url", "http://example.test/bad-image")
+	request(http.StatusOK, `data-title="Still usable"`, `data-image-id=""`, `data-keep-image="true"`, "couldn&#39;t be imported")
+	fields.Set("url", "http://example.test/missing")
+	if body = request(http.StatusUnprocessableEntity, `role="alert"`, "enter the details yourself"); strings.Contains(body, "data-metadata-values") {
+		t.Fatalf("an error must not supply replacement values: %s", body)
+	}
 }
 
 func TestLinkThumbnailRespectsUploadQuota(t *testing.T) {

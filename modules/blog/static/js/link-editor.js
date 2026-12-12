@@ -1,6 +1,7 @@
 import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
 import {openMediaLibrary, uploadImage, runFormUpload, setMediaStatus, showUploadFailure, uploadStorageFull, updateUploadStorage} from './media.js';
 import {markField} from './forms.js';
+import {bindMetadataFetch} from './metadata-fetch.js';
 
 const initialized = new WeakSet();
 const imageID = /^[a-f0-9]{64}\.(png|jpeg|gif)$/;
@@ -33,35 +34,49 @@ function initialize(root) {
     const uploadButton = controls.querySelector('[data-link-upload]');
     const removeImage = controls.querySelector('[data-link-remove-image]');
     let link = {};
-    let request;
-    const lifetime = new AbortController();
+    const hasDetails = () => link.title || link.description || link.siteName || link.imageID;
+    const fetchPreview = bindMetadataFetch(section, {
+      url: fields.url, source,
+      confirmation: () => hasDetails() ? {
+        title: 'Replace preview details?',
+        message: uploadStorageFull(form) ? 'Fetching again replaces the title, description, and site name. Your image and post text stay as they are.' :
+          'Fetching again replaces the title, description, site name, and image. Your post text stays as it is.',
+        action: 'Replace details', cancel: 'Keep editing'
+      } : null,
+      parameters: () => uploadStorageFull(form) ? {image: 'false'} : {},
+      onResponse: response => updateUploadStorage(form, response),
+      apply: ({title, description, siteName, imageId, keepImage, keptImageMessage}, feedback) => {
+        const retained = !imageId && keepImage && link.imageID;
+        link = {url: link.url, title, description, siteName, imageID: retained || imageId, hideImage: Boolean(retained && link.hideImage)};
+        for (const [key, input] of Object.entries(fields)) input.value = link[key] || '';
+        serialize();
+        render();
+        if (retained && keptImageMessage) feedback.querySelector('[data-metadata-result]').textContent = keptImageMessage;
+      },
+      retry: 'Retry preview',
+      failure: 'Unable to fetch this preview. Try again or enter the details yourself.'
+    });
     for (const [key, input] of Object.entries(fields)) {
       input.addEventListener('input', () => {
+        fetchPreview.clear();
         link[key] = input.value;
         markField(input, false);
         serialize();
         render();
       });
     }
-    fetchButton.addEventListener('click', () => {
-      if (!fields.url.reportValidity()) return;
-      if (link.title || link.description || link.siteName || link.imageID) {
-        const message = uploadStorageFull(form) ? 'Fetching again replaces the title, description, and site name. Your image and post text stay as they are.' :
-          'Fetching again replaces the title, description, site name, and image. Your post text stays as it is.';
-        window.blogConfirm({title: 'Replace preview details?', message, action: 'Replace details', cancel: 'Keep editing'}, fetchPreview);
-      } else fetchPreview();
-    });
-    showImage.addEventListener('change', () => { link.hideImage = !showImage.checked; serialize(); render(); });
+    showImage.addEventListener('change', () => { fetchPreview.clear(); link.hideImage = !showImage.checked; serialize(); render(); });
     uploadButton.addEventListener('click', () => uploadInput.click());
     uploadButton.disabled = uploadInput.disabled = uploadStorageFull(form);
     uploadInput.addEventListener('change', () => {
       const file = uploadInput.files[0];
       uploadInput.value = '';
-      if (!file || uploadStorageFull(form)) return;
+      if (!file || uploadInput.matches(':disabled') || uploadStorageFull(form)) return;
       runFormUpload(form, async () => {
         try {
           const path = await uploadImage(file, form);
           if (!section.isConnected) return;
+          fetchPreview.clear();
           link.imageID = path.split('/').pop();
           link.hideImage = false;
           serialize(); render();
@@ -71,10 +86,11 @@ function initialize(root) {
     });
     controls.querySelector('[data-link-browse]')?.addEventListener('click', () => openMediaLibrary(path => {
       if (!section.isConnected) return;
+      fetchPreview.clear();
       link.imageID = path.split('/').pop(); link.hideImage = false;
       serialize(); render();
     }));
-    removeImage.addEventListener('click', () => { delete link.imageID; delete link.hideImage; serialize(); render(); });
+    removeImage.addEventListener('click', () => { fetchPreview.clear(); delete link.imageID; delete link.hideImage; serialize(); render(); });
 
     function serialize() {
       source.value = Object.values(link).some(value => value) ? JSON.stringify(link) : '';
@@ -82,7 +98,7 @@ function initialize(root) {
     }
 
     function render() {
-      fetchButton.textContent = link.title ? 'Refresh preview' : 'Fetch preview';
+      fetchButton.textContent = hasDetails() ? 'Refresh preview' : 'Fetch preview';
       toggle.hidden = removeImage.hidden = !link.imageID;
       showImage.checked = !link.hideImage;
       let destination;
@@ -105,7 +121,7 @@ function initialize(root) {
     }
 
     function read() {
-      request?.abort();
+      fetchPreview.reset();
       try {
         const next = source.value.trim() ? JSON.parse(source.value) : {};
         if (!validSource(next)) throw new Error();
@@ -127,45 +143,6 @@ function initialize(root) {
       setMediaStatus(status, '');
     }
 
-    async function fetchPreview() {
-      if (!section.isConnected || form.dataset.uploading) return;
-      const before = source.value;
-      const url = fields.url.value.trim();
-      request?.abort();
-      request = new AbortController();
-      const active = request;
-      await runFormUpload(form, async () => {
-        setMediaStatus(status, 'Fetching preview…');
-        try {
-          const body = new URLSearchParams({url});
-          const metadataOnly = uploadStorageFull(form);
-          if (metadataOnly) body.set('image', 'false');
-          const response = await fetch('/post/link-preview', {method: 'POST', body, signal: active.signal, redirect: 'error'});
-          updateUploadStorage(form, response);
-          if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('Unable to fetch this preview. You can enter the details yourself.');
-          const result = await response.json();
-          if (!response.ok) throw Object.assign(new Error(result.error || 'Unable to fetch this preview.'), {code: result.code});
-          if (!validSource(result.link) || new URL(result.link.url).href !== new URL(url).href) throw new Error('Unable to read the preview. You can enter the details yourself.');
-          if (!section.isConnected || active.signal.aborted) return;
-          if (source.value !== before) { setMediaStatus(status, 'Your details changed while the preview loaded. Fetch again to replace them.'); return; }
-          const keepImage = !result.link.imageID && link.imageID && (metadataOnly || result.warning);
-          if (keepImage) {
-            result.link.imageID = link.imageID;
-            result.link.hideImage = link.hideImage;
-          }
-          link = result.link;
-          serialize(); read();
-          setMediaStatus(status, keepImage && result.warning ? 'Preview details refreshed. Your existing image was kept.' : result.warning || 'Preview ready. Edit the details or save.');
-        } catch (error) {
-          if (section.isConnected && !active.signal.aborted) {
-            showUploadFailure(status, error, fetchPreview);
-            const retry = status.querySelector('[data-upload-retry]');
-            if (retry) retry.textContent = 'Retry preview';
-          }
-        }
-      });
-    }
-
     source.addEventListener('change', read);
     registerComponent(section, {
       label: () => fields.title.value,
@@ -175,9 +152,6 @@ function initialize(root) {
       restore: copy => { source.value = copy; read(); },
       focus: () => (source.hidden ? fields.url : source).focus()
     });
-    document.addEventListener('htmx:before:cleanup', event => {
-      if (event.target.contains?.(form)) { request?.abort(); lifetime.abort(); }
-    }, {signal: lifetime.signal});
     read();
   });
 }

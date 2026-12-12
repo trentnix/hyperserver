@@ -6,7 +6,14 @@
     <textarea id="post-link" name="link" rows="3" aria-describedby="link-help">{{ .Source }}</textarea>
     <fieldset data-link-controls data-component-fields hidden disabled>
       <label>URL<input id="link-url" data-link-field="url" type="url" maxlength="2048" placeholder="https://example.com/article" required></label>
-      <button type="button" class="button-secondary" data-link-fetch>Fetch preview</button>
+      <button type="button" class="button-secondary" data-link-fetch data-metadata-fetch hx-post="/post/link-preview"
+        hx-target="next [data-metadata-status]" hx-swap="innerHTML show:none settle:0"
+        hx-sync="closest dialog:drop" hx-disable="this, next [data-link-upload-controls]" hx-indicator="next .metadata-fetch-feedback"
+        hx-config='{"timeout":10000,"redirect":"error"}'>Fetch preview</button>
+      <div class="metadata-fetch-feedback">
+        <div data-metadata-loading role="status">Fetching preview…</div>
+        <div data-metadata-status aria-live="polite"></div>
+      </div>
       <div class="link-editor-preview" data-link-preview aria-label="Card preview" hidden>
         <a class="link-preview-card" target="_blank" rel="noopener" hx-boost="false">
           <span class="link-preview-details"><span class="link-preview-domain"></span><strong class="link-preview-title"></strong><span class="link-preview-description" hidden></span><span class="link-preview-site" hidden></span></span>
@@ -17,8 +24,10 @@
       <label>Description (optional)<textarea id="link-description" data-link-field="description" rows="2" maxlength="1000"></textarea></label>
       <label>Site name (optional)<input id="link-siteName" data-link-field="siteName" maxlength="200"></label>
       <div class="link-image-controls">
-        <button type="button" class="button-secondary" data-link-upload>Upload image</button>
-        <input type="file" data-link-file accept="image/png,image/jpeg,image/gif" hidden>
+        <fieldset data-link-upload-controls>
+          <button type="button" class="button-secondary" data-link-upload>Upload image</button>
+          <input type="file" data-link-file accept="image/png,image/jpeg,image/gif" hidden>
+        </fieldset>
         {{ if not .NoLibrary }}<button type="button" class="button-secondary" data-link-browse>Choose image</button>{{ end }}
         <label class="link-image-toggle" data-link-image-toggle hidden><input type="checkbox" checked>Show image</label>
         <button type="button" class="button-secondary" data-link-remove-image hidden>Remove image</button>
