@@ -78,8 +78,29 @@
       assert(form.elements.pdf.value === saved, 'A failed replacement must keep the original PDF and its settings.');
       const data = new DataTransfer();
       data.items.add(new File([Uint8Array.from(atob(testPDFData), char => char.charCodeAt(0)), '\n% Replacement copy\n'], 'uploaded-preview.pdf', {type: 'application/pdf'}));
+      const source = section.querySelector('[data-single-file-upload]');
+      const status = section.querySelector('[data-downloads-status]');
+      await fetch('/auth/logout', {method: 'POST', redirect: 'manual'});
       upload.files = data.files;
       upload.dispatchEvent(new Event('change', {bubbles: true}));
+      await wait(() => !form.dataset.uploading && status.querySelector('[data-editor-feedback-sign-in]'));
+      const signIn = status.querySelector('[data-editor-feedback-sign-in]');
+      assert(signIn.target === '_blank' && form.elements.pdf.value === saved && !upload.files.length, 'Signed-out upload must preserve the draft and keep a retry without reopening the file picker.');
+      const login = await fetch(signIn.href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
+      assert(login.type === 'opaqueredirect', 'Signing back in must succeed.');
+      let release;
+      source.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+        assert(ctx.request.action === '/post/files/upload?kind=pdf' && [...ctx.request.body.keys()].join(',') === 'file' &&
+          ctx.request.body.get('file').name === 'uploaded-preview.pdf', 'HTMX must retry only the selected PDF, without post fields.');
+        const send = ctx.fetch;
+        ctx.fetch = (...args) => new Promise(resolve => { release = () => resolve(send(...args)); });
+      }, {once: true});
+      status.querySelector('[data-upload-retry]').click();
+      await wait(() => release);
+      const dialog = section.closest('dialog');
+      assert(form.dataset.uploading && dialog.querySelector('[data-component-done]').disabled && form.querySelector('button[type="submit"]').disabled &&
+        form.elements.pdf.value === saved, 'An in-flight upload must block Done and Save and keep the current PDF.');
+      release();
       await wait(() => !form.dataset.uploading && form.elements.pdf.value !== saved);
       const replacement = JSON.parse(form.elements.pdf.value)[0];
       const original = JSON.parse(saved)[0];

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -152,25 +153,69 @@ func (m *module) mediaActorWithFeedback(w http.ResponseWriter, r *http.Request, 
 	return account, permission, true
 }
 
+type fileUploadFeedback struct {
+	Entry         postDownload
+	Feedback      editorFeedback
+	Message       string
+	Verify, Retry bool
+}
+
 func (m *module) uploadDownload(w http.ResponseWriter, r *http.Request) {
-	account, permission, ok := m.mediaActor(w, r)
+	w.Header().Add("Vary", htmx.HeaderRequest)
+	fragment := htmx.IsHtmxRequest(r)
+	respond := func(status int, code, message string) {
+		if !fragment {
+			writeMediaError(w, r, status, code, message)
+			return
+		}
+		data := fileUploadFeedback{Feedback: editorFeedback{Error: message}, Verify: code == "verification_required"}
+		if code == "authentication_required" {
+			data.Feedback.SignInURL = loginURL
+		}
+		data.Retry = data.Verify || data.Feedback.SignInURL != "" || status == http.StatusTooManyRequests || status >= 500
+		m.writeEditorPartial(w, r, "fileUploadFeedback", status, data)
+	}
+	account, permission, ok := m.mediaActorWithFeedback(w, r, respond)
 	if !ok {
 		return
 	}
+	var extension string
+	switch r.URL.Query().Get("kind") {
+	case "pdf":
+		extension = ".pdf"
+	case "mp3":
+		extension = ".mp3"
+	case "":
+		if fragment {
+			respond(http.StatusBadRequest, "", "Choose a PDF or MP3 to upload.")
+			return
+		}
+	default:
+		respond(http.StatusBadRequest, "", "Choose a PDF or MP3 to upload.")
+		return
+	}
 	if !m.downloadUploadMu.TryLock() {
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "Another file is uploading. Try again shortly."})
+		respond(http.StatusTooManyRequests, "", "Another file is uploading. Try again shortly.")
 		return
 	}
 	defer m.downloadUploadMu.Unlock()
-	entry, status, err := m.storeDownload(w, r, account.ID, permission)
+	entry, status, err := m.storeDownload(w, r, account.ID, permission, extension)
 	if err != nil {
-		writeJSON(w, r, status, map[string]string{"error": err.Error()})
+		respond(status, "", err.Error())
+		return
+	}
+	if fragment {
+		message := "MP3 uploaded."
+		if extension == ".pdf" {
+			message = "PDF ready. Save to apply changes."
+		}
+		m.writeEditorPartial(w, r, "fileUploadFeedback", http.StatusOK, fileUploadFeedback{Entry: entry, Message: message})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, entry)
 }
 
-func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID string, permission role) (postDownload, int, error) {
+func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID string, permission role, requiredExtension string) (postDownload, int, error) {
 	failed := func(err error) (postDownload, int, error) {
 		logger.LogRequestError(r, err)
 		return postDownload{}, http.StatusInternalServerError, errors.New("Unable to save the file. Retry the upload.")
@@ -190,6 +235,13 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 	files := r.MultipartForm.File["file"]
 	if len(files) != 1 || len(r.MultipartForm.File) != 1 || files[0].Size > maxDownloadBytes {
 		return postDownload{}, http.StatusUnprocessableEntity, contentError("Choose one PDF, ZIP, text, or MP3 file of at most 32 MiB.")
+	}
+	if requiredExtension != "" && !strings.HasSuffix(strings.ToLower(files[0].Filename), requiredExtension) {
+		message := "Choose an MP3 file."
+		if requiredExtension == ".pdf" {
+			message = "Choose a PDF file."
+		}
+		return postDownload{}, http.StatusUnprocessableEntity, contentError(message)
 	}
 	file, err := files[0].Open()
 	if err != nil {

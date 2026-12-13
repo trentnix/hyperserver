@@ -13,6 +13,7 @@
       assert(document.querySelector('.web-embed')?.textContent.includes('Native embed'), 'The native save must preserve the embed.');
       assert(document.querySelector('.video-component h3')?.textContent === 'Native video', 'The native save must preserve manually entered video details.');
       assert(document.querySelector('.link-preview-title')?.textContent === 'Native link', 'The native save must preserve manually entered link details.');
+      assert(document.querySelector('.post-body .pdf-preview'), 'The native save must preserve the uploaded PDF.');
       await report('PASS');
       return;
     }
@@ -55,6 +56,16 @@
     set(link.querySelector('#link-title'), 'Native link');
     await closeComponentSettings(form);
     assert(componentRowIn(form, 'link-preview'), 'Link settings must still apply locally.');
+
+    const pdf = await add('pdf-preview');
+    assert(visible(pdf.querySelector('[data-download-upload]')) && !visible(pdf.querySelector('[data-download-browse]')), 'Without HTMX, PDF upload must remain available while library browsing is hidden.');
+    const files = new DataTransfer();
+    files.items.add(new File(['%PDF-1.4\n%%EOF'], 'Native upload.pdf', {type: 'application/pdf'}));
+    const input = pdf.querySelector('[data-download-files]');
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    await waitForComponent(() => pdf.querySelector('[data-download-name]')?.value === 'Native upload.pdf' && !form.dataset.uploading, 'native PDF upload');
+    await closeComponentSettings(form);
 
     const social = await add('social-post');
     const url = social.querySelector('[data-social-post-field="url"]');

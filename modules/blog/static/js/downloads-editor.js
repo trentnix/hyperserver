@@ -2,6 +2,7 @@ import {runFormUpload, setMediaStatus, showUploadFailure, uploadStorageFull} fro
 import {markField} from './forms.js';
 import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
 import {requestFiles, validEntry, openFileLibrary, sizeLabel} from './file-picker.js';
+import {bindSingleFileUpload} from './single-file-upload.js';
 
 const initialized = new WeakSet();
 
@@ -26,6 +27,7 @@ function initialize(root) {
     let entries = [];
     let removed = [];
     const rows = new WeakMap();
+    const clearUpload = pdfOnly ? bindSingleFileUpload(section, {input, button: uploadButton, status, apply: add}) : null;
 
     function serialize() {
       source.value = entries.length ? JSON.stringify(entries) : '';
@@ -136,6 +138,7 @@ function initialize(root) {
     }
 
     function read() {
+      clearUpload?.();
       try {
         const next = source.value.trim() ? JSON.parse(source.value) : [];
         if (!Array.isArray(next) || next.length > maxFiles || !next.every(accepts) || new Set(next.map(entry => entry.id)).size !== next.length) throw new Error();
@@ -176,7 +179,7 @@ function initialize(root) {
 
     async function upload(files) {
       if (!section.isConnected || form.dataset.uploading || uploadStorageFull(form)) return;
-      if (files.length + (pdfOnly ? 0 : entries.length) > maxFiles) { setMediaStatus(status, limitMessage, true); return; }
+      if (files.length + entries.length > maxFiles) { setMediaStatus(status, limitMessage, true); return; }
       await runFormUpload(form, async () => {
         const failed = [];
         let lastError;
@@ -188,7 +191,6 @@ function initialize(root) {
           }
           setMediaStatus(status, `Uploading ${index + 1} of ${files.length}: ${files[index].name}`);
           try {
-            if (pdfOnly && !files[index].name.toLowerCase().endsWith('.pdf')) throw new Error('Choose a PDF file.');
             if (files[index].size > 33554432) throw new Error('Choose a file of at most 32 MiB.');
             const data = new FormData();
             data.append('file', files[index]);
@@ -204,34 +206,40 @@ function initialize(root) {
             }
           }
         }
-        if (!failed.length) { setMediaStatus(status, pdfOnly ? 'PDF ready. Save to apply changes.' : 'Files added. Save to apply changes.'); return; }
+        if (!failed.length) { setMediaStatus(status, 'Files added. Save to apply changes.'); return; }
         if (uploadStorageFull(form)) {
           setMediaStatus(status, 'Not added: ' + failed.map(file => file.name).join(', '));
           return;
         }
         const retry = () => upload(failed);
-        showUploadFailure(status, lastError, retry, pdfOnly ? 'Your edits are preserved.' : 'Files already added and your edits are preserved.');
+        showUploadFailure(status, lastError, retry, 'Files already added and your edits are preserved.');
         const errors = section.querySelector('[data-download-upload-errors]').content.firstElementChild.cloneNode(true);
         errors.textContent = 'Not added: ' + failed.map(file => file.name).join(', ');
         status.append(errors);
         if (!status.querySelector('[data-upload-retry]')) {
           const retryButton = document.getElementById('upload-retry-template').content.firstElementChild.cloneNode(true);
-          retryButton.textContent = pdfOnly ? 'Retry upload' : 'Retry remaining uploads';
+          retryButton.textContent = 'Retry remaining uploads';
           retryButton.addEventListener('click', retry);
           status.append(retryButton);
         }
       });
     }
 
-    uploadButton.addEventListener('click', () => input.click());
-    input.addEventListener('change', event => {
-      const files = [...event.target.files];
-      event.target.value = '';
-      if (files.length) upload(files);
-    });
-    browseButton.addEventListener('click', () => openFileLibrary(entries, add, status, form, {maxFiles, extension: pdfOnly ? 'pdf' : ''}));
+    if (!pdfOnly) {
+      uploadButton.addEventListener('click', () => input.click());
+      input.addEventListener('change', () => {
+        const files = [...input.files];
+        input.value = '';
+        if (files.length) upload(files);
+      });
+    }
+    browseButton.addEventListener('click', () => openFileLibrary(entries, values => {
+      add(values);
+      clearUpload?.();
+    }, status, form, {maxFiles, extension: pdfOnly ? 'pdf' : ''}));
     section.querySelector('[data-download-undo]').addEventListener('click', () => {
       if (form.dataset.uploading || !removed.length || !pdfOnly && entries.length >= maxFiles) return;
+      clearUpload?.();
       const value = removed.pop();
       if (pdfOnly) entries = [value.entry];
       else entries.splice(Math.min(value.index, entries.length), 0, value.entry);

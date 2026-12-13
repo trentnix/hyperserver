@@ -61,8 +61,19 @@
       assert(originalName.endsWith('.mp3'), 'The selected filename must be visible separately from the optional title.');
       const upload = section.querySelector('[data-audio-file]');
       const transfer = new DataTransfer(); transfer.items.add(file());
+      const uploadStatus = section.querySelector('[data-audio-status]');
+      const sender = section.querySelector('[data-single-file-upload]');
+      sender.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+        assert(ctx.request.action === '/post/files/upload?kind=mp3' && [...ctx.request.body.keys()].join(',') === 'file',
+          'Audio upload must send just the selected file through HTMX.');
+        ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
+      }, {once: true});
       upload.files = transfer.files; upload.dispatchEvent(new Event('change', {bubbles: true}));
-      await wait(() => !form.dataset.uploading && section.querySelector('[data-audio-status]').textContent === 'MP3 uploaded.');
+      await wait(() => !form.dataset.uploading && uploadStatus.querySelector('[data-upload-retry]'));
+      assert(form.elements.audio.value === original && !section.closest('dialog').querySelector('[data-request-error]'),
+        'An upload connection failure must leave the recording untouched and offer one retry.');
+      uploadStatus.querySelector('[data-upload-retry]').click();
+      await wait(() => !form.dataset.uploading && uploadStatus.textContent === 'MP3 uploaded.');
       assert(form.querySelector('#audio-title').value === title && transcriptEditor.getValue() === transcript, 'Replacement uploads must preserve authored fields.');
       originalName = section.querySelector('[data-audio-name]').textContent;
       // Use a different valid recording ID to exercise replacement and Undo.
@@ -105,8 +116,15 @@
       await wait(() => !replaceDialog.isConnected);
       assert(form.elements.audio.value === JSON.stringify(replacement) && form.querySelector('#audio-transcript').value === transcript,
         'The confirmed library replacement must preserve the same authored settings as an upload.');
+      sender.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+        ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
+      }, {once: true});
+      upload.files = transfer.files;
+      upload.dispatchEvent(new Event('change', {bubbles: true}));
+      await wait(() => !form.dataset.uploading && uploadStatus.querySelector('[data-upload-retry]'));
       section.querySelector('[data-audio-recovery] button').click();
-      assert(form.elements.audio.value === original, 'Undo must also restore the original file after library replacement.');
+      assert(form.elements.audio.value === original && !uploadStatus.querySelector('[data-upload-retry]'),
+        'Undo must restore the original file and discard a pending retry.');
       await removeTestComponent(section.querySelector('[data-component-remove]'));
       assert(section.hidden && !form.elements.audio.value && section.querySelector('fieldset').disabled, 'Removal must clear and disable audio fields.');
       await undoTestComponent(form.querySelector('[data-component-undo="audio"]'));

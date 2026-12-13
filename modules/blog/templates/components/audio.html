@@ -19,7 +19,8 @@
       <label class="file-download-option"><input type="checkbox" data-audio-download checked>Show download link</label>
     </fieldset>
     <p class="form-hint downloads-limits">One MP3, up to 32 MiB.{{ template "blog.fileStorageLimit" .FileStorageLimit }}</p>
-    <div data-audio-status role="status"></div>
+    {{ template "blog.singleFileUpload" "mp3" }}
+    <div data-audio-status data-file-upload-status role="status"></div>
     <div class="album-removal-recovery" data-audio-recovery role="status" hidden><span>MP3 replaced.</span><button type="button" class="text-button">Undo</button></div>
   </section>
 {{ end }}

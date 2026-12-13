@@ -11,7 +11,7 @@ func TestBrowserFullUploadStorage(t *testing.T) {
 	if browser == "" {
 		t.Skip("set HS_TEST_FIREFOX=firefox to check upload controls at the storage limit")
 	}
-	for _, path := range []string{"/post/create", "/pages/create", "/profile", "/post/create?fill=1"} {
+	for _, path := range []string{"/post/create", "/pages/create", "/profile", "/post/create?fill=1", "/post/create?fill=pdf"} {
 		t.Run(path, func(t *testing.T) {
 			testBrowser(t, browser, "390", browserScenario{
 				scriptFile: "testdata/upload-quota.js", startPath: path, authenticated: true,
@@ -26,13 +26,16 @@ func TestBrowserFullUploadStorage(t *testing.T) {
 						t.Fatal(err)
 					}
 					size := h.blog.fileStorageLimit()
-					if strings.HasSuffix(path, "?fill=1") {
-						// Leave exactly three bytes available for the browser upload.
+					if strings.Contains(path, "?fill=") {
+						remaining := int64(3)
+						if strings.HasSuffix(path, "?fill=pdf") {
+							remaining = int64(len("%PDF-1.4\n% Exact fit\n%%EOF"))
+						}
 						used, err := h.blog.media.List(t.Context())
 						if err != nil {
 							t.Fatal(err)
 						}
-						size -= fileStorageUsed(used) + 3
+						size -= fileStorageUsed(used) + remaining
 					}
 					err = file.Truncate(size)
 					if closeErr := file.Close(); err != nil || closeErr != nil {

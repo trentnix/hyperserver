@@ -1,7 +1,8 @@
 import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
-import {runFormUpload, setMediaStatus, showUploadFailure, uploadStorageFull} from './media.js';
+import {setMediaStatus, uploadStorageFull} from './media.js';
 import {requestFiles, validEntry, openFileLibrary, sizeLabel} from './file-picker.js';
 import {refreshCompactMarkdownEditors} from './markdown-editor.js';
+import {bindSingleFileUpload} from './single-file-upload.js';
 
 const initialized = new WeakSet();
 const filenamesByEditor = new WeakMap();
@@ -65,6 +66,7 @@ function initialize(root) {
     let filenameRequest;
     let value = null;
     let previous;
+    const clearUpload = bindSingleFileUpload(section, {input, button: uploadButton, status, apply: add});
 
     function showFilename() {
       const id = value?.id;
@@ -111,6 +113,7 @@ function initialize(root) {
     }
 
     function read() {
+      clearUpload();
       try {
         const next = source.value.trim() ? JSON.parse(source.value) : null;
         if (next !== null && !validAudio(next)) throw new Error();
@@ -148,31 +151,10 @@ function initialize(root) {
       render();
     }
 
-    async function upload(file) {
-      if (!section.isConnected || form.dataset.uploading || uploadStorageFull(form)) return;
-      await runFormUpload(form, async () => {
-        setMediaStatus(status, 'Uploading MP3…');
-        try {
-          if (!file.name.toLowerCase().endsWith('.mp3') || file.size > 33554432) throw new Error('Choose an MP3 of at most 32 MiB.');
-          const body = new FormData();
-          body.append('file', file);
-          const entry = await requestFiles('/post/files/upload', {method: 'POST', body}, form);
-          if (!section.isConnected) return;
-          add([entry]);
-          setMediaStatus(status, 'MP3 uploaded.');
-        } catch (error) {
-          if (section.isConnected) showUploadFailure(status, error, () => upload(file), 'Your edits are preserved.');
-        }
-      });
-    }
-
-    uploadButton.addEventListener('click', () => input.click());
-    input.addEventListener('change', () => {
-      const file = input.files[0];
-      input.value = '';
-      if (file) upload(file);
-    });
-    browseButton.addEventListener('click', () => openFileLibrary(value ? [{id: value.id}] : [], add, status, form, {maxFiles: 1, extension: 'mp3'}));
+    browseButton.addEventListener('click', () => openFileLibrary(value ? [{id: value.id}] : [], entries => {
+      add(entries);
+      clearUpload();
+    }, status, form, {maxFiles: 1, extension: 'mp3'}));
     for (const field of texts) {
       field.addEventListener('input', () => {
         if (!value) return;
@@ -191,6 +173,7 @@ function initialize(root) {
     });
     recovery.querySelector('button').addEventListener('click', () => {
       if (!previous || form.dataset.uploading) return;
+      clearUpload();
       value = previous;
       previous = undefined;
       serialize();

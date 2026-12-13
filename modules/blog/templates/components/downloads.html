@@ -14,8 +14,9 @@
     <textarea id="post-{{ .Field }}" name="{{ .Field }}" rows="3" aria-describedby="{{ .Field }}-help">{{ .Source }}</textarea>
     {{ if eq .Kind "pdf-preview" }}<div class="pdf-editor-fields" data-downloads-list></div>{{ else }}<ol class="downloads-editor-list" data-downloads-list></ol>
     <p class="form-hint downloads-limits">{{ .Limits }}{{ template "blog.fileStorageLimit" .FileStorageLimit }}</p>{{ end }}
-    <div data-downloads-status role="status"></div>
-    <template data-download-upload-errors><p></p></template>
+    {{ if eq .Kind "pdf-preview" }}{{ template "blog.singleFileUpload" "pdf" }}{{ end }}
+    <div data-downloads-status data-file-upload-status role="status"></div>
+    {{ if ne .Kind "pdf-preview" }}<template data-download-upload-errors><p></p></template>{{ end }}
     <template data-download-row-template>
       {{ if eq .Kind "pdf-preview" }}<div>{{ template "blog.fileEditorFields" . }}</div>{{ else }}
       <li>

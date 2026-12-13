@@ -11,7 +11,22 @@
   };
   try {
     const form = document.querySelector(':is(#post-form, #page-form, #profile-form)');
-    if (new URLSearchParams(location.search).has('fill')) {
+    const fill = new URLSearchParams(location.search).get('fill');
+    if (fill === 'pdf') {
+      const panel = await addTestComponent(form.querySelector('[data-component-add="pdf-preview"]'));
+      const input = panel.querySelector('[data-download-files]');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['%PDF-1.4\n% Exact fit\n%%EOF'], 'exact-fit.pdf', {type: 'application/pdf'}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+      await waitForComponent(() => form.hasAttribute('data-upload-storage-full') && !form.dataset.uploading, 'storage filled by HTMX PDF upload');
+      assert(panel.querySelector('[data-download-name]').value === 'exact-fit.pdf' && input.disabled &&
+        panel.querySelector('[data-download-upload]').disabled && !panel.querySelector('[data-download-browse]').disabled &&
+        !panel.querySelector('[data-upload-retry]'), 'An exact-fit PDF must apply and disable only further uploads.');
+      form.querySelector('[data-component-cancel]').click();
+      await waitForComponent(() => !form.querySelector('.component-dialog[open]'), 'closed PDF settings');
+    }
+    if (fill === '1') {
       await waitForComponent(() => form.querySelector('.tool-image'), 'Markdown toolbar');
       const panel = await addTestComponent(form.querySelector('[data-component-add="file-downloads"]'));
       const input = panel.querySelector('input[type="file"]');

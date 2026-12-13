@@ -59,6 +59,27 @@
 
 {{ define "blog.editorSignIn" }}<a data-editor-feedback-sign-in href="{{ . }}" target="_blank" rel="noopener" hx-boost="false">Sign in again</a>{{ end }}
 
+{{ define "blog.singleFileUpload" -}}
+<span hidden data-single-file-upload="{{ . }}" hx-post="/post/files/upload?kind={{ . }}" hx-trigger="none"
+  hx-target="next [data-file-upload-status]" hx-encoding="multipart/form-data" hx-swap="innerHTML show:none settle:0"
+  hx-sync="this:drop" hx-config='{"redirect":"error"}'></span>
+{{- end }}
+
+{{ define "blog.fileUploadFeedback" -}}
+<div data-file-upload-result{{ if .Data.Feedback.Error }} class="upload-error" role="alert"{{ end }}>
+  {{- with .Data -}}
+    {{- if .Verify -}}
+      <a href="/auth/request/verify" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and retry.
+    {{- else if .Feedback.Error -}}
+      {{ template "blog.editorFeedbackText" .Feedback }}
+    {{- else -}}
+      <template data-uploaded-file data-id="{{ .Entry.ID }}" data-label="{{ .Entry.Label }}" data-size="{{ .Entry.Size }}"></template>{{ .Message }}
+    {{- end -}}
+    {{- if .Retry }} <button type="button" class="button-secondary" data-upload-retry>Retry upload</button>{{ end -}}
+  {{- end -}}
+</div>
+{{- end }}
+
 {{ define "blog.metadataPreview" -}}
 <div {{ if .Data.Video }}data-video-details-result {{ end }}data-metadata-result{{ if or .Data.VerifyURL .Data.Feedback.Error }} class="form-error" role="alert"{{ end }}>
   {{- with .Data -}}

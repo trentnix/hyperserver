@@ -24,6 +24,11 @@ import (
 
 func uploadTestDownload(t *testing.T, h *harness, name string, data []byte) *httptest.ResponseRecorder {
 	t.Helper()
+	return uploadTestFile(t, h, name, data, "", false)
+}
+
+func uploadTestFile(t *testing.T, h *harness, name string, data []byte, kind string, fragment bool) *httptest.ResponseRecorder {
+	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	part, err := form.CreateFormFile("file", name)
@@ -36,14 +41,62 @@ func uploadTestDownload(t *testing.T, h *harness, name string, data []byte) *htt
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "https://blog.example/post/files/upload", &body)
+	requestURL := "https://blog.example/post/files/upload"
+	if kind != "" {
+		requestURL += "?kind=" + url.QueryEscape(kind)
+	}
+	r := httptest.NewRequest("POST", requestURL, &body)
 	r.Header.Set("Content-Type", form.FormDataContentType())
+	if fragment {
+		r.Header.Set("HX-Request", "true")
+	}
 	for _, cookie := range h.cookies {
 		r.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
 	h.app.Handler.ServeHTTP(w, r)
 	return w
+}
+
+func TestSingleFileUploadFeedback(t *testing.T) {
+	h := newHarness(t)
+	pdf := []byte("%PDF-1.4\n%%EOF")
+	check := func(name string, data []byte, kind string, status int, want ...string) {
+		t.Helper()
+		response := uploadTestFile(t, h, name, data, kind, true)
+		requireStatus(t, response, status)
+		body := response.Body.String()
+		if response.Header().Get("Cache-Control") != "no-store" || !strings.Contains(response.Header().Get("Vary"), "HX-Request") ||
+			!strings.HasPrefix(response.Header().Get("Content-Type"), "text/html") || !strings.HasPrefix(body, "<div data-file-upload-result") {
+			t.Fatalf("expected uncached HTML feedback, got %v: %s", response.Header(), body)
+		}
+		for _, text := range want {
+			if !strings.Contains(body, text) {
+				t.Fatalf("missing %q in %s", text, body)
+			}
+		}
+		if status != http.StatusOK && strings.Contains(body, "data-uploaded-file") {
+			t.Fatalf("an error cannot confirm an upload: %s", body)
+		}
+	}
+	check("guide.pdf", pdf, "pdf", http.StatusUnauthorized, `href="/login" target="_blank"`, "Retry upload")
+	h.register(t)
+	h.login(t)
+	check("guide.pdf", pdf, "pdf", http.StatusForbidden, `href="/auth/request/verify" target="_blank"`, "Retry upload")
+	h.verify(t)
+	check("guide.txt", []byte("text"), "pdf", http.StatusUnprocessableEntity, "Choose a PDF file.")
+	check("guide.pdf", pdf, "mp3", http.StatusUnprocessableEntity, "Choose an MP3 file.")
+	check("guide.pdf", pdf, "", http.StatusBadRequest, "Choose a PDF or MP3")
+	if files, err := h.blog.media.List(t.Context()); err != nil || len(files) != 0 {
+		t.Fatalf("rejected uploads must not be stored: %v, %v", files, err)
+	}
+	check("guide & notes.pdf", pdf, "pdf", http.StatusOK, `data-label="guide &amp; notes.pdf"`, "PDF ready.")
+	legacy := uploadTestFile(t, h, "guide.txt", []byte("plain text"), "", false)
+	requireStatus(t, legacy, http.StatusOK)
+	var entry postDownload
+	if err := json.Unmarshal(legacy.Body.Bytes(), &entry); err != nil || entry.Label != "guide.txt" {
+		t.Fatalf("batch uploads must still return JSON: %s (%v)", legacy.Body.String(), err)
+	}
 }
 
 func testDownload(t *testing.T, h *harness, name, data string) postDownload {
