@@ -28,7 +28,6 @@ Use the Go version in [go.mod](go.mod). Stateless applications can build without
 | Images | [Processing example](pkg/imaging/example_test.go) |
 | Verification | [Tests](docs/testing.md) and [performance checks](docs/performance.md) |
 | Deployment | [Local container rehearsal and recovery](docs/deployment.md) |
-| Direction | [Roadmap and remaining work](roadmap.md) |
 
 The framework, blog, and maintenance commands share one Go module. Run `go test ./...` and `go vet ./...` from the repository root. See [testing](docs/testing.md) for race, browser, and migration checks. Coding agents must follow [AGENTS.md](AGENTS.md).
 

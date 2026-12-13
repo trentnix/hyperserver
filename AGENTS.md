@@ -4,7 +4,7 @@
 
 HyperServer is an experimental Go framework for server-rendered applications with first-class HTMX support. High performance, low overhead, and readable code are design goals. Public interfaces are unstable during `v0`. Change an interface when real usage demonstrates a better boundary.
 
-Use [roadmap.md](roadmap.md) for direction, not proof of implemented behavior. Check the code before claiming a capability exists.
+Check the code before claiming a capability exists.
 
 ## Building an application with HyperServer
 
