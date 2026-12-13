@@ -66,8 +66,11 @@ func TestAlbumOrder(t *testing.T) {
 	h.app.Handler.ServeHTTP(w, r)
 	requireStatus(t, w, http.StatusForbidden)
 	h.cookies = nil
-	for _, hx := range []bool{false, true} {
-		requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {source}}, hx), http.StatusForbidden)
+	requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {source}}, false), http.StatusForbidden)
+	signedOut := h.request("POST", path, url.Values{"albumOrder": {source}}, true)
+	requireStatus(t, signedOut, http.StatusUnauthorized)
+	if !strings.Contains(signedOut.Body.String(), `data-album-order-error`) || !strings.Contains(signedOut.Body.String(), `href="/login" target="_blank"`) {
+		t.Fatal("expected scoped sign-in feedback", signedOut.Body.String())
 	}
 }
 

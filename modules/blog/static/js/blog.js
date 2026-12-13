@@ -65,15 +65,46 @@
   // Article navigation moves focus to the new heading. Search submissions keep
   // editing focus. In-place updates and dialogs manage their own focus.
   const navigationFocus = new WeakMap();
+  const articleReads = new WeakSet();
+  let articleRead;
+  // HTMX starts history requests from the body, outside the links' hx-sync scope.
+  function cancelArticleRead() {
+    if (!articleRead) return;
+    articleRead.lifetime.abort();
+    articleRead = undefined;
+  }
+  document.addEventListener('htmx:before:history:restore', cancelArticleRead);
   document.addEventListener('htmx:before:request', event => {
     const {ctx} = event.detail;
     const source = ctx.sourceElement;
+    if (ctx.request.method === 'GET' && ctx.target?.id === 'article-content') {
+      cancelArticleRead();
+      // History supplies its own signal, which request.abort() does not control.
+      const lifetime = new AbortController();
+      ctx.request.signal = AbortSignal.any([ctx.request.signal, lifetime.signal]);
+      articleReads.add(ctx);
+      articleRead = {ctx, lifetime};
+    }
     const field = source.closest('.reader-search-form')?.querySelector('input[name=q]');
     if (field) {
       navigationFocus.set(ctx, {start: field.selectionStart, end: field.selectionEnd});
     } else if (source.closest('a[href]') && ctx.target.id === 'article-content') {
       navigationFocus.set(ctx, {heading: true});
     }
+  });
+
+  // Aborting normally stops fetch. A response already read can still reach HTMX.
+  function discardCanceledArticle(event) {
+    const {ctx} = event.detail;
+    if (articleReads.has(ctx) && ctx.request.signal.aborted) {
+      delete ctx.hx.trigger;
+      event.preventDefault();
+    }
+  }
+  document.addEventListener('htmx:before:response', discardCanceledArticle, true);
+  document.addEventListener('htmx:after:request', discardCanceledArticle, true);
+  document.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
+    if (ctx === articleRead?.ctx) articleRead = undefined;
   });
 
   document.addEventListener('htmx:after:swap', event => {

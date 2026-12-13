@@ -1,5 +1,6 @@
 import {createPostPicker, pickerFeedback} from './post-picker.js';
 import {jsonComponentValue, registerSourceComparison} from './post-components.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 const initialized = new WeakSet();
 function initialize(root) {
@@ -263,11 +264,10 @@ function initialize(root) {
       loaded.replaceChildren();
       startLoad(ctx.request, ctx.sourceEvent.detail.reloading);
     });
-    loader.addEventListener('htmx:after:request', event => {
+    guardEditorFragment(loader, event => {
       const {ctx} = event.detail;
-      if (ctx.request !== request || ctx.request.signal.aborted || ctx.response.status !== 200 ||
-          !isSelectionFragment(ctx.response.headers.get('Content-Type'), ctx.text) ||
-          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+      allowEditorFragment(event, ctx.request === request, (html, code) =>
+        code === 200 && isSelectionFragment(ctx.response.headers.get('Content-Type'), html));
     });
     loader.addEventListener('htmx:error', event => event.stopPropagation());
     loader.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
@@ -287,11 +287,9 @@ function initialize(root) {
       results.setAttribute('aria-busy', 'true');
       searchStatus.textContent = 'Finding series…';
     });
-    search.addEventListener('htmx:after:request', event => {
-      const {ctx} = event.detail;
-      if (ctx !== searchRequest || searchPanel.hidden || ctx.response.status !== 200 ||
-          !ctx.text.trimStart().startsWith('<template data-series-search-response>') ||
-          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    guardEditorFragment(search, event => {
+      allowEditorFragment(event, event.detail.ctx === searchRequest && !searchPanel.hidden,
+        (html, code) => code === 200 && html.startsWith('<template data-series-search-response>'));
     });
     search.addEventListener('htmx:error', event => event.stopPropagation());
     search.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {

@@ -121,7 +121,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.Handle("POST /post/delete/{id}", m.requirePostOwner(m.delete))
 	routes.HandleWithBodyLimit("POST /post/preview", m.requireEditorFeedback(m.preview, "writingPreview"), routing.MiB)
 	routes.HandleWithBodyLimit("POST /post/album-preview", m.requireWriter(m.previewAlbum), routing.MiB)
-	routes.HandleWithBodyLimit("POST /post/album-order", m.requireWriter(m.renderAlbumOrder), routing.MiB)
+	routes.HandleWithBodyLimit("POST /post/album-order", m.requireEditorFeedback(m.renderAlbumOrder, "albumOrderError"), routing.MiB)
 	routes.HandleWithBodyLimit("POST /post/album-selection", m.requireAdmin(m.checkAlbumSelection), 16*1024)
 	routes.HandleWithBodyLimit("POST /post/component-position", m.requireWriter(m.postComponentPosition), routing.MiB)
 	routes.HandleWithBodyLimit("POST /post/component-settings", m.requireEditorFeedback(m.validateComponentSettings, "componentSettingsError"), routing.MiB)

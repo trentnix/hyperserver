@@ -92,12 +92,15 @@ func NewManagedContent(r *http.Request, cm *content_services.ContentManagerServi
 	if cm == nil {
 		return nil
 	}
+	return newManagedContent(r, cm, true)
+}
 
+func newManagedContent(r *http.Request, cm *content_services.ContentManagerService, layoutData bool) *Content {
 	c := NewContent(r)
 	c.ContentManager = cm
 	c.Site = c.ContentManager.AppName
 	c.Title = c.ContentManager.AppTitle
-	if r != nil && cm.BuildLayoutData != nil {
+	if layoutData && r != nil && cm.BuildLayoutData != nil {
 		c.LayoutData = cm.BuildLayoutData(r)
 	}
 

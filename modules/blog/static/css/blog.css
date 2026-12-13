@@ -465,6 +465,7 @@ blockquote { border-left: 3px solid #a0a3ac; margin-left: 0; padding-left: 24px;
 .media-browser [data-media-status]:not(:has(> .media-browser-status:not(:empty))) { display: none; }
 .media-browser-status { display: block; }
 .media-browser-status:empty { display: none; }
+.media-browser-status[data-media-browse-status]:not(:empty) { display: inline; }
 .media-browser [data-media-retry] { min-height: 44px; margin-left: 8px; }
 @media (max-width: 767px) {
   .page-manager-row { grid-template-columns: minmax(0, 1fr); }

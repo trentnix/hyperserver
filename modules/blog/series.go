@@ -213,7 +213,7 @@ func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *module) writeSeriesPartial(w http.ResponseWriter, r *http.Request, view string, data any) {
-	body, err := m.views[view].RenderPartial(r, data)
+	body, err := m.views[view].RenderFragment(r, data)
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to load the series.", err, http.StatusInternalServerError)
 		return

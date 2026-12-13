@@ -97,7 +97,7 @@ func (m *module) writeAlbumViewer(w http.ResponseWriter, r *http.Request, photos
 	}
 	view.Previous = view.Photos[(selected+len(photos)-1)%len(photos)].URL
 	view.Next = view.Photos[(selected+1)%len(photos)].URL
-	body, err := m.views["albumViewer"].RenderPartial(r, view)
+	body, err := m.views["albumViewer"].RenderFragment(r, view)
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this album.", err, http.StatusInternalServerError)
 		return

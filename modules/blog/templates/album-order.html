@@ -1,5 +1,5 @@
-{{ define "blog.albumOrder" }}
-<h2 id="album-order-title">Reorder photos</h2>
+{{ define "blog.albumOrder" -}}
+<h2 id="album-order-title" data-album-order-result>Reorder photos</h2>
 <p id="album-order-instructions" class="form-hint">Drag photos or use the buttons to move them.</p>
 <ol class="album-order-list" data-album-order-list>
 {{ range $index, $photo := .Data }}
@@ -15,7 +15,12 @@
     </div>
   </li>
 {{ end }}
+
 </ol>
 <p class="album-order-status" role="status"></p>
 <form method="dialog" hx-boost="false" class="album-order-actions"><button type="submit" class="button-secondary" data-album-order-cancel>Cancel</button><button type="button" data-album-order-done>Done</button></form>
 {{ end }}
+
+{{ define "blog.albumOrderError" -}}
+<span data-album-order-error>{{ template "blog.editorFeedbackText" .Data }} Your edits are unchanged.</span>
+{{- end }}

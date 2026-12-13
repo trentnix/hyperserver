@@ -1,6 +1,7 @@
 import {componentRow, hasComponentMarkers, nameComponentRow} from './component-placement.js';
 import {focusField, markField, showFieldValidationError} from './forms.js';
 import {destroyMarkdownEditors, getMarkdownEditor, refreshCompactMarkdownEditors} from './markdown-editor.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 const editors = new WeakMap();
 
@@ -259,12 +260,11 @@ function createEditor(root) {
     done.setAttribute('aria-busy', 'true');
     done.setAttribute('aria-disabled', 'true');
   });
-  done.addEventListener('htmx:after:request', event => {
+  guardEditorFragment(done, event => {
     const {ctx} = event.detail;
-    if (editing?.validation !== ctx || ctx.request.signal.aborted || ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget ||
-        instances.get(editing.type).source.value !== ctx.request.body.get('source') || form.dataset.uploading ||
-        ctx.response.status !== 204 && (!ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-          !ctx.text.trimStart().startsWith('<p data-component-settings-error'))) event.preventDefault();
+    allowEditorFragment(event, editing?.validation === ctx && !form.dataset.uploading &&
+      instances.get(editing.type).source.value === ctx.request.body.get('source'),
+      (html, code) => code === 204 || html.startsWith('<p data-component-settings-error'));
   });
   done.addEventListener('htmx:error', event => event.stopPropagation());
   done.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {

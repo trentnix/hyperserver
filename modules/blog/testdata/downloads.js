@@ -133,6 +133,7 @@
         const ctx = event.detail.ctx;
         if (!ctx.sourceElement.matches('#file-library-search')) return;
         if (fileMode === 'expired') ctx.fetch = () => Promise.resolve(new Response('', {status: 401}));
+        if (fileMode === 'redirect') ctx.fetch = () => Promise.resolve(new Response('', {status: 200, headers: {'HX-Redirect': '/login', 'HX-Trigger': 'unexpected-file-event'}}));
         if (fileMode === 'network') ctx.fetch = () => Promise.reject(new TypeError('Test file connection failure'));
         if (fileMode === 'pending') {
           pendingFiles = ctx;
@@ -206,6 +207,12 @@
       library.querySelector('#file-library-search').requestSubmit();
       await wait(() => !retry.hidden);
       assert(!confirm.disabled && library.querySelector('input:checked') && library.querySelector('[data-file-status]').textContent.includes('selections are unchanged'), 'Failed searches must keep previous results and selections.');
+      let unexpectedEvent = false;
+      library.addEventListener('unexpected-file-event', () => { unexpectedEvent = true; });
+      fileMode = 'redirect';
+      library.querySelector('#file-library-search').requestSubmit();
+      await wait(() => !retry.hidden);
+      assert(library.open && form.isConnected && !unexpectedEvent && library.querySelector('input:checked'), 'A navigation response must not redirect, trigger events, or clear selections.');
       fileMode = 'success';
       retry.focus();
       retry.click();

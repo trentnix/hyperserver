@@ -34,7 +34,10 @@ func (m *module) publicMedia(ctx context.Context, id string) (bool, error) {
 
 // mediaLookupReferences identifies local uploads without trusting request host headers.
 func (m *module) mediaLookupReferences(id string) []string {
-	local := mediaURL(id)
+	return m.localMediaURLs(mediaURL(id))
+}
+
+func (m *module) localMediaURLs(local string) []string {
 	references := []string{local}
 	// Root-relative references do not require a public origin. If no trusted
 	// absolute address can be built, absolute references cannot grant access.

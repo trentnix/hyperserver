@@ -2,6 +2,7 @@ import {componentPlacement} from './component-placement.js';
 import {registerFieldEditor} from './forms.js';
 import {addMarkdownImageSettings} from './markdown-image-size.js';
 import {uploadStorageFull} from './media.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 // EasyMDE stays behind this blog-local boundary. The textarea remains the form
 // field. Every editor change synchronizes it before notifying application code.
@@ -226,11 +227,8 @@ function writingPreview(pane, form, template) {
     ctx.request.body = body;
   });
   request.addEventListener('htmx:before:request', ({detail: {ctx}}) => { pending = ctx; });
-  request.addEventListener('htmx:after:request', event => {
-    const {ctx} = event.detail;
-    if (ctx !== pending || ctx.request.signal.aborted || !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-        !ctx.text.trimStart().startsWith('<div data-writing-preview-result>') ||
-        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+  guardEditorFragment(request, event => {
+    allowEditorFragment(event, event.detail.ctx === pending, html => html.startsWith('<div data-writing-preview-result>'));
   });
   request.addEventListener('htmx:error', event => event.stopPropagation());
   request.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {

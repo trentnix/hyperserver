@@ -71,6 +71,8 @@ Module availability does not grant access. Ordinary requests render the composit
 
 Modules can also publish prepared views and use `View.RenderPartial` to contribute escaped markup when their templates must remain in separate sets. The application owns component selection and data loading in either approach.
 
+Use `View.RenderFragment` when the partial only needs its own data and request metadata. It selects the same templates as `RenderPartial` without calling `BuildLayoutData`.
+
 ### Select layouts
 
 Prepare alternative layouts from independent files alongside the component templates. Select their named roots without parsing again:

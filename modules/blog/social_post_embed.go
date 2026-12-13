@@ -26,7 +26,7 @@ func (m *module) mastodonEmbed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	origin := (&url.URL{Scheme: "https", Host: strings.ToLower(u.Hostname())}).String()
-	body, err := m.views["mastodonEmbed"].RenderPartial(r, struct{ URL, Origin, ID string }{canonical + "/embed", origin, query.Get("id")})
+	body, err := m.views["mastodonEmbed"].RenderFragment(r, struct{ URL, Origin, ID string }{canonical + "/embed", origin, query.Get("id")})
 	if err != nil {
 		logger.LogRequestError(r, err)
 		http.Error(w, "Unable to display the Mastodon post", http.StatusInternalServerError)

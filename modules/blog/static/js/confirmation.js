@@ -7,11 +7,7 @@
     if (pending) { decline(); return; }
     pending = true;
     const previousFocus = document.activeElement;
-    const dialog = document.createElement('dialog');
-    dialog.className = 'editor-confirmation';
-    dialog.setAttribute('aria-labelledby', 'confirmation-title');
-    dialog.setAttribute('aria-describedby', 'confirmation-message');
-    dialog.innerHTML = '<h2 id="confirmation-title"></h2><p id="confirmation-message"></p><div class="form-actions"><button type="button" class="button-secondary" data-confirm-cancel autofocus></button><button type="button" data-confirm-accept></button></div>';
+    const dialog = document.querySelector('#editor-confirmation-template').content.firstElementChild.cloneNode(true);
     dialog.querySelector('h2').textContent = title;
     dialog.querySelector('p').textContent = message;
     dialog.querySelector('[data-confirm-cancel]').textContent = cancel;

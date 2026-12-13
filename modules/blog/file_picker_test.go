@@ -2,9 +2,9 @@ package blog
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 
@@ -63,16 +63,13 @@ func TestFilePicker(t *testing.T) {
 		requireStatus(t, h.request("GET", path+"?"+query, nil, true), http.StatusBadRequest)
 	}
 	h.blog.media = failedMediaList{h.blog.media}
-	response = h.request("GET", path, nil, true)
-	requireStatus(t, response, http.StatusInternalServerError)
-	if strings.Contains(response.Body.String(), "data-file-results") || strings.Contains(response.Body.String(), guide.ID) {
-		t.Fatal("failed listing must not return partial file choices")
-	}
+	requireStatus(t, h.request("GET", path, nil, true), http.StatusOK)
 	h.cookies = nil
 	for _, hx := range []bool{false, true} {
 		response = h.request("GET", path, nil, hx)
 		requireStatus(t, response, http.StatusUnauthorized)
-		if response.Header().Get("Location") != "" || !strings.Contains(response.Body.String(), "authentication_required") {
+		if response.Header().Get("Location") != "" || !strings.Contains(response.Body.String(), `data-file-picker-error`) ||
+			!strings.Contains(response.Body.String(), `href="/login" target="_blank"`) {
 			t.Fatal("expired sessions must allow recovery without redirecting the editor")
 		}
 	}
@@ -82,6 +79,12 @@ func TestFilePickerPermissions(t *testing.T) {
 	h := usersHarness(t)
 	private := testDownload(t, h, "Private admin.txt", "Private administrator attachment")
 	public := testDownload(t, h, "Public.txt", "Public attachment")
+	profileFile := testDownload(t, h, "Profile.txt", "Site profile attachment")
+	profile := h.blog.profile.Current()
+	profile.ImageURL, profile.FaviconURL = "https://other.example/files/"+private.ID, "/files/"+profileFile.ID+"?v=1"
+	if err := h.blog.persistProfile(t.Context(), profile); err != nil {
+		t.Fatal(err)
+	}
 	source, err := joinPostComponents("", componentInput{"downloads": downloadSource(t, public)})
 	if err != nil {
 		t.Fatal(err)
@@ -98,8 +101,8 @@ func TestFilePickerPermissions(t *testing.T) {
 		if strings.Contains(body, private.ID) || strings.Contains(body, private.Label) {
 			t.Fatal("picker exposed another account's private file")
 		}
-		if !strings.Contains(path, "?") && (!strings.Contains(body, own.ID) || !strings.Contains(body, public.ID)) {
-			t.Fatal("picker must include owned and public files", body)
+		if !strings.Contains(path, "?") && (!strings.Contains(body, own.ID) || !strings.Contains(body, public.ID) || !strings.Contains(body, profileFile.ID)) {
+			t.Fatal("picker must include owned files and files referenced by public content or the site profile", body)
 		}
 	}
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
@@ -112,42 +115,38 @@ func TestFilePickerPermissions(t *testing.T) {
 	}
 }
 
-type pickerAccessReads struct {
-	mediaMetadataRepository
-	ids []string
-}
-
-func (s *pickerAccessReads) GetMediaMetadata(ctx context.Context, id string) (mediaMetadata, error) {
-	s.ids = append(s.ids, id)
-	return s.mediaMetadataRepository.GetMediaMetadata(ctx, id)
-}
-
-func TestFilePickerFiltersBeforeAccessChecks(t *testing.T) {
+func TestFilePickerLimitsResultsAndSkipsRemovedFiles(t *testing.T) {
 	h := usersHarness(t)
-	private := testPDF(t, h)
-	testAudio(t, h)
-	registeredPoster(t, h)
-	own := testDownload(t, h, "Matched.txt", "Poster's attachment")
-	reads := &pickerAccessReads{mediaMetadataRepository: h.blog.mediaMetadata}
-	h.blog.mediaMetadata = reads
-	for _, test := range []struct{ query, readID, shownID string }{
-		{"?q=matched", own.ID, own.ID},
-		{"?extension=pdf", private.ID, ""},
-		{"?extension=pdf&q=matched", "", ""},
-	} {
-		reads.ids = nil
-		response := h.request(http.MethodGet, "/post/files/pick"+test.query, nil, true)
-		requireStatus(t, response, http.StatusOK)
-		var expected []string
-		if test.readID != "" {
-			expected = append(expected, test.readID)
-		}
-		if !slices.Equal(reads.ids, expected) {
-			t.Fatalf("%s checked access to %v, want %v", test.query, reads.ids, expected)
-		}
-		body := response.Body.String()
-		if strings.Contains(body, private.ID) || strings.Contains(body, own.ID) != (test.shownID == own.ID) {
-			t.Fatalf("%s returned the wrong attachments: %s", test.query, body)
-		}
+	older := testDownload(t, h, "Résumé.txt", "Old file")
+	for i := 0; i < filePickerLimit; i++ {
+		testDownload(t, h, fmt.Sprintf("File %d.txt", i), fmt.Sprintf("File contents %d", i))
+	}
+	removed := testDownload(t, h, "Removed.txt", "Removed file")
+	info, err := h.blog.downloads.Stat(t.Context(), removed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.blog.removeMedia(t.Context(), removed.ID, info.ModTime().UnixNano(), false); err != nil {
+		t.Fatal(err)
+	}
+	list := h.request(http.MethodGet, "/post/files/pick", nil, true)
+	requireStatus(t, list, http.StatusOK)
+	if body := list.Body.String(); strings.Count(body, "data-file-label=") != filePickerLimit || strings.Contains(body, removed.ID) ||
+		strings.Contains(body, older.ID) || !strings.Contains(body, "Refine your search") {
+		t.Fatal("expected a capped list of live files", body)
+	}
+	search := h.request(http.MethodGet, "/post/files/pick?q="+url.QueryEscape("RÉSUMÉ"), nil, true)
+	requireStatus(t, search, http.StatusOK)
+	if body := search.Body.String(); strings.Count(body, "data-file-label=") != 1 || !strings.Contains(body, older.ID) {
+		t.Fatal("search must find older files outside the initial cap", body)
+	}
+	h.blog.downloads = unreadableDownloadStore{h.blog.downloads}
+	// Listing uses Stat, not an open file handle.
+	requireStatus(t, h.request(http.MethodGet, "/post/files/pick", nil, true), http.StatusOK)
+	h.blog.mediaMetadata = failedMediaMetadata{}
+	failure := h.request(http.MethodGet, "/post/files/pick", nil, true)
+	requireStatus(t, failure, http.StatusServiceUnavailable)
+	if !strings.Contains(failure.Body.String(), "data-file-picker-error") {
+		t.Fatal("expected scoped error feedback", failure.Body)
 	}
 }

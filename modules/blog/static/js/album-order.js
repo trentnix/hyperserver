@@ -1,4 +1,5 @@
 import {enableAlbumReordering} from './album-reorder.js';
+import {allowEditorFragment, watchEditorRequest} from './editor-fragment.js';
 
 // Reordering stays provisional until Done. The post editor owns persistence.
 export function openAlbumOrder(photos, source, apply, opener = document.activeElement) {
@@ -10,39 +11,52 @@ export function openAlbumOrder(photos, source, apply, opener = document.activeEl
   const feedback = dialog.querySelector('[role=status]');
   const events = new AbortController();
   let request;
+  let retryFocused;
   let cleanup = () => {};
-  const valid = ctx => ctx.response?.status === 200 && ctx.text?.includes('data-album-order-list');
   dialog.addEventListener('htmx:before:request', event => {
     request = event.detail.ctx;
+    watchEditorRequest(request);
+    retryFocused = document.activeElement === load;
     load.hidden = true;
     feedback.textContent = 'Loading photos…';
     feedback.classList.remove('upload-error');
     feedback.setAttribute('role', 'status');
     dialog.setAttribute('aria-busy', 'true');
   });
-  document.addEventListener('htmx:before:swap', event => {
+  document.addEventListener('htmx:after:request', event => {
     if (event.detail.ctx !== request) return;
-    if (!dialog.open || !valid(request)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
+    const accepted = allowEditorFragment(event, dialog.open && opener?.isConnected, (html, code) =>
+      code === 200 ? html.startsWith('<h2 id="album-order-title" data-album-order-result>') :
+        code >= 400 && html.startsWith('<span data-album-order-error>'));
+    if (accepted && request.response.status >= 400) {
+      request.target = feedback;
+      feedback.classList.add('upload-error');
+      feedback.setAttribute('role', 'alert');
     }
   }, {capture: true, signal: events.signal});
   document.addEventListener('htmx:error', event => {
     if (event.detail.ctx === request) event.stopImmediatePropagation();
   }, {capture: true, signal: events.signal});
   dialog.addEventListener('htmx:after:swap', event => {
-    if (event.detail.ctx !== request || !dialog.open) return;
+    if (event.detail.ctx !== request || !dialog.open || request.target !== dialog) return;
     cleanup = enableAlbumOrder(dialog, photos, apply, events.signal);
     dialog.querySelector('[data-album-drag]').focus({preventScroll: true});
   });
   document.addEventListener('htmx:finally:request', event => {
-    if (event.detail.ctx !== request || !dialog.open) return;
+    const {ctx} = event.detail;
+    if (ctx !== request) return;
+    request = undefined;
+    if (!dialog.open) { events.abort(); return; }
     dialog.removeAttribute('aria-busy');
-    if (!valid(request)) {
-      feedback.textContent = request.response?.status === 403 ? 'Your access may have expired. Keep this page open, sign in again, then retry.' : 'Unable to load the photo order. Your edits are unchanged. Try again.';
+    if (ctx.status !== 'swapped' || ctx.target === feedback) {
+      if (ctx.status !== 'swapped') {
+        const code = ctx.response?.status;
+        feedback.textContent = code === 401 || code === 403 ? 'Your access may have expired. Keep this page open, sign in again, then retry.' : 'Unable to load the photo order. Your edits are unchanged. Try again.';
+      }
       feedback.classList.add('upload-error');
       feedback.setAttribute('role', 'alert');
       load.hidden = false;
+      if (retryFocused && document.activeElement === document.body) load.focus({preventScroll: true});
     }
   }, {signal: events.signal});
   document.addEventListener('htmx:before:swap', event => {
@@ -54,7 +68,7 @@ export function openAlbumOrder(photos, source, apply, opener = document.activeEl
     if (!opener?.isConnected) dialog.close();
   }, {signal: events.signal});
   dialog.addEventListener('close', () => {
-    events.abort();
+    if (!request) events.abort();
     request?.request.abort();
     cleanup();
     dialog.remove();

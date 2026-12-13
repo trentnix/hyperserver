@@ -4,7 +4,7 @@
 
 {{ define "blog.users" }}
 <section class="info-page page-manager">
-  <header class="page-manager-heading"><div><h1>Users</h1><p>Choose who can write and manage your site.</p></div>{{ if .Data.AllowInvitations }}<a class="button-primary" href="/users/add" hx-get="/users/add" hx-target="#article-content" hx-push-url="true">Invite user</a>{{ end }}</header>
+  <header class="page-manager-heading"><div><h1>Users</h1><p>Choose who can write and manage your site.</p></div>{{ if .Data.AllowInvitations }}<a class="button-primary" href="/users/add" hx-get="/users/add" hx-target="#article-content" hx-sync="#article-content:replace" hx-push-url="true">Invite user</a>{{ end }}</header>
   <p class="form-hint">{{ .Data.Active }} active {{ if eq .Data.Active 1 }}user{{ else }}users{{ end }} · {{ .Data.Pending }} {{ if eq .Data.Pending 1 }}invitation{{ else }}invitations{{ end }}</p>
   <div class="users-table">
     <div class="users-heading" aria-hidden="true"><span>Email</span><span>Role</span><span>Status</span>{{ if gt (len .Data.Users) 1 }}<span>Actions</span>{{ end }}</div>
@@ -14,7 +14,7 @@
         <div><strong>{{ .Email }}</strong>{{ if eq .ID $.Data.CurrentID }} <span class="user-self">You</span>{{ end }}</div>
         <span class="user-role">{{ if eq .Role "admin" }}Admin{{ else }}Poster{{ end }}</span>
         <span class="user-status">{{ if .Invited }}Invited{{ else }}Active{{ end }}</span>
-        {{ if gt (len $.Data.Users) 1 }}<a href="/users/{{ .ID }}" hx-get="/users/{{ .ID }}" hx-target="#article-content" hx-push-url="true" aria-label="Edit access for {{ .Email }}">Edit access</a>{{ end }}
+        {{ if gt (len $.Data.Users) 1 }}<a href="/users/{{ .ID }}" hx-get="/users/{{ .ID }}" hx-target="#article-content" hx-sync="#article-content:replace" hx-push-url="true" aria-label="Edit access for {{ .Email }}">Edit access</a>{{ end }}
       </li>
     {{ end }}
     </ul>
@@ -33,7 +33,7 @@
 
 {{ define "blog.userEditor" }}
 <section class="info-page user-editor">
-  <a href="/users" hx-get="/users" hx-target="#article-content" hx-push-url="true">Back to Users</a>
+  <a href="/users" hx-get="/users" hx-target="#article-content" hx-sync="#article-content:replace" hx-push-url="true">Back to Users</a>
   <h1>{{ if .Data.ID }}Edit access{{ else }}Invite user{{ end }}</h1>
   {{ if .Data.ID }}<p class="form-hint">{{ .Data.Email }}</p>{{ else }}<p class="form-hint">Send an invitation to write on your site.</p>{{ end }}
   <form method="post" action="/users{{ if .Data.ID }}/{{ .Data.ID }}{{ end }}">

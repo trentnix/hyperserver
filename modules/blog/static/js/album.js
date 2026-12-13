@@ -1,4 +1,5 @@
 import {enableAlbumGestures} from './album-gestures.js';
+import {allowEditorFragment, watchEditorRequest} from './editor-fragment.js';
 
 function viewerStatus(dialog, message, retry = false) {
   const status = dialog.querySelector('.album-viewer-status');
@@ -313,7 +314,6 @@ function fadeImageTools(dialog, tools, openEvent, signal) {
   const readerContent = reader?.querySelector('#album-reader-content');
   let readerEvent, readerRequest, readerFocus, readerTimer, readerScroll;
   const targetsReader = ctx => reader && ctx && (ctx.target === readerContent || ctx.target === '#album-reader-content');
-  const readerResponse = ctx => ctx.response?.status >= 200 && ctx.response.status < 300 && ctx.text?.includes('data-album-selected=');
   document.addEventListener('htmx:config:request', event => {
     const ctx = event.detail.ctx;
     if (!targetsReader(ctx) || ctx.request.method !== 'POST') return;
@@ -327,6 +327,7 @@ function fadeImageTools(dialog, tools, openEvent, signal) {
     const ctx = event.detail.ctx;
     if (!targetsReader(ctx)) return;
     readerRequest = ctx;
+    watchEditorRequest(ctx);
     clearTimeout(readerTimer);
     readerFocus = readerContent.contains(document.activeElement) ? document.activeElement.id : '';
     if (!reader.open) {
@@ -352,12 +353,13 @@ function fadeImageTools(dialog, tools, openEvent, signal) {
   document.addEventListener('htmx:before:swap', event => {
     const ctx = event.detail.ctx;
     if (!targetsReader(ctx)) return;
-    if (!reader.open || ctx !== readerRequest || !readerResponse(ctx)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
     dispose();
+  }, {capture: true});
+  document.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (!targetsReader(ctx)) return;
+    allowEditorFragment(event, reader.open && ctx === readerRequest, (html, code) =>
+      code === 200 && html.startsWith('<p id="album-reader-count" hx-swap-oob="innerHTML">'));
   }, {capture: true});
   document.addEventListener('htmx:after:swap', event => {
     if (!targetsReader(event.detail.ctx) || !reader.open) return;
@@ -374,7 +376,7 @@ function fadeImageTools(dialog, tools, openEvent, signal) {
     if (ctx !== readerRequest || !reader.open) return;
     clearTimeout(readerTimer);
     reader.removeAttribute('aria-busy');
-    if (!readerResponse(ctx)) {
+    if (ctx.status !== 'swapped') {
       reader.querySelector('.album-viewer-image-frame').removeAttribute('aria-busy');
       viewerStatus(reader, ctx.response?.status === 403 ? 'Your access may have expired. Close the viewer and sign in again to preview this album.' : ctx.response?.status === 404 ? 'This album is no longer available. Close the viewer and reload the page.' : 'Unable to load this photo. Close the viewer and try again.');
     }

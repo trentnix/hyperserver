@@ -146,7 +146,7 @@
         return retryFetch(input, options);
       };
       next.click();
-      await wait(() => library.querySelector('[data-media-retry]'));
+      await wait(() => library.querySelector('[data-media-retry]:not([hidden])'));
       assert(next.isConnected && library.open && beforeFailedBrowse.every(id => library.querySelector(`[data-media-select="${id}"]`)?.getAttribute('aria-pressed') === 'true'), 'A failed page request must retain the current library and all pending selections.');
       const persistentRetry = library.querySelector('[data-media-retry]');
       assert(!library.querySelector('[data-request-error]'), 'A connection failure must use the chooser’s Retry feedback without adding a generic alert.');
@@ -172,7 +172,7 @@
       library.querySelector('[data-media-retry]').focus();
       library.querySelector('[data-media-retry]').click();
       await wait(() => !next.isConnected && !library.querySelector('[data-media-results]').hasAttribute('aria-busy'));
-      assert(retriedBrowseURL === failedBrowseURL && !library.querySelector('[data-media-retry]') && !selectionReview.hidden && selectionReview.querySelectorAll('[data-media-select]').length === 2 && document.activeElement === library.querySelector('[data-media-show-selected]'), 'Retry must repeat the failed page request, preserve selections and review mode, and restore usable focus.');
+      assert(retriedBrowseURL === failedBrowseURL && persistentRetry.hidden && !selectionReview.hidden && selectionReview.querySelectorAll('[data-media-select]').length === 2 && document.activeElement === library.querySelector('[data-media-show-selected]'), 'Retry must repeat the failed page request, preserve selections and review mode, and restore usable focus.');
       window.fetch = retryFetch;
       library.querySelector('[data-media-show-selected]').click();
       library.querySelector('[data-media-select]').click();
@@ -490,7 +490,7 @@
           ctx.fetch = () => new Promise((_, reject) => ctx.request.signal.addEventListener('abort', () => reject(new DOMException('Canceled', 'AbortError')), {once: true}));
         }
         if (orderMode === 'network') ctx.fetch = () => Promise.reject(new TypeError('Test connection failure'));
-        if (orderMode === 'expired') ctx.fetch = () => new Promise(resolve => setTimeout(() => resolve(new Response('Signed out', {status: 403})), 100));
+        if (orderMode === 'expired') ctx.fetch = () => Promise.resolve(new Response('Signed out', {status: 403, headers: {'HX-Redirect': '/login'}}));
       };
       document.addEventListener('htmx:before:request', orderRequest);
       reorder.click();

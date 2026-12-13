@@ -30,6 +30,7 @@ type mediaMetadataRepository interface {
 	RememberMedia(ctx context.Context, id string, value mediaMetadata) error
 	RecordMediaUpload(ctx context.Context, id string, completedAt time.Time) error
 	SaveMediaMetadata(context.Context, string, mediaMetadata) error
+	visitDownloads(ctx context.Context, actor string, permission role, extension string, prefixes, profileFiles []string, visit func(postDownload) (bool, error)) error
 }
 
 // ListMediaMetadata returns metadata for the supplied IDs, or all metadata when

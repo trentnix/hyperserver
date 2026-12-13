@@ -244,3 +244,28 @@ func TestViewRenderPartial(t *testing.T) {
 		}
 	}
 }
+
+func TestViewRenderFragmentSkipsLayoutData(t *testing.T) {
+	cm := contentservice.NewContentManager()
+	cm.AppName = "Fixture app"
+	calls := 0
+	cm.BuildLayoutData = func(*http.Request) any {
+		calls++
+		return "navigation"
+	}
+	files := fstest.MapFS{"view.html": {Data: []byte(`{{define "body"}}{{.Site}}|{{.IsHtmx}}|{{.Data}}{{with .LayoutData}}|{{.}}{{end}}{{end}}`)}}
+	view, err := PrepareView(cm, "body", TemplatePath{FS: files, Path: "view.html"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("HX-Request", "true")
+	markup, err := view.RenderFragment(r, "<value>")
+	if err != nil || markup != "Fixture app|true|&lt;value&gt;" || calls != 0 {
+		t.Fatalf("fragment = %q, %v, layout calls = %d", markup, err, calls)
+	}
+	markup, err = view.RenderPartial(r, "<value>")
+	if err != nil || markup != "Fixture app|true|&lt;value&gt;|navigation" || calls != 1 {
+		t.Fatalf("partial = %q, %v, layout calls = %d", markup, err, calls)
+	}
+}

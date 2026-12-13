@@ -30,6 +30,7 @@ const (
 type downloadStore interface {
 	Put(context.Context, []byte, string) (string, error)
 	Open(context.Context, string) (*os.File, error)
+	Stat(context.Context, string) (fs.FileInfo, error)
 }
 
 type fileDownloadStore struct{ root *os.Root }
@@ -142,6 +143,13 @@ func (s *fileDownloadStore) Put(ctx context.Context, data []byte, extension stri
 }
 
 func (s *fileDownloadStore) Open(ctx context.Context, id string) (*os.File, error) {
+	if _, err := s.Stat(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.root.Open(id)
+}
+
+func (s *fileDownloadStore) Stat(ctx context.Context, id string) (fs.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -155,7 +163,7 @@ func (s *fileDownloadStore) Open(ctx context.Context, id string) (*os.File, erro
 	if err != nil {
 		return nil, err
 	}
-	return s.root.Open(id)
+	return info, nil
 }
 
 // downloadMedia shares the existing cleanup boundary without exposing attachments

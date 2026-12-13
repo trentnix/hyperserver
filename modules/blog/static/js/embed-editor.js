@@ -1,6 +1,7 @@
 import {componentElement, initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
 import {focusField, markField, showFieldValidationError} from './forms.js';
 import {refreshCompactMarkdownEditors} from './markdown-editor.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 const initialized = new WeakSet();
 
@@ -116,13 +117,9 @@ function initialize(root) {
       button.textContent = 'Hide preview';
       status.textContent = 'Checking embed…';
     });
-    button.addEventListener('htmx:after:request', event => {
-      const {ctx} = event.detail;
-      // Do not swap a stale response, login page, or unrelated error.
-      if (ctx !== pending || ctx.request.signal.aborted || ![200, 401, 403, 422].includes(ctx.response.status) ||
-          !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-          !ctx.text.trimStart().startsWith('<div data-embed-preview-result>') ||
-          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+  guardEditorFragment(button, event => {
+      allowEditorFragment(event, event.detail.ctx === pending, (html, code) =>
+        [200, 401, 403, 422].includes(code) && html.startsWith('<div data-embed-preview-result>'));
     });
     button.addEventListener('htmx:error', event => event.stopPropagation());
     button.addEventListener('htmx:finally:request', event => {

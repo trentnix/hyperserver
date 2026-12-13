@@ -1,4 +1,5 @@
 import {markField} from './forms.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 const validID = id => typeof id === 'string' && /^[A-Z2-7]{26}$/.test(id);
 
@@ -200,11 +201,9 @@ export function createPostPicker(section, {
     results.setAttribute('aria-busy', 'true');
     if (suggesting) revealSearchFeedback(status);
   });
-  search.addEventListener('htmx:after:request', event => {
-    const {ctx} = event.detail;
-    // A login page, error page, or obsolete result must not replace the list.
-    if (ctx !== request || section.hidden || ctx.response.status !== 200 || !ctx.text.trimStart().startsWith('<template data-post-picker-metadata>') ||
-        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+  guardEditorFragment(search, event => {
+    allowEditorFragment(event, event.detail.ctx === request && !section.hidden,
+      (html, code) => code === 200 && html.startsWith('<template data-post-picker-metadata>'));
   });
   search.addEventListener('htmx:error', event => event.stopPropagation());
   search.addEventListener('htmx:finally:request', event => {

@@ -69,11 +69,17 @@ function initialize(root) {
     }
     showImage.addEventListener('change', () => { fetchPreview.clear(); link.hideImage = !showImage.checked; serialize(); render(); });
     imageValue.addEventListener('input', () => {
+      const restoreFocus = !imageValue.value && document.activeElement === removeImage;
       fetchPreview.clear();
       if (imageValue.value) link.imageID = imageValue.value;
       else delete link.imageID;
       delete link.hideImage;
       serialize(); render();
+      if (restoreFocus) {
+        const browse = controls.querySelector('[data-media-browse]:enabled');
+        const upload = controls.querySelector('[data-image-upload]:enabled');
+        (browse?.getClientRects().length ? browse : upload || fields.url).focus({preventScroll: true});
+      }
     });
 
     function serialize() {

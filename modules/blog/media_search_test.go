@@ -288,6 +288,9 @@ func (failedMediaMetadata) RecordMediaUpload(context.Context, string, time.Time)
 func (failedMediaMetadata) SaveMediaMetadata(context.Context, string, mediaMetadata) error {
 	return errors.New("private metadata failure")
 }
+func (failedMediaMetadata) visitDownloads(context.Context, string, role, string, []string, []string, func(postDownload) (bool, error)) error {
+	return errors.New("private metadata failure")
+}
 
 // TestMediaSearchFailures never turns a failed lookup into an empty result or successful rename.
 func TestMediaSearchFailures(t *testing.T) {

@@ -91,7 +91,7 @@ func (m *module) buildFeed(ctx context.Context, origin *url.URL) ([]byte, error)
 		}
 		if navigation != nil {
 			request := (&http.Request{Method: http.MethodGet, URL: &link, Header: make(http.Header)}).WithContext(ctx)
-			series, err := m.views["seriesNavigation"].RenderPartial(request, navigation)
+			series, err := m.views["seriesNavigation"].RenderFragment(request, navigation)
 			if err != nil {
 				return nil, err
 			}

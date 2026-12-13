@@ -125,8 +125,11 @@
         'Retry must use the retained file, show the new image, and avoid the file chooser.');
       assert(link().description === description.value && link().title === title && !imageStatus.querySelector('a'),
         'Replacing the image must keep the edited text and clear authentication feedback.');
-      section.querySelector('[data-image-reset]').click();
+      const removeImage = section.querySelector('[data-image-reset]');
+      removeImage.focus();
+      removeImage.click();
       assert(!link().imageID && !thumbnail.checkVisibility() && link().title === title, 'Removing the image must keep the card details.');
+      assert(document.activeElement === section.querySelector('[data-media-browse]'), 'Removing the image must keep focus on the image controls.');
       section.querySelector('[data-media-browse]').click();
       await wait(() => document.querySelector('.media-browser [data-media-select]'));
       document.querySelector('.media-browser [data-media-select]').click();

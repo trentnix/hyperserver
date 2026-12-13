@@ -66,11 +66,30 @@ document.addEventListener('focusin', event => {
   }
 });
 
+// Let writes finish, but do not apply their redirects or refreshed lists to a
+// different article. Delete confirmations also belong to the article that opened them.
+const articleRequests = new WeakMap();
+document.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+  if (ctx.sourceElement.matches('#post-form, #page-form, [data-content-delete], [data-content-publish]')) {
+    articleRequests.set(ctx, document.querySelector('#article-content')?.firstElementChild);
+  }
+});
+function discardStaleArticleResponse(event) {
+  const {ctx} = event.detail;
+  if (!articleRequests.has(ctx)) return;
+  if (articleRequests.get(ctx)?.isConnected && ctx.request.headers['HX-Current-URL'] === location.href) return;
+  delete ctx.hx.trigger;
+  event.preventDefault();
+}
+document.addEventListener('htmx:before:response', discardStaleArticleResponse, true);
+document.addEventListener('htmx:after:request', discardStaleArticleResponse, true);
+
 // Templates own the result HTML. Preserve only the user's place across swaps.
 const positions = new WeakMap();
 document.addEventListener('htmx:before:swap', event => {
   const {ctx} = event.detail;
   const target = typeof ctx.target === 'string' ? document.querySelector(ctx.target) : ctx.target;
+  if (target?.id === 'article-content') document.querySelector('#dialog-host dialog:has([data-content-delete])')?.remove();
   if (ctx.response?.status !== 200 || !['management-results', 'revision-preview'].includes(target?.id)) return;
   let href = document.activeElement?.closest('a')?.getAttribute('href');
   if (target.id === 'management-results') {

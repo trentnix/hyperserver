@@ -72,8 +72,8 @@ func TestContentDeleteResponses(t *testing.T) {
 				path := prefix + "/delete/" + id
 				if tc.event {
 					confirmation := h.request("GET", path, nil, true)
-					if !strings.Contains(confirmation.Body.String(), `hx-sync="#article-content:replace"`) {
-						t.Fatal("deletion must synchronize with management navigation")
+					if !strings.Contains(confirmation.Body.String(), `hx-sync="this:drop"`) || !strings.Contains(confirmation.Body.String(), `hx-disable="find button[type=submit]"`) {
+						t.Fatal("delete submissions must drop duplicates without sharing the navigation scope")
 					}
 				}
 				w := h.deleteRequest(path, tc.current, tc.hx, tc.history)

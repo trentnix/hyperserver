@@ -57,7 +57,7 @@
         assert(bounds.top >= 0 && bounds.top <= 9 && bounds.bottom >= innerHeight - 9 && bounds.bottom <= innerHeight, 'Landscape choosers must use the available height inside a narrow frame.');
         assert(dialog.scrollHeight <= dialog.clientHeight && dialog.scrollWidth <= dialog.clientWidth, 'Chooser chrome must remain within the dialog.');
         assert(gallery.height >= innerHeight - 216, 'Errors and selections must leave usable gallery space.');
-        const retry = dialog.querySelector('[data-media-retry]');
+        const retry = dialog.querySelector('[data-media-retry]:not([hidden])');
         if (retry) {
           const box = retry.getBoundingClientRect();
           assert(box.height >= 44 && box.top >= bounds.top && box.bottom <= gallery.top, 'Retry must remain touch-sized and above the gallery.');
@@ -75,19 +75,19 @@
       checkLayout();
       failBrowse = true;
       filters.requestSubmit();
-      await wait(() => dialog.querySelector('[data-media-retry]'));
+      await wait(() => dialog.querySelector('[data-media-retry]:not([hidden])'));
       checkLayout();
       if (multiple) {
         dialog.querySelector('[data-media-show-selected]').click();
         const review = dialog.querySelector('.media-selection-review');
         assert(!review.hidden && review.getBoundingClientRect().height >= innerHeight - 216, 'Selected-photo review must retain usable space during a browsing failure.');
         dialog.querySelector('[data-media-clear-selection]').click();
-        assert(review.hidden && !results.hidden && dialog.querySelector('[data-media-retry]'), 'Clearing selections must restore browsing without removing recovery feedback.');
+        assert(review.hidden && !results.hidden && dialog.querySelector('[data-media-retry]:not([hidden])'), 'Clearing selections must restore browsing without removing recovery feedback.');
         checkLayout();
       }
       failBrowse = false;
       dialog.querySelector('[data-media-retry]').click();
-      await wait(() => !dialog.querySelector('[data-media-retry]') && !results.hasAttribute('aria-busy'));
+      await wait(() => dialog.querySelector('[data-media-retry]').hidden && !results.hasAttribute('aria-busy'));
       checkLayout();
       dialog.querySelector('[data-close-dialog]').click();
       await wait(() => !dialog.isConnected);

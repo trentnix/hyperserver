@@ -19,15 +19,20 @@ func insertMediaReferences(ctx context.Context, tx *sql.Tx, table string, id int
 
 // Resolve matching references through their version's owner, using primary-key
 // lookups rather than scanning current content for a matching version pointer.
-const publicMediaQuery = publishedPages + `SELECT
-EXISTS(SELECT 1 FROM blog_post_media i
+const publicMediaPredicate = `(EXISTS(SELECT 1 FROM blog_post_media i
  JOIN blog_posts r ON r.id=i.version_id
  JOIN blog_current_posts p ON p.id=r.owner_id AND p.version_id=r.id
  WHERE i.url IN (%[1]s) AND p.draft=0 AND p.published<=?)
 OR EXISTS(SELECT 1 FROM blog_page_media i
  JOIN blog_pages r ON r.id=i.version_id
  JOIN blog_current_pages p ON p.id=r.owner_id AND p.version_id=r.id
- JOIN visible v ON v.id=p.id WHERE i.url IN (%[1]s))`
+ JOIN visible v ON v.id=p.id WHERE i.url IN (%[1]s)))`
+
+const authorMediaPredicate = `EXISTS(SELECT 1 FROM blog_post_media i
+ JOIN blog_posts v ON v.id=i.version_id JOIN blog_current_posts p ON p.id=v.owner_id
+ WHERE i.url IN (%s) AND p.author_id=?)`
+
+const publicMediaQuery = publishedPages + "SELECT " + publicMediaPredicate
 
 // MediaIsPublic checks both content types in one database snapshot. Page references
 // count only when every ancestor is published. Shared media stay public while
@@ -65,8 +70,6 @@ func (s *sqliteRepository) MediaInAuthorsPosts(ctx context.Context, author strin
 	}
 	args = append(args, author)
 	var found bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM blog_post_media i
- JOIN blog_posts v ON v.id=i.version_id JOIN blog_current_posts p ON p.id=v.owner_id
- WHERE i.url IN (`+placeholders+`) AND p.author_id=?)`, args...).Scan(&found)
+	err := s.db.QueryRowContext(ctx, "SELECT "+fmt.Sprintf(authorMediaPredicate, placeholders), args...).Scan(&found)
 	return found, err
 }

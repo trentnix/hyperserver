@@ -58,11 +58,15 @@ func (t *Templates) View(cm *contentservice.ContentManagerService, partial strin
 // Set response-specific fields as needed, then call Content.Render or pass it to
 // form handling. Data is not copied. Callers must not share mutable request data.
 func (v *View) Content(r *http.Request, data any) *Content {
+	return v.content(r, data, true)
+}
+
+func (v *View) content(r *http.Request, data any, layoutData bool) *Content {
 	var c *Content
 	if v.manager == nil {
 		c = NewContent(r)
 	} else {
-		c = NewManagedContent(r, v.manager)
+		c = newManagedContent(r, v.manager, layoutData)
 	}
 	c.Templates, c.PartialName, c.Data = &v.templates, v.partial, data
 	return c
@@ -72,10 +76,20 @@ func (v *View) Content(r *http.Request, data any) *Content {
 // It preserves application overrides without rendering a layout, loading
 // notifications, or writing an HTTP response. Errors return no partial output.
 func (v *View) RenderPartial(r *http.Request, data any) (template.HTML, error) {
+	return v.renderPartial(r, data, true)
+}
+
+// RenderFragment renders a named partial that does not use LayoutData.
+// It keeps request headers and application template overrides, but skips BuildLayoutData.
+func (v *View) RenderFragment(r *http.Request, data any) (template.HTML, error) {
+	return v.renderPartial(r, data, false)
+}
+
+func (v *View) renderPartial(r *http.Request, data any, layoutData bool) (template.HTML, error) {
 	if v == nil || v.templates.page == nil || v.templates.fragment == nil {
 		return "", fmt.Errorf("view requires prepared templates")
 	}
-	c := v.Content(r, data)
+	c := v.content(r, data, layoutData)
 	parsed := v.templates.page
 	if c.IsHtmx() {
 		parsed = v.templates.fragment

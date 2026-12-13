@@ -18,31 +18,11 @@ export function nameComponentRow(row, name) {
 }
 
 export function componentRow(type, name) {
-  const row = document.createElement('span');
-  row.className = 'component-marker';
+  const row = document.querySelector('#component-row-template').content.firstElementChild.cloneNode(true);
   row.dataset.componentRow = type;
-  row.setAttribute('role', 'group');
-  const title = document.createElement('strong');
-  const action = (label, attribute, value) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'text-button';
-    button.textContent = label;
-    button.dataset[attribute] = value;
-    return button;
-  };
-  const move = action('Move', 'componentPlace', type);
-  move.setAttribute('aria-expanded', 'false');
-  const remove = action('Remove', 'componentRemoveRow', type);
-  remove.classList.add('component-remove');
-  const actions = document.createElement('span');
-  actions.className = 'component-row-actions';
-  actions.append(action('Edit', 'componentEdit', type), move, remove);
-  const steps = document.createElement('span');
-  steps.className = 'component-move-steps';
-  steps.hidden = true;
-  steps.append(action('Up', 'componentShift', 'up'), action('Down', 'componentShift', 'down'));
-  row.append(title, actions, steps);
+  for (const action of ['data-component-edit', 'data-component-place', 'data-component-remove-row']) {
+    row.querySelector('[' + action + ']').setAttribute(action, type);
+  }
   nameComponentRow(row, name);
   return row;
 }

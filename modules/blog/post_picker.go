@@ -14,7 +14,7 @@ type postPickerChoices struct {
 }
 
 func (m *module) renderPostPickerChoices(w http.ResponseWriter, r *http.Request, choices postPickerChoices) {
-	body, err := m.views["postPickerChoices"].RenderPartial(r, choices)
+	body, err := m.views["postPickerChoices"].RenderFragment(r, choices)
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to load choices.", err, http.StatusInternalServerError)
 		return

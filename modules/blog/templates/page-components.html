@@ -17,6 +17,27 @@
 <div id="dialog-host"></div>
 {{ template "blog.albumTemplates" . }}
 {{ if .LayoutData.Writer }}
+<template id="editor-confirmation-template">
+  <dialog class="editor-confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+    <h2 id="confirmation-title"></h2>
+    <p id="confirmation-message"></p>
+    <div class="form-actions"><button type="button" class="button-secondary" data-confirm-cancel autofocus></button><button type="button" data-confirm-accept></button></div>
+  </dialog>
+</template>
+<template id="component-row-template">
+  <span class="component-marker" role="group">
+    <strong></strong>
+    <span class="component-row-actions">
+      <button type="button" class="text-button" data-component-edit>Edit</button>
+      <button type="button" class="text-button" data-component-place aria-expanded="false">Move</button>
+      <button type="button" class="text-button component-remove" data-component-remove-row>Remove</button>
+    </span>
+    <span class="component-move-steps" hidden>
+      <button type="button" class="text-button" data-component-shift="up">Up</button>
+      <button type="button" class="text-button" data-component-shift="down">Down</button>
+    </span>
+  </span>
+</template>
 <template id="upload-recovery-template"><span class="image-upload-recovery"><a target="_blank" rel="noopener" hx-boost="false"></a></span></template>
 <template id="upload-retry-template"><button type="button" class="button-secondary" data-upload-retry>Retry upload</button></template>
 {{ end }}
@@ -24,11 +45,10 @@
   <dialog class="media-browser" aria-labelledby="media-browser-title">
     <div class="media-browser-layout">
       <header class="page-manager-heading"><h2 id="media-browser-title">Choose an image</h2><button type="button" data-close-dialog autofocus>Cancel</button></header>
-      <p data-media-status><span class="media-browser-status" data-media-browse-status></span><span id="media-choice-status" class="media-browser-status" data-media-choice-status aria-live="polite"></span></p>
+      <p data-media-status><span class="media-browser-status" data-media-browse-status tabindex="-1"></span> <button type="button" class="button-secondary" data-media-retry hx-target="#media-results" hx-swap="innerHTML show:none settle:0" hx-sync="#media-results:replace" hidden>Retry</button> <span id="media-choice-status" class="media-browser-status" data-media-choice-status aria-live="polite"></span></p>
       <div id="media-results" data-media-results hx-get="/media?pick=image" hx-trigger="load" hx-target="this" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace"></div>
     </div>
   </dialog>
 </template>
-<template id="media-retry-template"><button type="button" class="button-secondary" data-media-retry hx-target="#media-results" hx-swap="innerHTML show:none settle:0" hx-sync="#media-results:replace">Retry</button></template>
 {{ end }}
 {{ end }}

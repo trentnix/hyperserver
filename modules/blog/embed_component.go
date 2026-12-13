@@ -208,7 +208,7 @@ func (m *module) previewEmbed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *module) renderEmbedPreview(w http.ResponseWriter, r *http.Request, status int, data embedPreviewData) {
-	body, err := m.views["embedPreview"].RenderPartial(r, data)
+	body, err := m.views["embedPreview"].RenderFragment(r, data)
 	if err != nil {
 		logger.LogRequestError(r, err)
 		http.Error(w, "Unable to check the embed. Try again.", http.StatusInternalServerError)
@@ -246,7 +246,7 @@ func (m *module) embedFrame(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This site has not been enabled for embeds. Add its origin to the blog settings to display it in a frame.", http.StatusForbidden)
 		return
 	}
-	body, err := m.views["embedFrame"].RenderPartial(r, e)
+	body, err := m.views["embedFrame"].RenderFragment(r, e)
 	if err != nil {
 		logger.LogRequestError(r, err)
 		http.Error(w, "Unable to display the embed.", http.StatusInternalServerError)

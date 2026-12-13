@@ -1,4 +1,5 @@
 import {showUploadFailure, setMediaStatus, updateUploadStorage} from './media.js';
+import {allowEditorFragment, watchEditorRequest} from './editor-fragment.js';
 
 const validID = /^[a-f0-9]{64}\.(pdf|zip|txt|mp3)$/;
 export const sizeLabel = size => size >= 1048576 ? (size / 1048576).toFixed(1) + ' MiB' : size >= 1024 ? (size / 1024).toFixed(1) + ' KiB' : size + ' B';
@@ -57,8 +58,8 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   const events = new AbortController();
   const selected = new Map();
   const room = single ? 1 : maxFiles - existing.length;
+  const requests = new Set();
   let request;
-  const valid = ctx => ctx.response?.status === 200 && ctx.text?.includes('data-file-results');
 
   function updateChoices() {
     confirm.disabled = !selected.size;
@@ -100,37 +101,47 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   dialog.addEventListener('htmx:before:request', event => {
     if (!dialog.open || !form.isConnected) { event.preventDefault(); return; }
     request = event.detail.ctx;
+    watchEditorRequest(request);
+    requests.add(request);
     if (document.activeElement === retry) search.focus({preventScroll: true});
     retry.hidden = true;
     results.setAttribute('aria-busy', 'true');
     setMediaStatus(feedback, 'Loading files…');
   });
-  document.addEventListener('htmx:before:swap', event => {
-    if (event.detail.ctx !== request) return;
-    if (!dialog.open || !valid(request)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
+  document.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (!requests.has(ctx)) return;
+    const accepted = allowEditorFragment(event, ctx === request && dialog.open && form.isConnected, (html, code) =>
+      code === 200 ? /^<div data-file-results[ >]/.test(html) : code >= 400 && /^<div data-file-picker-error[ >]/.test(html));
+    if (accepted && ctx.response.status >= 400) ctx.target = feedback;
   }, {capture: true, signal: events.signal});
   document.addEventListener('htmx:error', event => {
-    if (event.detail.ctx === request) event.stopImmediatePropagation();
+    if (requests.has(event.detail.ctx)) event.stopImmediatePropagation();
   }, {capture: true, signal: events.signal});
   dialog.addEventListener('htmx:after:swap', event => {
-    if (event.detail.ctx === request) updateChoices();
+    if (event.detail.ctx === request && event.detail.ctx.target === results) updateChoices();
   });
   document.addEventListener('htmx:finally:request', event => {
-    if (event.detail.ctx !== request || !dialog.open) return;
+    const {ctx} = event.detail;
+    if (!requests.delete(ctx)) return;
+    if (!dialog.open && requests.size === 0) events.abort();
+    if (ctx !== request || !dialog.open) return;
+    request = undefined;
     results.removeAttribute('aria-busy');
+    if (ctx.status === 'swapped' && ctx.target === feedback) {
+      retry.hidden = false;
+      return;
+    }
     setMediaStatus(feedback, '');
-    if (valid(request)) return;
+    if (ctx.status === 'swapped' && ctx.target === results) return;
     const error = new Error('Unable to load files. Try again.');
-    if (request.response?.status === 401) {
+    if (ctx.response?.status === 401) {
       error.message = 'Sign in again to choose files.';
       error.code = 'authentication_required';
-    } else if (request.response?.status === 403) {
+    } else if (ctx.response?.status === 403) {
       error.message = 'Your account cannot choose files.';
       try {
-        const failure = JSON.parse(request.text);
+        const failure = JSON.parse(ctx.text);
         error.message = failure.error || error.message;
         error.code = failure.code;
       } catch { /* Keep the safe fallback for non-JSON failures. */ }
@@ -147,8 +158,8 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
     if (!form.isConnected) dialog.close();
   }, {signal: events.signal});
   dialog.addEventListener('close', () => {
-    events.abort();
-    request?.request.abort();
+    if (!requests.size) events.abort();
+    for (const {request} of requests) request.abort();
     dialog.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   }, {once: true});

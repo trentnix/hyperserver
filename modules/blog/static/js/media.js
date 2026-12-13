@@ -1,3 +1,5 @@
+import {allowEditorFragment, uploadEditorFragment, watchEditorRequest} from './editor-fragment.js';
+
 // A separate native dialog keeps the current editor and its unsaved writing intact.
 // HTMX owns browsing and selection requests. Choices apply to the unsaved editor.
 export function openMediaLibrary(select, {multiple = false, excluded = [], limit = 50} = {}) {
@@ -6,6 +8,7 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
   const dialog = document.querySelector('#media-browser-template').content.firstElementChild.cloneNode(true);
   const results = dialog.querySelector('[data-media-results]');
   const browseStatus = dialog.querySelector('[data-media-browse-status]');
+  const retryBrowse = dialog.querySelector('[data-media-retry]');
   const status = dialog.querySelector('[data-media-choice-status]');
   const selection = new AbortController();
   const requests = new Set();
@@ -154,38 +157,30 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     if (!dialog.open || confirming) { event.preventDefault(); return; }
     if (ctx.sourceElement === confirm || !multiple && results.contains(ctx.sourceElement) && ctx.sourceElement.matches('[data-media-select]')) {
       if (multiple && choices.size === 0 || results.hasAttribute('aria-busy')) { event.preventDefault(); return; }
+      watchEditorRequest(ctx);
       requests.add(ctx);
       confirming = ctx;
       updateChoices();
       setMediaStatus(status, multiple ? 'Checking selected photos…' : 'Checking image…');
       return;
     }
+    watchEditorRequest(ctx);
     requests.add(ctx);
     browsing = ctx;
     filtering = browsing.sourceElement.matches('[data-media-filters]');
     results.setAttribute('aria-busy', 'true');
     if (multiple) confirm.disabled = true;
+    retryBrowse.hidden = true;
     setMediaStatus(browseStatus, 'Loading images…');
   });
   // HTMX dispatches on document if a response arrives after its source was removed.
   document.addEventListener('htmx:after:request', event => {
     const {ctx} = event.detail;
     if (!requests.has(ctx)) return;
-    if ((ctx !== confirming && ctx !== browsing) || !dialog.open || !opener?.isConnected || ctx.request.signal.aborted ||
-        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget || ctx.hx.reswap || ctx.hx.reselect) {
-      event.preventDefault();
-      return;
-    }
-    if (ctx === confirming) {
-      const marker = multiple ? 'data-album-selection-result' : 'data-image-selection-result';
-      const start = '<span ' + marker;
-      const text = ctx.text.trimStart();
-      if (!ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-          !(text.startsWith(start + ' ') || text.startsWith(start + '>')) ||
-          (multiple && ctx.response.status !== 200)) event.preventDefault();
-    } else if (ctx.response.status >= 400) {
-      event.preventDefault();
-    }
+    allowEditorFragment(event, (ctx === confirming || ctx === browsing) && dialog.open && opener?.isConnected, (text, status) => {
+      if (ctx === browsing) return status === 200 && /^<section class="page-manager media-library"[ >]/.test(text);
+      return multiple ? status === 200 && /^<span data-album-selection-result[ >]/.test(text) : /^<span data-image-selection-result[ >]/.test(text);
+    });
   }, {capture: true, signal: selection.signal});
   document.addEventListener('htmx:error', event => {
     if (requests.has(event.detail.ctx)) event.stopImmediatePropagation();
@@ -208,15 +203,16 @@ export function openMediaLibrary(select, {multiple = false, excluded = [], limit
     const restoreFocus = !failed && document.activeElement === browseStatus;
     setMediaStatus(browseStatus, failed ? 'Unable to load images. Try again.' : '', failed);
     if (failed) {
-      const retry = document.querySelector('#media-retry-template').content.firstElementChild.cloneNode(true);
-      retry.setAttribute('hx-get', ctx.request.action);
-      retry.addEventListener('click', () => { browseStatus.tabIndex = -1; browseStatus.focus({preventScroll: true}); });
-      browseStatus.append(' ', retry);
-      htmx.process(retry);
+      if (retryBrowse.getAttribute('hx-get') !== ctx.request.action) {
+        retryBrowse.setAttribute('hx-get', ctx.request.action);
+        htmx.process(retryBrowse, true);
+      }
+      retryBrowse.hidden = false;
     }
     if (multiple) confirm.disabled = Boolean(confirming) || choices.size === 0;
     if (restoreFocus) (showingSelected ? reviewToggle : results.querySelector('[data-media-filters] input:not([type=hidden]), [data-media-select]:not(:disabled)') || dialog.querySelector('[data-close-dialog]')).focus({preventScroll: true});
   }, {signal: selection.signal});
+  retryBrowse.addEventListener('click', () => browseStatus.focus({preventScroll: true}));
 
   function finishSelection(ctx) {
     if (!opener?.isConnected) return;
@@ -442,45 +438,19 @@ document.addEventListener('change', event => {
 });
 
 async function uploadPickerFragment(status, file, form) {
-  const listeners = new AbortController();
-  const options = {signal: listeners.signal};
-  let request;
-  status.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
-    request = ctx;
-    // Do not send the surrounding editor form.
-    ctx.request.body = new FormData();
-    ctx.request.body.append('image', file);
-  }, {...options, once: true});
-  status.addEventListener('htmx:before:cleanup', () => request?.request.abort(), options);
-  document.addEventListener('htmx:after:request', event => {
-    const {ctx} = event.detail;
-    if (ctx !== request) return;
-    if (form.isConnected) updateUploadStorage(form, ctx.response);
-    if (!status.isConnected || ctx.request.signal.aborted ||
-        !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-        !/^<span data-image-upload-result[ >]/.test(ctx.text.trimStart()) || Object.keys(ctx.hx).length) {
-      delete ctx.hx.trigger; // HTMX dispatches response triggers even when a swap is canceled.
-      event.preventDefault();
-      return;
-    }
-    setMediaStatus(status, '', ctx.response.status >= 400);
-  }, {...options, capture: true});
-  document.addEventListener('htmx:error', event => {
-    if (event.detail.ctx && event.detail.ctx === request) event.stopImmediatePropagation();
-  }, {...options, capture: true});
-  try {
-    await htmx.ajax('POST', status.getAttribute('hx-post'), {source: status});
-    if (!status.isConnected) return;
-    const result = request?.status === 'swapped' ? status.firstElementChild : null;
-    const id = result?.dataset.imageId;
-    if (result?.matches('[data-image-upload-result]')) {
-      if (request.response.status === 200 && imageID.test(id)) return '/images/' + id;
-      if (request.response.status >= 400) return;
-    }
-    throw new Error('Unable to confirm the image upload.');
-  } finally {
-    listeners.abort();
-  }
+  const code = await uploadEditorFragment(status, file, 'image', {
+    active: () => status.isConnected,
+    onResponse: (response, accepted) => {
+      if (form.isConnected) updateUploadStorage(form, response);
+      if (accepted) setMediaStatus(status, '', response.status >= 400);
+    },
+    matches: text => /^<span data-image-upload-result[ >]/.test(text)
+  });
+  if (!status.isConnected) return;
+  const result = status.firstElementChild;
+  if (code === 200 && imageID.test(result?.dataset.imageId)) return '/images/' + result.dataset.imageId;
+  if (code >= 400 && result?.matches('[data-image-upload-result]')) return;
+  throw new Error('Unable to confirm the image upload.');
 }
 
 async function uploadPickerImage(picker, file) {
@@ -504,7 +474,7 @@ async function uploadPickerImage(picker, file) {
       if (!path) {
         const retryButton = status.querySelector('[data-upload-retry]');
         if (uploadStorageFull(form)) retryButton?.remove();
-        else retryButton?.addEventListener('click', retry, {once: true});
+        else retryButton?.addEventListener('click', retry);
         return;
       }
       picker.querySelector('[data-image-value]').value = path.slice((picker.dataset.imagePrefix || '').length);
@@ -517,7 +487,7 @@ async function uploadPickerImage(picker, file) {
       if (uploadStorageFull(form)) status.querySelector('[data-upload-retry]')?.remove();
       else if (htmxUpload && !status.querySelector('[data-upload-retry]')) {
         const retryButton = document.querySelector('#upload-retry-template').content.firstElementChild.cloneNode(true);
-        retryButton.addEventListener('click', retry, {once: true});
+        retryButton.addEventListener('click', retry);
         status.append(' ', retryButton);
       }
     }

@@ -1,5 +1,6 @@
 import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
 import {markField} from './forms.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 import './media.js';
 
 const initialized = new WeakSet();
@@ -72,15 +73,10 @@ function initialize(root) {
       previewStatus.textContent = 'Loading preview…';
       if (retrying) livePreview.focus({preventScroll: true});
     });
-    previewContent.addEventListener('htmx:after:request', event => {
-      const {ctx} = event.detail;
-      const body = ctx.text.trimStart();
-      const card = ctx.response.status === 200 && /^<section class="(?:social-post|x-post)-component"/.test(body);
-      const feedback = [401, 403, 503].includes(ctx.response.status) && body.startsWith('<p data-social-post-preview-feedback ');
-      // Swap only the card or scoped feedback for the current URL.
-      if (ctx !== request || ctx.request.signal.aborted || !(card || feedback) ||
-          !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
-          ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget) event.preventDefault();
+    guardEditorFragment(previewContent, event => {
+      allowEditorFragment(event, event.detail.ctx === request, (html, code) => code === 200 ?
+        /^<section class="(?:social-post|x-post)-component"/.test(html) :
+        [401, 403, 503].includes(code) && html.startsWith('<p data-social-post-preview-feedback '));
     });
     previewContent.addEventListener('htmx:error', event => event.stopPropagation());
     previewContent.addEventListener('htmx:finally:request', event => {

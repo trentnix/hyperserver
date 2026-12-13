@@ -43,19 +43,19 @@
     button.focus();
     button.click();
     if (failInitial) {
-      await wait(() => library()?.querySelector('[data-media-retry]'));
+      await wait(() => library()?.querySelector('[data-media-retry]:not([hidden])'));
       const retry = library().querySelector('[data-media-retry]');
       assert(retry.getBoundingClientRect().height >= 44 && !library().querySelector('[data-media-select]'), 'An initial library failure must offer a touch-sized Retry action without closing the chooser.');
       assert(!library().querySelector('[data-request-error]'), 'The chooser must show one owned error with Retry rather than a second generic alert.');
       retry.focus();
       retry.click();
-      await wait(() => library()?.querySelector('[data-media-retry]') && library().querySelector('[data-media-retry]') !== retry);
+      await wait(() => requestAttempts === 2 && !retry.hidden);
       assert(!library().querySelector('[data-request-error]') && !library().querySelector('[data-media-select]'), 'Repeated request failures must retain one Retry message and keep error responses out of the gallery.');
       library().querySelector('[data-media-retry]').click();
       await wait(() => library()?.querySelector('[data-media-select]') && !library().querySelector('[data-media-results]').hasAttribute('aria-busy'));
       assert(retriedURL === failedURL, 'Retry must repeat the initial URL: ' + failedURL + ' -> ' + retriedURL);
-      assert(!library().querySelector('[data-media-retry]'), 'Successful Retry must remove its action.');
-      assert(!library().querySelector('[data-request-error]') && !library().querySelector('[data-media-status]').textContent, 'Successful Retry must clear all library error feedback.');
+      assert(retry.hidden, 'Successful Retry must hide its action.');
+      assert(!library().querySelector('[data-request-error]') && !library().querySelector('[data-media-browse-status]').textContent, 'Successful Retry must clear all library error feedback.');
       assert(library().querySelector('[data-media-results]').contains(document.activeElement), 'Retry must leave focus in loaded results, got ' + document.activeElement.tagName + '#' + document.activeElement.id + '.' + document.activeElement.className);
       window.fetch = fetchImageLibrary;
     }

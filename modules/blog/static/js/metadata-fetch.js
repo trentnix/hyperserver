@@ -1,5 +1,6 @@
 import {focusField, showFieldValidationError} from './forms.js';
 import {setMediaStatus} from './media.js';
+import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
 
 // HTMX owns request progress and feedback. The editor owns unsaved field values.
 export function bindMetadataFetch(section, {url, source, confirmation, parameters, apply, onResponse, retry, failure}) {
@@ -48,17 +49,14 @@ export function bindMetadataFetch(section, {url, source, confirmation, parameter
     pending = {ctx, before: source.value};
     clear();
   });
-  button.addEventListener('htmx:after:request', event => {
+  guardEditorFragment(button, event => {
     const {ctx} = event.detail;
-    // Accept only a settings fragment for the draft that requested it.
-    if (ctx !== pending?.ctx || !active() || ctx.request.signal.aborted ||
-        !ctx.response.headers.get('Content-Type')?.startsWith('text/html') || !/^<div (?:data-video-details-result )?data-metadata-result[ >]/.test(ctx.text.trimStart()) ||
-        ctx.hx.redirect || ctx.hx.location || ctx.hx.refresh || ctx.hx.retarget || ctx.hx.reswap || ctx.hx.reselect) {
-      event.preventDefault();
-      return;
+    // The quota header still matters if details changed while the request ran.
+    if (allowEditorFragment(event, ctx === pending?.ctx && active(),
+        html => /^<div (?:data-video-details-result )?data-metadata-result[ >]/.test(html))) {
+      onResponse?.(ctx.response);
+      if (source.value !== pending.before) event.preventDefault();
     }
-    onResponse?.(ctx.response);
-    if (source.value !== pending.before) event.preventDefault();
   });
   button.addEventListener('htmx:error', event => event.stopPropagation());
   button.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {

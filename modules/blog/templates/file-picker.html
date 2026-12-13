@@ -12,7 +12,7 @@
           <input id="file-library-query" type="search" name="q" maxlength="240" autocomplete="off">
           <input type="hidden" name="extension">
         </form>
-        <p class="form-hint" role="status" data-file-status></p>
+        <div class="form-hint" role="status" data-file-status></div>
         <button type="submit" form="file-library-search" class="button-secondary" data-upload-retry hidden>Retry loading files</button>
         <div id="file-library-results"></div>
       </div>
@@ -25,9 +25,12 @@
 </template>
 {{ end }}
 
-{{ define "blog.filePickerResults" }}
+{{ define "blog.filePickerResults" -}}
+{{ if .Data.Feedback.Error -}}
+<div data-file-picker-error class="upload-error" role="alert">{{ if .Data.Verify }}<a href="/auth/request/verify" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and retry.{{ else }}{{ template "blog.editorFeedbackText" .Data.Feedback }}{{ end }} Your edits and selections are unchanged.</div>
+{{- else -}}
 <div data-file-results data-file-query="{{ .Data.Query }}">
-  <p class="form-hint" role="status">{{ if .Data.Files }}{{ len .Data.Files }} {{ if eq (len .Data.Files) 1 }}file{{ else }}files{{ end }}{{ if .Data.Query }} found{{ end }}{{ else if .Data.Query }}No matching files.{{ else if eq .Data.Extension "pdf" }}No PDF files in the library.{{ else if eq .Data.Extension "mp3" }}No MP3 files in the library.{{ else }}No files in the library.{{ end }}</p>
+  <p class="form-hint" role="status">{{ if .Data.More }}Showing the first {{ len .Data.Files }} files. Refine your search to see other matches.{{ else if .Data.Files }}{{ len .Data.Files }} {{ if eq (len .Data.Files) 1 }}file{{ else }}files{{ end }}{{ if .Data.Query }} found{{ end }}{{ else if .Data.Query }}No matching files.{{ else if eq .Data.Extension "pdf" }}No PDF files in the library.{{ else if eq .Data.Extension "mp3" }}No MP3 files in the library.{{ else }}No files in the library.{{ end }}</p>
   <ul class="download-library-list">
     {{ range .Data.Files }}<li><label>
       <input type="{{ if $.Data.Extension }}radio{{ else }}checkbox{{ end }}" name="download-library-choice" value="{{ .ID }}" data-file-label="{{ .Label }}" data-file-size="{{ .Size }}">
@@ -35,4 +38,5 @@
     </label></li>{{ end }}
   </ul>
 </div>
-{{ end }}
+{{- end }}
+{{- end }}
