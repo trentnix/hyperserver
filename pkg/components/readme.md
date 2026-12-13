@@ -38,7 +38,7 @@ if err != nil {
 
 Use the same manager that prepared the templates. Nested `{{template "name" .}}` calls do not need view objects. Views share parsed templates, not rendered HTML or request data. `view.Content` returns a request-local `*content.Content` for titles, redirects, and HTMX instructions. Direct `NewManagedContent` construction also accepts prepared templates.
 
-`Content` renders only prepared templates. Restart and prepare new sets after template changes. There is no file watcher. See [API upgrade notes](../../docs/compatibility.md#rendering-api-upgrade) when replacing request-time parsing.
+`Content` renders only prepared templates. Restart and prepare new sets after template changes. There is no file watcher.
 
 Return preparation errors from `Init` to stop startup. Execution errors still occur per request. Rendering buffers all templates before writing content. Use `page.HandleRenderError` to report failures. It avoids writing another response after a delivery failure. Rendering failures do not undo application changes.
 

@@ -13,18 +13,18 @@ cp modules/blog/config-template.yaml modules/blog/config.yaml
 
 Set `adminEmail` in `modules/blog/config.yaml`. That address must register first and becomes the first Admin. The supplied email configuration requires verification before administrative access. [Google authentication](../google-authentication.md) can run alongside email or on its own. Connect existing administrators to Google before disabling their previous login method.
 
-For local email authentication, start Mailpit. Google-only authentication needs no mail service:
+For local email authentication, start Mailpit in one terminal. The test credentials and both ports are for loopback use only. If you use Google alone, skip Mailpit.
 
 ```sh
-docker run --rm --name blog-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
-go run ./cmd/web
+docker run --rm --name blog-mailpit \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
+  -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 \
+  axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
 ```
 
-Open <http://127.0.0.1:8080/> and register the configured administrator. Complete required email verification through Mailpit at <http://127.0.0.1:8025>, then log in. Google registration signs in immediately.
+In another terminal, run `go run ./cmd/web` from the repository root. Open <http://127.0.0.1:8080/> and register as the configured administrator. If email verification is required, open the verification link in [Mailpit](http://127.0.0.1:8025), then sign in. Google registration signs in immediately.
 
-First login opens Site Profile. Add your name and bio, then save. Images are optional. Setup progress survives restarts.
-
-A fresh installation shows “My Blog,” neutral images, and no content. Manage profile content through **Site Profile** and create About or Projects through **Pages**. Runtime configuration, databases, uploads, and local assets are ignored by Git. Stop with Ctrl+C and restart after configuration changes. If no administrator exists, registration must remain enabled. After setup, you can set `auth.registrationEnabled: false`.
+First sign-in opens **Site Profile**. Add your name and bio, then save. To add About or Projects, create them through **Pages**. Stop with Ctrl+C. Restart after changing configuration. Keep registration enabled until the administrator is set up. You can then disable it unless you need invitations.
 
 ## Users and invitations
 
@@ -37,9 +37,7 @@ Set `multiUser: true` in the blog configuration and restart to enable invitation
 
 Edits and restores preserve post ownership. Posters cannot manage other authors' posts, pages, profile settings, the shared media library, or users.
 
-Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. Resending replaces the link. Canceling removes the invitation and access.
-
-Expiry leaves the invited account intact. A valid link proves the email address during registration. Without it, recipients can register at the invited address and complete configured verification. Google uses its verified address.
+Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. A valid link proves email ownership during registration. If the link expires or is not used, the recipient can still register at the invited address and complete required verification. Resending replaces the link. Canceling removes the invitation and access.
 
 Role changes and access removal invalidate sessions. Removal preserves credentials, posts, and uploads so an Admin can invite the address again. Admins cannot remove themselves or demote the last active Admin. Changing `adminEmail` after setup grants no new access or ownership.
 
@@ -47,10 +45,9 @@ With `multiUser: false`, invitations and invited registration stop. Existing use
 
 ## Guides
 
-- [Writing and site content](content.md): publication, pages, profile, history, recovery, and navigation.
+- [Writing and site content](content.md): scheduling, series, pages, profile, revisions, and recovery.
 - [Content components](components.md) for posts and pages.
 - [Images](media.md): uploads, galleries, privacy, cleanup, and optimization.
-- [Series](series.md): shared reading order and conflict handling.
 - [Backup and recovery](backup.md): offline archives and staged recovery.
 - [Component development](component-development.md): registration, formats, rendering, and editor contracts.
 - [Tests](../testing.md) and [deployment rehearsal](../deployment.md).
@@ -59,17 +56,13 @@ With `multiUser: false`, invitations and invited registration stop. Existing use
 
 [main.go](../../cmd/web/main.go) loads configuration, holds the maintenance lock, and starts the server. [application.go](../../cmd/web/application.go) selects storage providers, modules, and blog admission policy. The framework owns services it opens. [modules/blog](../../modules/blog) owns writing rules, templates, content storage, and uploads.
 
-The [layout](../../modules/blog/templates/layout.html) composes named components for navigation, account controls, content, dialogs, and the footer. [presentation.go](../../modules/blog/presentation.go) registers defaults before template preparation. Applications can override layouts and components after `Site.Configure` and before preparation. See [rendering and composition](../../pkg/components/readme.md).
+The [layout](../../modules/blog/templates/layout.html) composes named components. Applications can override defaults after `Site.Configure` and before template preparation. See [rendering and composition](../../pkg/components/readme.md).
 
-Writing operations require the authenticated actor and enforce roles and post ownership. New posts belong to that actor. HTTP guards also protect editors and history. Direct database writes bypass access, reference tracking, and cache invalidation.
-
-Posts, pages, and profiles store revisions separately from current identity and publication settings. Current rows point to selected revisions. Post ownership belongs to the current row. Posts and pages share the component editor, `blog_media` metadata, and revision references for uploads. Series use `blog_collections` and `blog_collection_content`, separate from Markdown components.
+Current post, page, and profile rows point to revisions. Identity and publication settings stay on the current rows. Direct database writes bypass access rules, reference tracking, and cache invalidation.
 
 ## Database migrations
 
-Fresh storage bootstraps blog schema 1 from [the initial migration](../../modules/blog/migrations/000001_blog.up.sql). It includes series and profile themes. Startup checks both the schema version and the database structure.
-
-The consolidated baseline requires a fresh blog database when replacing an older development installation. Stop all writers and archive the old database before configuring a fresh database path. Keep separately configured account and session databases to preserve logins.
+Fresh storage bootstraps blog schema 1 from [the initial migration](../../modules/blog/migrations/000001_blog.up.sql). Startup checks the schema version and database structure. An older development database with a different baseline is not an upgrade source. Archive it before switching to an empty database. Keep any separate account and session databases if you need to preserve logins.
 
 Stop all writers and verify a [backup](backup.md) before migrating. Install the CLI and follow the shared [migration precautions](../storage.md#account-schema-migrations), using the blog path and version table:
 

@@ -37,7 +37,7 @@ Let cache consumers choose keys, freshness, invalidation, and failure behavior. 
 
 Application-supplied resources keep their owner. Return initialization errors, not startup panics. Clean up partial acquisitions and close initialized modules in reverse dependency order. Drain HTTP requests before closing services.
 
-Support ordinary navigation and form submissions when required. Applications can depend on HTMX. Preserve ordinary-form and HTMX coverage in framework fixtures.
+Use HTMX for server-rendered navigation, forms, and fragments when it fits. Keep browser-only interactions and unsaved editor state local. Preserve ordinary-form and HTMX coverage in framework fixtures.
 
 ## Implementation
 

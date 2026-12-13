@@ -30,7 +30,7 @@ SQLite accounts require a `connection` option unless using an existing pool. Rel
 
 For a borrowed pool, supply `usersqlite.ConfiguredProvider(cfg, pool)` under the selected name. The pool keeps its original owner. Maintenance still needs a connection option pointing to the same database. For direct construction, call `sqlite.NewAccountRepository(pool)` and `Initialize(ctx)` before supplying the repository.
 
-### Account capabilities and adapter upgrades
+### Account capabilities
 
 [`user.AccountRepository`](../pkg/services/user/account_repository.go) requires `GetByID`, `GetByEmail`, `Create`, and `Update`. Other features use optional interfaces. SQLite implements all of them.
 
@@ -46,7 +46,7 @@ For a borrowed pool, supply `usersqlite.ConfiguredProvider(cfg, pool)` under the
 
 Closing registration or disabling verification for new accounts does not clear existing verification requirements. Email authentication therefore still requires verification storage. Mail configuration is required at startup only when enabled features need it. Blog roles and setup also require user administration.
 
-Adapters migrating from the combined interface can retain their methods. Consumers must use the appropriate capability interface. Wrappers must forward optional methods explicitly because embedding only `AccountRepository` hides them. Missing required capabilities stop startup. This interface change requires no SQLite migration.
+Consumers must use the appropriate capability interface. Wrappers that embed only `AccountRepository` must explicitly forward optional methods. Missing required capabilities stop startup.
 
 ## Storage guarantees
 

@@ -1,12 +1,12 @@
 # Content components
 
-Choose **Add component** from the Content toolbar when editing a post or page. Edit its settings and choose **Done** to add it at the cursor, or at the end if you have not set a cursor. If the cursor is inside a paragraph, list, or code block, the component goes after that block. Choose **Edit** on the component row to reopen its settings. **Cancel** discards changes made since you opened the dialog. You can add the same type more than once. Labels use the title, filename, or another detail when available.
+Choose **Add component** from the Content toolbar. **Done** checks settings and inserts the component at the cursor, after the surrounding block, or at the end if there is no cursor. **Edit** reopens its settings. **Cancel** discards changes made in the dialog. You can add more than one of the same type.
 
-Drag the **Move** handle to reposition a component in the writing or in the list below it. Choose **Move** to show **Up** and **Down** for moving one block or row at a time. The Content editor’s Undo and Redo include component additions, removals, and moves. Posts and pages can consist entirely of components.
+Drag the **Move** handle or choose **Move** to use **Up** and **Down**. The Content editor’s Undo and Redo include additions, removals, and moves. Posts and pages can consist entirely of components.
 
 Choose **Remove** on the component row. The latest removal offers **Undo** for a few seconds. Earlier removals remain in the editor’s Undo history. Removing a component keeps its uploads.
 
-**Done** checks the component settings. If something needs correction, the dialog stays open and keeps your edits. Saving also checks the complete post or page, including its media and related-content references. Unsaved indicators, browser recovery, and revision history apply to every component.
+If validation fails, the dialog keeps your edits. Saving checks the complete post or page, including media and related-content references. Components are included in [browser recovery](content.md#unsaved-writing) and [saved versions](content.md#saved-versions).
 
 If the editor cannot load HTMX, you can still edit and save. Reload the editor to restore live previews, library browsing, and post search.
 
@@ -31,7 +31,7 @@ Fields that support Markdown have a formatting toolbar for headings, lists, link
 | [Social media](social-posts.md) | A public post, with its platform detected from the URL. |
 | [Related content](#related-content) | An ordered list of links to posts and pages. |
 
-[Series](series.md) provide shared navigation across member posts and are managed separately. For registration, rendering, and saved formats, see [developing components](component-development.md).
+[Series](content.md#series) provide shared navigation across member posts and are managed separately. See [developing components](component-development.md) for implementation details.
 
 ## File downloads
 
@@ -41,11 +41,9 @@ Files must use `.pdf`, `.zip`, `.txt`, or `.mp3` extensions. Each file can be at
 
 Images, downloads, PDFs, and audio share a 1 GiB default storage limit. Set `fileStorageLimitMiB` in `modules/blog/config.yaml` to a positive whole number of MiB and restart the blog to change it. **Media** shows used and available storage. Lowering the limit preserves stored uploads. If an upload needs more space than is available, free space or raise the limit.
 
-The server validates file contents rather than trusting the submitted MIME type. It checks PDF signatures and trailers, ZIP structure, UTF-8 text, and MP3 frames. Archives are never extracted. Validation does not scan for malware. Ordinary downloads use attachment responses with `nosniff` and support HEAD, ranges, resume, and cache revalidation.
+The server checks file contents, not just the filename or submitted MIME type. It does not scan for malware or extract archives. Downloads support resuming and cache revalidation.
 
-Admins can access every file. Posters can access their uploads, files used by any saved version of their posts, and files used by public content. Anonymous access requires a current public reference. Drafts, future scheduled posts, and history do not grant public access. Removing the last public reference revokes anonymous access, including conditional and range requests. Re-uploading identical bytes preserves the original uploader and filename.
-
-Files live under `uploadsDirectory/files`, identified by SHA-256 hashes and validated extensions. Display names never become storage paths. [Media cleanup](media.md#clean-up-uploads) and [backups](backup.md) cover these files. Unsaved editors and browser recovery copies cannot protect an upload from cleanup.
+Downloads follow the [shared media access and cleanup rules](media.md#privacy-and-storage). Files live under `uploadsDirectory/files`. Re-uploading identical bytes preserves the original uploader and filename.
 
 ## PDF viewer
 
@@ -59,7 +57,7 @@ Enable **Presentation mode** to show one page at a time, with Previous/Next cont
 
 Mozilla PDF.js renders presentations locally in the browser. If rendering fails or JavaScript is unavailable, the ordinary viewer or **Open PDF** remains available.
 
-The PDF viewer uses the file limits and access rules above. `/files/{id}?preview=1` permits inline same-origin viewing after access checks. Ordinary pages and attachments retain their framing restrictions. Feeds and historical previews show links and descriptions. Search indexes the display name and description, not text inside the PDF.
+PDFs use the file limits and access rules above. Feeds and historical previews show links and descriptions. Search matches the display name and description, not text inside the PDF.
 
 ## Audio
 
@@ -121,9 +119,9 @@ Enter an HTTP or HTTPS URL and choose **Fetch preview**, or enter the details yo
 
 Readers see a linked card with the saved details and optional image. The destination comes from the authored URL. Metadata cannot replace it. Hidden images retain their saved references. Removing an image clears its current reference. Readers, feeds, search, and history never fetch remote metadata.
 
-Fetching requires an Admin or Poster session and same-origin protection. Link previews and video details share ten requests per author per minute, two concurrent requests, and at most 1,024 active author windows. Each fetch has a five-second deadline, a 1 MiB decoded HTML limit, and at most three redirects. Every destination and image address must resolve to a permitted public IP. Credentials, cookies, and proxies are not forwarded. HTTPS redirects cannot downgrade to HTTP.
+Only signed-in authors can fetch previews. Link and video lookups share a limit of ten requests per author per minute and two concurrent requests per blog. The server contacts only permitted public addresses, without forwarding credentials or cookies. If a site requires login or JavaScript, enter details yourself.
 
-The fetcher reads UTF-8 Open Graph or HTML title/description metadata. It ignores embed HTML, document base URLs, and `og:url`. Relative image URLs resolve against the fetched page. Imported thumbnails use the [image pipeline](media.md#upload-and-reuse). If importing fails, text remains usable. Sites requiring login or JavaScript may need manual details.
+The fetcher reads Open Graph and HTML metadata. Imported thumbnails use the [same limits as uploads](media.md#upload-and-reuse). If an image cannot be imported, the text remains usable.
 
 Titles allow 240 characters, descriptions 1,000, site names 200, and URLs 2,048 bytes. Search includes the saved title, description, and site name.
 

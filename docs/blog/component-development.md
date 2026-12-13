@@ -13,7 +13,7 @@ Components stay in the Markdown revision for each post or page. The final `post-
 
 The definition names the kind, form field, JSON payload key, editor template, icon, and script. It supplies the parser, reader renderer, and error for an added empty component. `Decode` is needed only when stored content differs from editor input, as with photo albums. `EditorData` can supply additional template data. `AliasFor` keeps an older stored kind editable under a canonical component choice and hides its picker entry. A submitted alias cannot accompany its canonical component.
 
-Shared code discovers form fields, preserves rejected input, prepares templates, builds picker entries, and registers reader renderers from the catalog. The catalog also generates `/assets/js/component-editors.js` with ordinary module imports. Each editor loads before draft recovery initializes.
+The catalog drives template preparation, picker entries, form parsing, and reader rendering. It also generates `/assets/js/component-editors.js`, which loads editor modules before draft recovery.
 
 A component can supply a `FeedRenderer` for RSS. The feed uses the component's ordinary `Renderer` by default.
 
@@ -43,7 +43,9 @@ Use `initializeComponentPanels` to initialize sections when the page loads or wh
 
 Supply a `label` callback to identify an instance by its title, filename, or another detail in the editor. The editor adds a short reference when repeated instances need distinct labels.
 
-Related content and the Series section share `post-picker.js` and the `blog.postPicker` partial. Related content accepts posts and pages. Series accepts posts. Each consumer validates and saves its selection. [Series](series.md) uses shared relational metadata outside the component catalog.
+Reuse shared pickers and editor feedback. Use HTMX when the server can return a picker, preview, or validation fragment. Keep browser-only state, such as unsaved edits and drag interactions, local. When an HTMX lookup fills live editor fields, preserve edits made while it was pending.
+
+Related content and [Series](content.md#series) share `post-picker.js` and `blog.postPicker`. Series membership lives in `blog_collections` and `blog_collection_content`, outside the component catalog. Post and series updates share one transaction.
 
 The shared controller owns placement, removal, Undo, field errors, and unsaved indicators. It opens component settings in one dialog and keeps each component's fields mounted when its row moves. Goldmark supplies both the visible marker positions and valid destinations. Each instance has its own panel and form field. Use the panel as the scope for selectors and use the shared ID helpers for generated field IDs. Draft recovery includes the source for each active instance. A new component must not add another type switch or field list to those paths.
 

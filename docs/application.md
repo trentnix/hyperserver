@@ -12,8 +12,8 @@ Start with the [standalone quickstart](quickstart.md). Use `application.New` to 
 app, err := application.New(ctx, cfg, application.Options{
     AccountProviders: configured.AccountProviders(cfg),
     SessionProviders: configured.SessionProviders(cfg),
-    Modules: func(ctx context.Context, app *application.Application) ([]handlers.Descriptor, error) {
-        return handlers.Registered(), nil
+    Modules: func(_ context.Context, app *application.Application) ([]handlers.Descriptor, error) {
+        return []handlers.Descriptor{newsModule}, nil
     },
 })
 if err != nil {
@@ -21,7 +21,7 @@ if err != nil {
 }
 ```
 
-Catalog construction performs no I/O. Modify the returned maps to replace factories, or supply only your own providers. Stateless applications can omit both catalogs and build without CGO. Built-in SQLite providers require CGO and a C compiler.
+In this example, `newsModule` is the application's descriptor. Catalog construction performs no I/O. Modify the returned maps to replace factories, or supply your own providers. Stateless applications can omit both catalogs and build without CGO. SQLite providers require CGO and a C compiler.
 
 `Options.Services` supplies initialized accounts, sessions, or mail and bypasses their factories. Supplied services keep their existing owner. The application closes services it creates, including after startup failure. See [storage providers](storage.md) and [sessions](../pkg/services/session/readme.md) for contracts and replacement tests.
 

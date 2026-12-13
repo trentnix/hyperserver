@@ -2,7 +2,7 @@
 
 This example uses `application.New`, standard HTTP handlers, and prepared HTML templates. Ordinary navigation renders a full page. HTMX updates only the greeting. It opens no database, session, authentication, or mail service.
 
-Use Go 1.27.5. This example also builds with `CGO_ENABLED=0`. Applications that select the built-in SQLite providers still require CGO and a C compiler.
+Use the Go version in [go.mod](../go.mod). This example builds with `CGO_ENABLED=0`. The built-in SQLite providers require CGO and a C compiler.
 
 ## Create the application
 
@@ -12,7 +12,7 @@ Create a separate directory and pin the tested framework revision:
 mkdir hello-hyperserver
 cd hello-hyperserver
 go mod init example.com/hello
-go get github.com/trentnix/hyperserver@6e3e875
+go get github.com/trentnix/hyperserver@63b35fe5
 mkdir -p templates static
 curl --fail --location https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js --output static/htmx.min.js
 ```
@@ -132,7 +132,7 @@ func main() {
 }
 ```
 
-The module factory creates fresh state. `Init` prepares templates once. `Routes` registers body-limited standard handlers. `app.Run` drains requests and closes application-owned resources when the process receives an interrupt or termination signal.
+`Init` prepares templates once for the module. `app.Run` drains requests and closes resources when the process receives an interrupt or termination signal.
 
 ## Add templates
 

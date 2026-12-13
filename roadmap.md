@@ -30,6 +30,7 @@ Use the application to test provider and serializer replacement. Add another sto
 - Publish from Notion.
 - Evaluate Markdown editors.
 - Explore hosting multiple blogs in one server.
+- Measure public response caching on the target host. Start with anonymous blog pages and HTMX article fragments. Keep the policy in the blog until another application needs it.
 
 New content components must reuse writing, revision, media-access, and save paths. Admin and Poster permissions remain blog rules, not framework policy.
 

@@ -25,9 +25,7 @@ HS_TEST_PERFORMANCE=1 go test -v -count=5 ./internal/test/web -run '^TestFramewo
 
 CI does not enforce latency budgets. Use `perfcheck -timing` only on the recorded CPU with comparable storage and no competing workload. Review the workload and environment before changing a budget. These checks are regression guards, not production capacity guarantees.
 
-The binary-size budget covers the stripped blog executable, including Go runtime code, SQLite, templates, browser libraries, fonts, and the Go time-zone database. PDF.js is bundled for presentation mode. The time-zone database lets the blog resolve event times on hosts without zoneinfo files. The budget allows modest dependency growth. Binary size does not measure request memory use or the assets downloaded by each reader.
-
-The [RSS limit](blog/content.md#reader-navigation-and-sharing) applies in SQLite before reading post bodies. Unlimited feeds grow with the archive. The cache retains one document until a post/profile change invalidates it or scheduled publication expires it. Conditional requests reuse that document.
+The binary-size budget covers the stripped blog executable, including Go, SQLite, templates, browser assets, fonts, and time-zone data. Binary size does not measure request memory use or what a reader downloads.
 
 ## Blog search
 
@@ -52,9 +50,7 @@ Before deployment, measure mixed reading, writing, and search with cold and warm
 
 ## Blog media library
 
-Ordinary library pages read metadata for their displayed images. Text search reads all metadata and usage to preserve ranking before pagination. Usage filters and cleanup listings still inspect all references. Image details and deletion checks limit usage results to the requested images, including references from old hosts and saved revisions. No media catalog or database migration is required.
-
-Scoped usage queries still scan URL indexes. They avoid loading unrelated titles and revision histories into Go. Profile history still needs URL normalization. File enumeration and sorting remain collection-wide because the filesystem owns the upload list.
+The benchmarks compare usage and metadata lookups for the whole library, one image, and a 24-image page. Library-wide search and cleanup can inspect more references than browsing a page.
 
 Run the repository benchmarks with the environment above:
 
@@ -62,9 +58,7 @@ Run the repository benchmarks with the environment above:
 go test ./modules/blog -run '^$' -bench '^BenchmarkMediaLookups$' -benchmem -benchtime=500ms -count=5
 ```
 
-Fixtures use temporary SQLite files with 100, 1,000, and 10,000 images. Each image has metadata, three post revisions, and a current reference. Cases read all images, one image, or a 24-image page.
-
-Before timing, each case warms the lookup and checks the expected metadata and usage. Results measure repository lookups and Go allocations. They exclude image bytes, filesystem enumeration, authentication, and HTTP rendering. Keep machine-specific comparisons with local benchmark output.
+Fixtures use temporary SQLite files with 100, 1,000, and 10,000 images. Each image has metadata, three post revisions, and a current reference. Results measure warmed repository lookups and Go allocations, not file enumeration, authentication, or rendering.
 
 ## Profiling
 

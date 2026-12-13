@@ -25,17 +25,11 @@ Verification checks the inventory, file checksums, SQLite integrity, foreign key
 
 ## Compatibility
 
-This maintenance binary supports ZIP archive format **1** with the [current blog schema **1**](readme.md#database-migrations), account schema **1**, and SQLite session schema **1**. Each database role must be present exactly once, including when roles share a snapshot. Custom session table names are supported. Every session version table in a session snapshot must have a supported version.
+The maintenance binary supports ZIP format **1** and schema **1** for [blog](readme.md#database-migrations), [accounts](../storage.md#account-schema-migrations), and [SQLite sessions](../../pkg/services/session/readme.md#sqlite-schema-migrations). Database roles can share a snapshot. Custom session table names are supported. Each version table must have a clean, supported version.
 
-Missing, malformed, duplicate, dirty, older, or newer schema version markers fail verification. A valid checksum or SQLite integrity check alone does not establish recovery compatibility.
+Use a compatible maintenance binary and recover to a separate directory before migrating to another release. Verification does not prove that credentials, configuration, or session payloads work with the recovered app. Check them during recovery. Keep the original archive.
 
-Use the maintenance binary for the release you intend to recover. If a backup has an unsupported version, use a compatible release to recover into a separate application directory, then follow explicit migration instructions before upgrading. Preserve the original archive. Do not overwrite the current installation to test compatibility.
-
-The archive format version is independent of database schema versions. A database migration does not by itself require a new ZIP format. When adding a migration, update the recovery compatibility policy and its tests deliberately. Once deployed, existing migration files must remain unchanged.
-
-Database snapshots include series and profile themes. Use the maintenance binary from the matching release to recover earlier development layouts.
-
-Verification reads only temporary snapshot copies. Failed verification leaves the archive and existing installation unchanged. A failed backup is not published. Recovery remains manual, and application startup performs its normal schema validation. Verification does not prove that archived credentials, configuration, or session payloads work with another release. Confirm those during staged recovery before switching traffic.
+The ZIP format and database schemas have independent versions. When adding a migration, update compatibility checks and recovery tests without rewriting deployed migration files.
 
 ## Maintenance locking
 
@@ -50,9 +44,9 @@ The lock is the persistent `.blog-maintenance.lock` file under `app.workingDirec
 | `cmd/cleanup` | Does not acquire the blog lock. Can run alongside the server, but must be stopped before offline maintenance. |
 | SQL tools, migrations, manual recovery, and older binaries | Do not acquire the lock. Stop conflicting writers and prevent restarts yourself. |
 
-Acquisition is exclusive and fails immediately if another cooperating process holds the lock. Open or locking failures stop the command before it accesses storage. The acquiring operation owns the file handle and closes it after storage activity ends, including on errors. The operating system also releases the lock on process exit. The lock does not roll back partial work or replace SQLite transactions.
+If another cooperating process holds the lock, maintenance fails before accessing storage. The operating system releases the lock on process exit. The lock does not roll back partial work.
 
-Do not delete or replace the lock file, even after a crash. The file's presence does not mean it is locked. Removing it can let another process acquire a different file while the original owner still runs. Keep the application directory and lock file on a filesystem that supports process locking, with permissions for the service account.
+Do not delete or replace the lock file, even after a crash. Its presence does not mean it is held. Removing it could let another process start while the original owner still holds its handle. Use a filesystem that supports process locking.
 
 The [deployment rehearsal script](../deployment.md) also holds this lock after stopping the app. Its separate script lock serializes the stop-and-maintain sequence. Stop cleanup jobs and noncooperating writers separately.
 

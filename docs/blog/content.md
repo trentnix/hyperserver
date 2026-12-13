@@ -2,7 +2,7 @@
 
 ## Posts
 
-Use **Posts → New post** to write a title and Markdown body. Choose **Draft**, **Publish**, or **Schedule** before saving. Scheduling is available only for never-published posts. Choose **Draft** to unpublish or cancel a schedule.
+Use **Posts → New post** to write a title and Markdown body. Choose **Draft**, **Publish**, or **Schedule** before saving. To schedule a currently published post, save it as a draft first. Saving a scheduled post as a draft cancels its schedule.
 
 In a new post, choose **Import**. On phones, it’s under **More**. Choose or drop a folder containing exactly one Markdown file and the local images it references. Keep the image paths relative to the Markdown file. If any file is missing or extra, choose a corrected folder. You can choose a Markdown file by itself if it references no local images. Import accepts UTF-8 Markdown up to 256 KiB and PNG, JPEG, or GIF images. It preserves image sizes, alt text, and authored links. If the file contains HyperServer component data or placement markers, remove them before importing.
 
@@ -10,11 +10,21 @@ Choose **Open draft**. If import would replace unsaved post content, components,
 
 Set `timeZone` in `modules/blog/config.yaml` to an IANA name such as `America/Chicago`, then restart the blog. The default is `UTC`. The setting applies to scheduling, publication dates, and new Events. Events can use a different time zone. A change to the setting preserves the publication time of existing schedules and the time zone of saved Events.
 
-Republishing keeps the original publication date. Canceling before a scheduled time clears that date. Scheduled content becomes public at the saved time without a background worker, so the server clock must be accurate.
+Publishing a previously published draft immediately keeps its previous publication date. Scheduling it sets a new one. Scheduled posts become public at the saved time without a background worker, so keep the server clock accurate.
 
 The Posts list groups Drafts, Scheduled, and Published content. Search matches current titles, tags, summaries, and Markdown, ranked in that order within each group. Empty Drafts and Scheduled groups are hidden. Searching hides every empty group.
 
-Cancel returns to the page that opened the editor, such as the post or management list. When editing a saved version, it returns to History. Posts and Pages refresh when revisited. The server validates input and renders Markdown with raw HTML disabled.
+**Cancel** returns to the post, management list, or History view that opened the editor. Markdown does not allow raw HTML.
+
+## Series
+
+Use **Series** in the post editor to create a series or find one by name or member content. Search for posts to add, then arrange their order. Each post can belong to one series of up to 100 posts. Authors manage their own posts and series. Admins can manage all series.
+
+Saving applies the post and series changes together. If you remove the post you are editing, **Undo removal** restores your unsaved series edits. If you save without undoing, the series keeps its saved name and the other members keep their saved order. If no members remain, the series is deleted.
+
+If someone else edits the same series first, the save preserves your edits and reports a conflict. Use the recovery link to reload the saved series without losing your post edits. A series-only change does not create a post revision. Restoring a post revision does not change its series.
+
+Readers see the series name, previous and next links, and a collapsible list of published members. Draft and scheduled members keep their order but do not appear until published. Deleting a post removes its membership.
 
 ## Slugs and tags
 
@@ -36,7 +46,7 @@ Draft pages and descendants of draft parents return 404 to visitors. Administrat
 
 ## Site Profile
 
-Edit the name, short bio, portrait, and favicon through **Site Profile**. Changes take effect when you save. Clearing an image restores its default. The administrator email comes from module configuration. Saving returns to the site root with a brief confirmation.
+Edit the name, short bio, portrait, and favicon through **Site Profile**. Clearing an image restores its default. The administrator email comes from module configuration, not Site Profile.
 
 Administrators can choose **Default**, **Thanksgiving**, or **Christmas** under **Theme**. Readers start in light mode unless you select **Default to dark mode**. The button in the lower-right corner lets each reader switch modes and remembers the choice in that browser.
 
@@ -60,7 +70,7 @@ Historical images do not become public merely because history references them. I
 
 Components show **Unsaved changes** when their settings or position differ from the saved post or page. Saving or returning a component to its saved values clears the indicator.
 
-With JavaScript enabled, post and page editors save browser recovery copies after a half-second pause and when leaving. Reopen the editor to restore a copy. **Discard copies** clears the available copies of an existing post or page from this browser. A successful save clears copies that existed when it started and stayed unchanged. Saving a new item clears the copies used to create it.
+With JavaScript enabled, post and page editors save recovery copies in the browser. Reopen the editor to recover unsaved work. **Discard copies** clears available browser copies of an existing post or page. Saving clears the copies it used without clearing newer edits.
 
 Copies are separate by account, editor, and tab. They remain after logout, expire after seven days, and are cleaned up when an editor next opens. They are not encrypted, synced, or included in backups. Use a private browser profile on shared devices. Profile and authentication forms do not have recovery copies.
 
@@ -68,11 +78,7 @@ Editors warn about unsaved changes before navigation. Browsers may suppress relo
 
 ## Reader navigation and sharing
 
-All Posts lists 30 published posts per page, grouped by month. `recentPostCount` controls Recent Posts and must be positive.
-
-In `modules/blog/config.yaml`, `rssPostLimit` controls how many published posts RSS includes with their full content. The default is 50. Use `0` for no limit. Negative values and non-integers fail at startup. Restart after changing either setting.
-
-Older posts remain available through All Posts and their URLs. Post changes invalidate the feed and list caches, and scheduled publication expires them on time.
+All Posts lists 30 published posts per page, grouped by month. In `modules/blog/config.yaml`, `recentPostCount` sets the number of Recent Posts and must be positive. `rssPostLimit` sets the number of full posts in RSS and defaults to 50. Use `0` for no feed limit. Restart after changing either setting.
 
 Search at `/search` matches literal phrases in public titles, tags, summaries, and Markdown, in that rank order. It excludes drafts, future posts, hidden descendants, and history. It returns up to 50 matches with a total count.
 

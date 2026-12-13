@@ -2,7 +2,7 @@
 
 Run commands from the repository root with the Go version in [go.mod](../go.mod). SQLite and race tests require CGO and a C compiler.
 
-Unit tests live beside the code they exercise. Framework HTTP integration and browser tests live in [internal/test/web](../internal/test/web) and assemble public APIs. Blog tests live in [modules/blog](../modules/blog). Command setup tests stay in `cmd/web`. Shared account and session contract suites live beside their service contracts.
+Unit tests live beside the code. Framework HTTP integration tests use public APIs in [internal/test/web](../internal/test/web). Blog tests live in [modules/blog](../modules/blog).
 
 Run:
 
@@ -18,14 +18,6 @@ The [CI workflow](../.github/workflows/ci.yml) runs these checks on pushes to `m
 
 CI also builds the core and `application.New` without CGO. The [stateless fixture](../internal/test/stateless/application_test.go) covers full pages, HTMX fragments, history restoration, and HTML escaping without storage. Dependency checks keep storage implementations out of the application constructor and optional services out of the core. Compatibility with a separately pinned external application is not established by those checks.
 
-The root commands include the blog. For blog browser checks, run:
-
-```sh
-HS_TEST_FIREFOX=firefox go test ./modules/blog -run '^TestBrowser' -count=1 -timeout=30m
-```
-
-Blog backup tests use isolated temporary data, including an application restart after manual recovery. They never delete the local blog's data.
-
 ## Framework fixtures
 
 - [HTTP fixtures](../internal/test/web/module_fixture_test.go) retain ordinary and HTMX forms, error responses, notifications, authenticated navigation, and optional authentication. Templates and browser assets live under `internal/test/web/testdata`.
@@ -36,11 +28,10 @@ Blog backup tests use isolated temporary data, including an application restart 
 
 ## Browser tests
 
-Blog browser tests declare scripts, starting URLs, and setup through `browserScenario` in [browser_test.go](../modules/blog/browser_test.go). [browser_scenarios_test.go](../modules/blog/browser_scenarios_test.go) seeds data and prepares scripts. [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) shares Firefox startup, HTTP endpoints, reporting, and cleanup. Add scenario requirements explicitly. Keep scenario logic out of the shared runner.
-
-CI tests error responses, native forms, HTMX history, redirects, retargeting, reswapping, and out-of-band notifications in headless Firefox. To run them locally:
+Ordinary Go tests skip browser scenarios unless a supported browser setting is present. Run the blog and framework checks in Firefox:
 
 ```sh
+HS_TEST_FIREFOX=firefox go test ./modules/blog -run '^TestBrowser' -count=1 -timeout=30m
 HS_TEST_FIREFOX=firefox go test -count=1 -timeout=10m ./internal/test/web -run '^TestBrowser(SiteErrors|NativeForms|ResponseDispatch|History|ErrorReporting)$'
 ```
 
@@ -52,15 +43,13 @@ HS_TEST_CHROMIUM=google-chrome go test -count=1 -timeout=5m ./internal/test/web 
 
 If both browser settings are present, the shared runner uses Firefox. Clear `HS_TEST_FIREFOX` before selecting Chromium. Blog browser scenarios remain Firefox-only.
 
-HTMX tests use the vendored asset and the layout's integrity check. Ordinary Go test runs skip browser scenarios unless a supported browser setting is present.
+Blog scenarios use isolated data, not the running blog. Define new scenarios near the feature under test. [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) owns browser startup, reporting, and cleanup.
 
-The scheduled [browser dependency check](../.github/workflows/browser-dependencies.yml) compares HTMX, EasyMDE, and PDF.js versions in the [library inventory](../modules/blog/static/lib/README.md) with upstream releases. A newer release fails the check for review. It does not update assets automatically. Update both HTMX copies, the fixture URL and integrity hash, and browser version assertions together. Run the Go suite and both browser engines after updating HTMX. Keep PDF.js browser and worker modules on the same version and run the PDF browser checks after updating them.
+The [browser dependency check](../.github/workflows/browser-dependencies.yml) flags version differences without updating assets. See the [library inventory](../modules/blog/static/lib/README.md) and [fixture HTMX update instructions](../internal/test/web/testdata/js/vendor/htmx/README.md). If you update HTMX, update both vendored copies and test both browser engines. If you update PDF.js, keep the browser and worker modules on the same version and run the PDF browser checks.
 
 ### Blog accessibility
 
-`TestBrowserAccessibility` checks skip-link focus, focus after HTMX navigation, form control names and help references, Markdown Tab handling, and image chooser focus at 320, 768, 1100, and 3440 pixels. The wider browser suite checks responsive layouts, search focus, revision navigation, confirmations, scheduling, and reduced-motion notifications. These tests use isolated data and never reset the running blog.
-
-Run the focused checks from the repository root:
+Run focused checks for keyboard focus, form labels, and responsive controls:
 
 ```sh
 HS_TEST_FIREFOX=firefox go test ./modules/blog -run '^TestBrowserAccessibility$' -count=1
@@ -75,10 +64,4 @@ Automated checks do not establish accessibility compliance. Before release, also
 
 ## Startup diagnostics
 
-CI retains browser startup logs and available crash reports for seven days, but does not upload whole profiles. Set `HS_TEST_BROWSER_ARTIFACTS` to a directory to retain diagnostics locally. Reports can contain synthetic test data.
-
-To investigate startup failures, manually run CI with `browser_diagnostics` enabled. The browser job runs only `TestBrowserErrorReporting`, ten times with fresh profiles. Compare the first launch with later launches: fresh profiles do not clear the operating system's file cache.
-
-If Firefox sends no request and the independent server probe succeeds, investigate browser startup before changing application code.
-
-Any failed attempt keeps the run failed. Both suites allow 60 seconds for JavaScript startup. Framework checks then have 15 seconds. Blog checks have 60 seconds. Diagnostic runs do not replace application browser checks on pushes and pull requests.
+Set `HS_TEST_BROWSER_ARTIFACTS` to retain local startup logs and available crash reports. CI keeps those artifacts for seven days. To reproduce a startup failure, manually run CI with `browser_diagnostics` enabled. It repeats `TestBrowserErrorReporting` ten times with fresh profiles. If Firefox sends no requests but the independent server probe succeeds, investigate browser startup first.

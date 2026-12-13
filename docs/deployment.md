@@ -1,6 +1,6 @@
 # Local deployment and recovery
 
-This rehearsal runs the [blog](../cmd/web) with disposable data. It uses disposable SQLite storage, Mailpit, and an Nginx HTTPS proxy. Only host loopback ports are published. Do not expose this stack through a tunnel, change those bindings, or use real account data. An independent security review remains required before public account and recovery traffic.
+This rehearsal runs the [blog](../cmd/web), Nginx, and Mailpit on host loopback with disposable data. Do not expose it through a tunnel or use real accounts. For actual deployment, see [blog deployment requirements](blog/readme.md#public-deployment).
 
 ## Start and test
 
@@ -14,7 +14,7 @@ docker --context default compose -p hyperserver-rehearsal -f deploy/local/compos
 docker --context default compose -p hyperserver-rehearsal -f deploy/local/compose.yaml up -d --wait
 ```
 
-Open https://localhost:18443 and Mailpit at http://localhost:18025. Register `admin@example.invalid`, the address in [blog.yaml](../deploy/local/blog.yaml), and verify it through Mailpit. Automated deployment tests use that address with a fixed disposable password. Do not create a different password before running them.
+Open [the blog](https://localhost:18443) and [Mailpit](http://localhost:18025) for a manual walkthrough. Register `admin@example.invalid`, the address in [blog.yaml](../deploy/local/blog.yaml), and verify through Mailpit. If you plan to run the automated tests, let them create the administrator with their fixed disposable password.
 
 The generated certificate is self-signed and valid for 30 days. Tests trust only that certificate. For command-line checks, use `curl --cacert deploy/local/state/tls/cert.pem https://localhost:18443/health/ready`. Do not disable certificate verification globally.
 
@@ -30,9 +30,7 @@ Run the optional soak separately. It is not a CI requirement:
 HS_TEST_DEPLOYMENT=1 HS_TEST_SOAK=1 go test -v -count=1 -timeout=35m ./internal/test/deployment -run '^TestDeploymentSoak$'
 ```
 
-`HS_SOAK_DURATION` overrides the default `30m`. Increase the Go test timeout with it. The soak sends roughly ten requests per second across authenticated and anonymous pages and fragments through HTTPS. The 30-second load test uses the same four clients without pauses. Both check failures and record container resources and mean response time.
-
-Use the soak after storage, session, rendering, or lifecycle changes. It is a stability check, not a capacity claim or proof against long-term leaks.
+`HS_SOAK_DURATION` overrides the default `30m`. Increase the Go test timeout with it. The soak checks stability across anonymous and signed-in traffic. It does not establish capacity.
 
 Stop the stack with `docker --context default compose -p hyperserver-rehearsal -f deploy/local/compose.yaml down`. Commands pin the Docker context and project so inherited settings cannot select another stack. Data and backups remain under the ignored `deploy/local/state` directory. Other applications and the repository's own `config.yaml` are untouched.
 
@@ -40,29 +38,23 @@ Stop the stack with `docker --context default compose -p hyperserver-rehearsal -
 
 [Compose](../deploy/local/compose.yaml) owns process limits, mounts, ports, and shutdown grace. [config.yaml](../deploy/local/config.yaml) selects application capabilities. [Nginx](../deploy/local/nginx.conf) owns TLS and its bounded HTTP cache. Mailpit captures mail and has no relay configured. Its plaintext SMTP and permissive authentication are strictly local test settings, not production recommendations.
 
-The app and maintenance command run as the invoking user's numeric UID/GID with dropped capabilities, no privilege escalation, and a read-only root filesystem. Each service has a 256 MiB memory limit, one CPU allowance, and a 128-process limit. Go's memory target is 192 MiB. The app has a writable 64 MiB temporary filesystem for multipart uploads.
+The containers run as the invoking user's numeric UID/GID with a read-only root filesystem and dropped capabilities. Compose bounds memory, CPU, processes, temporary storage, and logs. SQLite data and backups use host storage without a quota. Remove obsolete rehearsal backups yourself.
 
-Docker logs rotate at three 10 MiB files. Nginx has a 16 MiB cache inside a 64 MiB temporary filesystem. Mailpit retains at most 100 messages. SQLite data and backups use host storage without a quota. Monitor available disk space and remove obsolete rehearsal backups yourself.
+`init.sh` creates `state/app.env` and TLS files with private permissions and preserves existing files. The rehearsal's SQLite sessions and account tokens do not use the legacy signing keys in `app.env`. Docker administrators can inspect container environment values. Do not put real secrets in build arguments or source control.
 
-`init.sh` creates `state/app.env` and TLS files under `state/tls`, with private permissions. It preserves existing files. The script still generates legacy signing-key settings in `app.env`, but the configured SQLite sessions and account tokens do not use them. Docker administrators can inspect container environment values. Use the target environment's secret-management facility for a real deployment. Never put secrets in image build arguments or commit them.
+Rerun `init.sh` before building to refresh the image's revision label. A dirty checkout adds `-dirty`. Pinning Go and the base images does not make builds byte-identical because OS packages can change. Record the image digest when testing or deploying.
 
-The build pins Go and container images and uses the module checksums. The image labels report version and commit. Rerun `init.sh` before building to refresh the revision. A dirty checkout is labeled `-dirty`, not presented as the exact committed tree. OS packages receive distribution updates at build time, so rebuilds are not promised to be byte-identical. Record the resulting image digest when testing or deploying.
-
-The proxy preserves Host and origin headers and overwrites forwarding headers. The app trusts only its loopback peer. Health probes bypass sessions and rate limits.
+The proxy preserves Host and origin headers and overwrites forwarding headers. The app trusts only its loopback peer. The rehearsal proxy caps request bodies at 10 MiB, below the 34 MiB needed for maximum-size [file uploads](blog/components.md#file-downloads).
 
 Cache keys include `HX-Request`, `HX-History-Restore-Request`, and `HX-Request-Type`. The proxy honors `Cache-Control`, `Vary`, and `Set-Cookie`. Requests with cookies or authorization bypass the cache. Tests check public-asset cache hits and uncached pages/fragments.
 
-Nginx's runtime error log is disabled because it can expose token-bearing URLs. Its access log records upstream failure status and duration. Startup checks the proxy configuration.
+Nginx's runtime error log is disabled because request URLs can contain tokens. Its access log records method, path without query, response status, and duration. Startup checks the proxy configuration.
 
 ## Health and logs
 
 `GET /health/live` returns 204 when the process can respond. `GET /health/ready` returns 204 only after startup and while the selected checks pass. It returns a generic 503 during shutdown or a dependency failure. Both forbid caching.
 
-The framework's [HealthHandler](../pkg/application/health.go) checks account repositories and session stores that implement `CheckHealth(context.Context) error`. The blog command also checks that SQLite can read current posts and pages. Readiness does not probe upload storage. When enabled registration requires verification, the command checks SMTP connectivity. A TCP probe does not prove that SMTP authentication or delivery will succeed. Applications can supply additional bounded checks without enabling unrelated services.
-
-SQLite readiness reads disable the lock wait on the pooled connection for the probe. They restore the normal lock wait before returning the connection. If SQLite must open a replacement connection first, the driver's connection setup still uses the configured lock wait.
-
-Probes are read-only and cooperative. They do not prove write permissions, available disk capacity, or future delivery. Check write and delivery failures through the operation's logs and the failure exercises too. The listener starts after initialization and closes before resource cleanup. Docker's 25-second stop grace covers the app's ten-second HTTP drain and ten-second resource cleanup budgets.
+Readiness checks supported account and session stores and reads current blog content. It does not test writes or upload storage. If registration requires verification and mail is configured, readiness checks SMTP connectivity, not authentication or delivery. See [application health](application.md#shutdown-and-health).
 
 Request logs include method, path, request ID, response status, duration in nanoseconds, and aborted/hijacked flags. Status zero means no HTTP status was observed before an abort or connection hijack. Queries, headers, and bodies are not recorded.
 
@@ -72,7 +64,7 @@ Security events record login, logout, registration, verification, and password-c
 
 The operator owns schema upgrades. Stop the app and any cleanup jobs, take a backup, run one migration process, verify the result, then start a compatible binary. Never run competing migrators or use `force` to conceal a failed migration.
 
-Fresh empty stores bootstrap their current schema during startup. Accounts currently require version 1. Existing stores are validated, not automatically upgraded. See [provider migration commands](storage.md#account-schema-migrations).
+Fresh empty stores bootstrap during startup. Existing stores are validated, not automatically upgraded. See [provider migration commands](storage.md#account-schema-migrations).
 
 Accounts and sessions share `/data/hyperserver.db`. Blog content uses `/data/blog.db`, and uploaded images and download files use `/data/uploads`. Each schema has its own version table. The maintenance image carries the pinned `golang-migrate` CLI and account/blog SQL. Custom session table names require the provider's rendered migration files described in the [session guide](../pkg/services/session/readme.md).
 
@@ -85,7 +77,7 @@ docker --context default compose -p hyperserver-rehearsal -f deploy/local/compos
 docker --context default compose -p hyperserver-rehearsal -f deploy/local/compose.yaml up -d --wait app
 ```
 
-Backups contain both SQLite snapshots, an uploads archive, and `state/app.env`. Treat all backup files as private. The script refuses to overwrite a named backup. It stops the app, uses SQLite's backup command, and never restarts the app, including after failure.
+The rehearsal script creates directory backups, not the [blog maintenance ZIP](blog/backup.md). Each backup contains both SQLite snapshots, an uploads archive, and `state/app.env`. Treat them as private. The script refuses to overwrite a backup. It stops the app and leaves it stopped, including after failure.
 
 The script holds `state/maintenance.lock` to prevent overlapping script runs. After stopping the app, it also acquires `state/data/.blog-maintenance.lock`, the same file the container sees at `/data/.blog-maintenance.lock`. It holds both locks through backup or restore. A cooperating blog restart or offline command cannot access storage during that operation.
 
@@ -104,6 +96,4 @@ Restore loses writes made after the backup. Off-host encrypted backup storage an
 
 ## Dependency review
 
-[Vulnerability CI](../.github/workflows/vulnerabilities.yml) runs `govulncheck` on pushes, pull requests, a weekly schedule, and manual dispatch. [Dependabot](../.github/dependabot.yml) proposes module, action, Dockerfile, and Compose image updates. CI builds the application and maintenance images but does not run the soak or destructive deployment tests. Review changes and require CI before merging. No workflow auto-merges updates. Repository branch protections must enforce review if required by the maintainer.
-
-The scanner covers reachable Go code, not the container OS, Nginx, Mailpit, or vendored JavaScript. Review their advisories when updating the pinned versions and before a real deployment. Keep maintained bcrypt, OAuth, SQLite, and migration implementations.
+[Vulnerability CI](../.github/workflows/vulnerabilities.yml) scans Go code. [Dependabot](../.github/dependabot.yml) proposes dependency updates. The Go scan does not cover container packages or browser assets. Review those separately before deployment. CI builds both images but does not run recovery or soak tests.
