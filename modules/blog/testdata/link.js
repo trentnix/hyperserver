@@ -16,8 +16,17 @@
       const section = form.querySelector('[data-link-editor]');
       const fetchButton = section.querySelector('[data-link-fetch]');
       const feedback = section.querySelector('[data-metadata-status]');
-      const uploadButton = section.querySelector('[data-link-upload]');
-      const uploadInput = section.querySelector('[data-link-file]');
+      const uploadButton = section.querySelector('[data-image-upload]');
+      const uploadInput = section.querySelector('input[type="file"]');
+      const imageStatus = section.querySelector('[data-image-status]');
+      const showImage = section.querySelector('[data-link-image-toggle] input');
+      const selectImage = file => {
+        const selection = new DataTransfer();
+        selection.items.add(file);
+        uploadInput.files = selection.files;
+        uploadInput.dispatchEvent(new Event('change', {bubbles: true}));
+      };
+      const link = () => JSON.parse(form.elements.link.value);
       const url = section.querySelector('#link-url');
       const refresh = async () => {
         fetchButton.click();
@@ -56,9 +65,9 @@
       await wait(() => section.querySelector('#link-title').value === 'An interesting article');
       set(section.querySelector('#link-title'), title);
       set(section.querySelector('#link-description'), 'A manually edited description.\nA second line remains readable.');
-      section.querySelector('input[type="checkbox"]').click();
-      assert(JSON.parse(form.elements.link.value).hideImage && !thumbnail.checkVisibility() && !thumbnail.hasAttribute('src'), 'The image toggle must change the saved setting and preview.');
-      const imageID = JSON.parse(form.elements.link.value).imageID;
+      showImage.click();
+      const importedImageID = link().imageID;
+      assert(link().hideImage && !thumbnail.checkVisibility() && !thumbnail.hasAttribute('src'), 'The image toggle must change the saved setting and preview.');
       let release;
       fetchButton.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
         assert(ctx.request.body.toString() === new URLSearchParams({url: 'http://example.test/article'}).toString(), 'Send only the link URL.');
@@ -74,10 +83,7 @@
       const description = section.querySelector('#link-description');
       assert(fetchButton.disabled && uploadButton.matches(':disabled') && uploadInput.matches(':disabled') && !description.disabled &&
         section.querySelector('[data-metadata-loading]').checkVisibility(), 'HTMX must show progress and prevent competing uploads without blocking text edits.');
-      const selection = new DataTransfer();
-      selection.items.add(new File(['not sent'], 'thumbnail.png', {type: 'image/png'}));
-      uploadInput.files = selection.files;
-      uploadInput.dispatchEvent(new Event('change', {bubbles: true}));
+      selectImage(new File(['not sent'], 'thumbnail.png', {type: 'image/png'}));
       assert(!form.dataset.uploading && !uploadInput.value, 'The editor must discard a file selection that arrives during thumbnail import.');
       set(description, 'New <b>description</b> while fetching.');
       release();
@@ -93,8 +99,42 @@
       assert(signIn().getAttribute('href') === '/login' && signIn().target === '_blank' && fetchButton.textContent === 'Retry preview',
         'An expired session must offer sign-in without leaving the editor.');
       assert(form.elements.link.value === staged, 'The signed-out response must preserve the entire draft link.');
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 8;
+      canvas.getContext('2d').fillRect(0, 0, 8, 8);
+      const file = new File([await new Promise(resolve => canvas.toBlob(resolve))], 'link-thumbnail.png', {type: 'image/png'});
+      let uploadRequests = 0, filePickerOpens = 0;
+      uploadInput.addEventListener('click', event => { event.preventDefault(); filePickerOpens++; });
+      imageStatus.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+        const image = ctx.request.body.get('image');
+        assert([...ctx.request.body.keys()].join() === 'image' && image.name === file.name && image.size === file.size,
+          'Upload and Retry must use HTMX and send only the selected file.');
+        uploadRequests++;
+      });
+      selectImage(file);
+      await wait(() => !form.dataset.uploading && imageStatus.querySelector('[data-upload-retry]'));
+      assert(imageStatus.querySelector('a')?.target === '_blank' && form.elements.link.value === staged && !uploadInput.value,
+        'A signed-out upload must offer recovery and preserve the staged card.');
       const login = await fetch(signIn().href, {method: 'POST', redirect: 'manual', body: new URLSearchParams({provider: 'email', email: 'trentnix@gmail.com', password: 'Sample-Password-123!'})});
       assert(login.type === 'opaqueredirect', 'Signing back in must succeed.');
+      imageStatus.querySelector('[data-upload-retry]').click();
+      assert(form.dataset.uploading && form.querySelector('[type="submit"]').disabled, 'Save must wait for the image.');
+      await wait(() => !form.dataset.uploading && link().imageID !== importedImageID);
+      assert(uploadRequests === 2 && filePickerOpens === 0 && thumbnail.checkVisibility() && showImage.checked,
+        'Retry must use the retained file, show the new image, and avoid the file chooser.');
+      assert(link().description === description.value && link().title === title && !imageStatus.querySelector('a'),
+        'Replacing the image must keep the edited text and clear authentication feedback.');
+      section.querySelector('[data-image-reset]').click();
+      assert(!link().imageID && !thumbnail.checkVisibility() && link().title === title, 'Removing the image must keep the card details.');
+      section.querySelector('[data-media-browse]').click();
+      await wait(() => document.querySelector('.media-browser [data-media-select]'));
+      document.querySelector('.media-browser [data-media-select]').click();
+      await wait(() => !document.querySelector('.media-browser') && link().imageID);
+      assert(showImage.checked && thumbnail.checkVisibility() && link().description === description.value,
+        'Choosing a library image must update only the image and its visibility.');
+      showImage.click();
+      const imageID = link().imageID;
       set(section.querySelector('#link-url'), 'http://example.test/bad-image');
       fetchButton.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
         const send = ctx.fetch;

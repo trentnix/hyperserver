@@ -306,7 +306,7 @@ export function updateUploadStorage(form, response) {
 }
 
 function disableStorageUploads(root) {
-  root.querySelectorAll('[data-upload-storage-full] :is(input[type="file"], .tool-image, [data-image-upload], [data-album-upload], [data-audio-upload], [data-download-upload], [data-link-upload])').forEach(control => { control.disabled = true; });
+  root.querySelectorAll('[data-upload-storage-full] :is(input[type="file"], .tool-image, [data-image-upload], [data-album-upload], [data-audio-upload], [data-download-upload])').forEach(control => { control.disabled = true; });
   root.querySelectorAll('[data-upload-storage-full] [data-image-status] [data-upload-retry]').forEach(button => { button.remove(); });
 }
 
@@ -382,12 +382,13 @@ export function showUploadFailure(status, error, retry, preserved = 'Your edits 
 
 // Post and page previews store an image ID. Profile fields store the complete URL.
 function updateImagePreview(picker) {
+  const preview = picker.querySelector('[data-image-preview]');
+  if (!preview) return; // Link Preview updates its own card from the selected value.
   picker.querySelector('[data-image-missing]')?.remove();
   const empty = picker.querySelector('.image-empty');
   if (empty) empty.hidden = false;
   const value = picker.querySelector('[data-image-value]').value.trim();
   const url = value ? (picker.dataset.imagePrefix || '') + value : picker.dataset.imageDefault;
-  const preview = picker.querySelector('[data-image-preview]');
   preview.hidden = !url;
   if (url) preview.src = url;
   else preview.removeAttribute('src');
@@ -485,7 +486,7 @@ async function uploadPickerFragment(status, file, form) {
 async function uploadPickerImage(picker, file) {
   const input = picker.querySelector('input[type="file"]');
   const form = input.form;
-  if (!picker.isConnected || form.dataset.uploading || uploadStorageFull(form)) return;
+  if (!picker.isConnected || input.matches(':disabled') || form.dataset.uploading || uploadStorageFull(form)) return;
   const status = picker.querySelector('[data-image-status]');
   const htmxUpload = Boolean(window.htmx);
   const button = picker.querySelector('[data-image-upload]');

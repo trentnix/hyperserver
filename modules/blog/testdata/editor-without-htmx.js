@@ -13,6 +13,7 @@
       assert(document.querySelector('.web-embed')?.textContent.includes('Native embed'), 'The native save must preserve the embed.');
       assert(document.querySelector('.video-component h3')?.textContent === 'Native video', 'The native save must preserve manually entered video details.');
       assert(document.querySelector('.link-preview-title')?.textContent === 'Native link', 'The native save must preserve manually entered link details.');
+      assert(document.querySelector('.link-preview-card img')?.getAttribute('src')?.startsWith('/images/'), 'The native save must preserve the uploaded link image.');
       assert(document.querySelector('.post-body .pdf-preview'), 'The native save must preserve the uploaded PDF.');
       await report('PASS');
       return;
@@ -62,8 +63,23 @@
 
     const link = await add('link-preview');
     assert(!visible(link.querySelector('[data-link-fetch]')), 'Link Preview must hide its unavailable fetch button.');
+    const linkSource = link.querySelector('textarea[name="link"]');
+    linkSource.value = '{';
+    linkSource.dispatchEvent(new Event('change', {bubbles: true}));
+    assert(visible(linkSource) && visible(link.querySelector('[data-link-source-error]')) && !visible(link.querySelector('[data-image-upload]')),
+      'Invalid Link Preview source must show its own error and hide its image controls.');
+    linkSource.value = '';
+    linkSource.dispatchEvent(new Event('change', {bubbles: true}));
+    assert(!visible(link.querySelector('[data-link-source-error]')), 'Correcting the source must clear its error.');
     set(link.querySelector('#link-url'), 'https://example.test/article');
     set(link.querySelector('#link-title'), 'Native link');
+    assert(!visible(link.querySelector('[data-media-browse]')) && visible(link.querySelector('[data-image-upload]')),
+      'Without HTMX, Link Preview must hide library browsing and keep its upload button.');
+    const linkImage = link.querySelector('input[type="file"]');
+    linkImage.files = images.files;
+    linkImage.dispatchEvent(new Event('change', {bubbles: true}));
+    await waitForComponent(() => link.querySelector('.link-preview-card img').getAttribute('src')?.startsWith('/images/') &&
+      !form.dataset.uploading, 'link image without HTMX');
     await closeComponentSettings(form);
     assert(componentRowIn(form, 'link-preview'), 'Link settings must still apply locally.');
 

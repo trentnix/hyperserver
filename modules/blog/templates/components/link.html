@@ -1,14 +1,15 @@
 {{ define "blog.linkEditor" }}
-  <section class="link-editor" data-link-editor data-post-component="link-preview" aria-labelledby="link-editor-title">
+  <section class="link-editor" data-link-editor data-post-component="link-preview" aria-labelledby="link-editor-title" data-image-picker data-image-prefix="/images/">
     <div class="album-editor-heading"><div class="component-heading"><h2 id="link-editor-title">Link preview</h2>{{ template "blog.componentStatus" }}</div><div class="album-editor-actions">{{ template "blog.componentActions" "link preview" }}</div></div>
     <p class="form-hint" id="link-help">Paste a URL to fetch its preview, or enter the details yourself.</p>
     <label for="post-link" data-link-source-label>Link preview (JSON)</label>
     <textarea id="post-link" name="link" rows="3" aria-describedby="link-help">{{ .Source }}</textarea>
+    <p data-link-source-error class="field-error" role="alert" hidden>The link preview source is invalid. Correct it before saving.</p>
     <fieldset data-link-controls data-component-fields hidden disabled>
       <label>URL<input id="link-url" data-link-field="url" type="url" maxlength="2048" placeholder="https://example.com/article" required></label>
       <button type="button" class="button-secondary" data-link-fetch data-metadata-fetch hx-post="/post/link-preview"
         hx-target="next [data-metadata-status]" hx-swap="innerHTML show:none settle:0"
-        hx-sync="closest dialog:drop" hx-disable="this, next [data-link-upload-controls]" hx-indicator="next .metadata-fetch-feedback"
+        hx-sync="closest dialog:drop" hx-disable="this, next [data-link-upload-controls], next [data-image-status] [data-upload-retry]" hx-indicator="next .metadata-fetch-feedback"
         hx-config='{"timeout":10000,"redirect":"error"}'>Fetch preview</button>
       <div class="metadata-fetch-feedback">
         <div data-metadata-loading role="status">Fetching preview…</div>
@@ -24,17 +25,18 @@
       <label>Description (optional)<textarea id="link-description" data-link-field="description" rows="2" maxlength="1000"></textarea></label>
       <label>Site name (optional)<input id="link-siteName" data-link-field="siteName" maxlength="200"></label>
       <div class="link-image-controls">
+        <input type="hidden" data-image-value>
         <fieldset data-link-upload-controls>
-          <button type="button" class="button-secondary" data-link-upload>Upload image</button>
-          <input type="file" data-link-file accept="image/png,image/jpeg,image/gif" hidden>
+          <button type="button" class="button-secondary" data-image-upload>Upload image</button>
+          <input type="file" accept="image/png,image/jpeg,image/gif" aria-label="Upload a link preview image" hidden>
         </fieldset>
-        {{ if not .NoLibrary }}<button type="button" class="button-secondary" data-link-browse>Choose image</button>{{ end }}
+        {{ if not .NoLibrary }}<button type="button" class="button-secondary" data-media-browse>Choose image</button>{{ end }}
         <label class="link-image-toggle" data-link-image-toggle hidden><input type="checkbox" checked>Show image</label>
-        <button type="button" class="button-secondary" data-link-remove-image hidden>Remove image</button>
+        <button type="button" class="button-secondary" data-image-reset hidden>Remove image</button>
       </div>
+      {{ template "blog.imageUploadStatus" }}
     </fieldset>
     {{ template "blog.uploadStorageNotice" }}
-    <div data-link-status role="status"></div>
   </section>
 {{ end }}
 

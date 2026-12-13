@@ -539,7 +539,7 @@ button:disabled, input:disabled, textarea:disabled, select:disabled { opacity: .
 .editor-htmx-notice { display: none; }
 [data-htmx-unavailable] .editor-htmx-notice { display: block; }
 [data-htmx-unavailable] :is([data-embed-preview-button], [data-metadata-fetch], .metadata-fetch-feedback, [data-series-find], .post-picker-search-panel,
-  [data-download-browse], [data-audio-browse], [data-media-browse], [data-link-browse], [data-album-browse], [data-album-reorder]) { display: none; }
+  [data-download-browse], [data-audio-browse], [data-media-browse], [data-album-browse], [data-album-reorder]) { display: none; }
 .upload-storage-notice { display: none; }
 [data-upload-storage-full] .upload-storage-notice { display: block; }
 .publication-footer { display: flex; flex-direction: column; overflow-anchor: none; }

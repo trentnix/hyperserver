@@ -1,5 +1,5 @@
 import {initializeComponentPanels, registerComponent, jsonComponentValue} from './post-components.js';
-import {openMediaLibrary, uploadImage, runFormUpload, setMediaStatus, showUploadFailure, uploadStorageFull, updateUploadStorage} from './media.js';
+import {setMediaStatus, uploadStorageFull, updateUploadStorage} from './media.js';
 import {markField} from './forms.js';
 import {bindMetadataFetch} from './metadata-fetch.js';
 
@@ -17,8 +17,10 @@ function initialize(root) {
     initialized.add(section);
     const source = section.querySelector('textarea[name]');
     const form = source.form;
+    const sourceLabel = section.querySelector('[data-link-source-label]');
+    const sourceError = section.querySelector('[data-link-source-error]');
     const controls = section.querySelector('[data-link-controls]');
-    const status = section.querySelector('[data-link-status]');
+    const status = section.querySelector('[data-image-status]');
     const fields = Object.fromEntries([...controls.querySelectorAll('[data-link-field]')].map(input => [input.dataset.linkField, input]));
     const fetchButton = controls.querySelector('[data-link-fetch]');
     const preview = controls.querySelector('[data-link-preview]');
@@ -30,9 +32,8 @@ function initialize(root) {
     const image = card.querySelector('img');
     const toggle = controls.querySelector('[data-link-image-toggle]');
     const showImage = toggle.querySelector('input');
-    const uploadInput = controls.querySelector('[data-link-file]');
-    const uploadButton = controls.querySelector('[data-link-upload]');
-    const removeImage = controls.querySelector('[data-link-remove-image]');
+    const imageValue = controls.querySelector('[data-image-value]');
+    const removeImage = controls.querySelector('[data-image-reset]');
     let link = {};
     const hasDetails = () => link.title || link.description || link.siteName || link.imageID;
     const fetchPreview = bindMetadataFetch(section, {
@@ -47,6 +48,7 @@ function initialize(root) {
       onResponse: response => updateUploadStorage(form, response),
       apply: ({title, description, siteName, imageId, keepImage, keptImageMessage}, feedback) => {
         const retained = !imageId && keepImage && link.imageID;
+        if ((retained || imageId) !== imageValue.value) setMediaStatus(status, '');
         link = {url: link.url, title, description, siteName, imageID: retained || imageId, hideImage: Boolean(retained && link.hideImage)};
         for (const [key, input] of Object.entries(fields)) input.value = link[key] || '';
         serialize();
@@ -66,31 +68,13 @@ function initialize(root) {
       });
     }
     showImage.addEventListener('change', () => { fetchPreview.clear(); link.hideImage = !showImage.checked; serialize(); render(); });
-    uploadButton.addEventListener('click', () => uploadInput.click());
-    uploadButton.disabled = uploadInput.disabled = uploadStorageFull(form);
-    uploadInput.addEventListener('change', () => {
-      const file = uploadInput.files[0];
-      uploadInput.value = '';
-      if (!file || uploadInput.matches(':disabled') || uploadStorageFull(form)) return;
-      runFormUpload(form, async () => {
-        try {
-          const path = await uploadImage(file, form);
-          if (!section.isConnected) return;
-          fetchPreview.clear();
-          link.imageID = path.split('/').pop();
-          link.hideImage = false;
-          serialize(); render();
-          setMediaStatus(status, 'Image added. Save to apply changes.');
-        } catch (error) { if (section.isConnected) showUploadFailure(status, error, () => uploadButton.click()); }
-      });
-    });
-    controls.querySelector('[data-link-browse]')?.addEventListener('click', () => openMediaLibrary(path => {
-      if (!section.isConnected) return;
+    imageValue.addEventListener('input', () => {
       fetchPreview.clear();
-      link.imageID = path.split('/').pop(); link.hideImage = false;
+      if (imageValue.value) link.imageID = imageValue.value;
+      else delete link.imageID;
+      delete link.hideImage;
       serialize(); render();
-    }));
-    removeImage.addEventListener('click', () => { fetchPreview.clear(); delete link.imageID; delete link.hideImage; serialize(); render(); });
+    });
 
     function serialize() {
       source.value = Object.values(link).some(value => value) ? JSON.stringify(link) : '';
@@ -98,6 +82,7 @@ function initialize(root) {
     }
 
     function render() {
+      imageValue.value = link.imageID || '';
       fetchButton.textContent = hasDetails() ? 'Refresh preview' : 'Fetch preview';
       toggle.hidden = removeImage.hidden = !link.imageID;
       showImage.checked = !link.hideImage;
@@ -122,25 +107,21 @@ function initialize(root) {
 
     function read() {
       fetchPreview.reset();
+      setMediaStatus(status, '');
       try {
         const next = source.value.trim() ? JSON.parse(source.value) : {};
         if (!validSource(next)) throw new Error();
         link = next;
       } catch {
-        source.hidden = false;
-        section.querySelector('[data-link-source-label]').hidden = false;
-        controls.hidden = true;
-        controls.disabled = true;
-        setMediaStatus(status, 'The link preview source is invalid. Correct it before saving.', true);
+        source.hidden = sourceLabel.hidden = sourceError.hidden = false;
+        controls.hidden = controls.disabled = true;
         return;
       }
-      source.hidden = true;
-      section.querySelector('[data-link-source-label]').hidden = true;
+      source.hidden = sourceLabel.hidden = sourceError.hidden = true;
       controls.hidden = false;
       controls.disabled = section.hidden;
       for (const [key, input] of Object.entries(fields)) input.value = link[key] || '';
       render();
-      setMediaStatus(status, '');
     }
 
     source.addEventListener('change', read);
