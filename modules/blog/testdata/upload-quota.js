@@ -12,6 +12,36 @@
   try {
     const form = document.querySelector(':is(#post-form, #page-form, #profile-form)');
     const fill = new URLSearchParams(location.search).get('fill');
+    if (fill === 'image') {
+      const [portrait, favicon] = form.querySelectorAll('[data-image-picker]');
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 8;
+      canvas.getContext('2d').fillRect(0, 0, 8, 8);
+      const image = new File([await new Promise(resolve => canvas.toBlob(resolve))], 'image.png', {type: 'image/png'});
+      async function upload(picker) {
+        const files = new DataTransfer();
+        files.items.add(image);
+        const input = picker.querySelector('input[type="file"]');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+        await waitForComponent(() => !form.dataset.uploading && picker.querySelector('.upload-error'), 'image upload error');
+      }
+      await upload(portrait);
+      assert(portrait.querySelector('.upload-error').textContent.includes('Upload storage has') && !form.hasAttribute('data-upload-storage-full'),
+        'An image that does not fit must not block smaller uploads.');
+      const originalFetch = window.fetch;
+      window.fetch = (...args) => args[0] === '/post/images/upload' ? Promise.reject(new Error('Connection lost')) : originalFetch(...args);
+      await upload(portrait);
+      window.fetch = originalFetch;
+      assert(portrait.querySelector('[data-upload-retry]'), 'A lost image request should offer Retry while storage is available.');
+      const body = new FormData();
+      body.append('file', new File(['x'], 'exact-fit.txt', {type: 'text/plain'}));
+      const filled = await fetch('/post/files/upload', {method: 'POST', body});
+      assert(filled.ok && filled.headers.get('Upload-Storage-Full') === 'true', 'An upload outside this editor must fill the remaining space.');
+      await upload(favicon);
+      assert(favicon.querySelector('.upload-error').textContent.includes('Upload storage has') && !portrait.querySelector('[data-upload-retry]'),
+        'A full response must explain the failure and remove stale Retry actions from the other picker.');
+    }
     if (fill === 'pdf') {
       const panel = await addTestComponent(form.querySelector('[data-component-add="pdf-preview"]'));
       const input = panel.querySelector('[data-download-files]');

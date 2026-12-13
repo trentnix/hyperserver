@@ -307,6 +307,7 @@ export function updateUploadStorage(form, response) {
 
 function disableStorageUploads(root) {
   root.querySelectorAll('[data-upload-storage-full] :is(input[type="file"], .tool-image, [data-image-upload], [data-album-upload], [data-audio-upload], [data-download-upload], [data-link-upload])').forEach(control => { control.disabled = true; });
+  root.querySelectorAll('[data-upload-storage-full] [data-image-status] [data-upload-retry]').forEach(button => { button.remove(); });
 }
 
 // Keep Save blocked until every queued upload has finished. One request at a
@@ -333,7 +334,9 @@ export function runFormUpload(form, action) {
   });
 }
 
-// The library and profile controls use the same validated upload endpoint as the editor.
+const imageID = /^[a-f0-9]{64}\.(png|jpeg|gif)$/;
+
+// Markdown and batch clients use JSON, as do pickers when HTMX did not load.
 export async function uploadImage(file, form) {
   if (file.size > 8 * 1024 * 1024) throw Object.assign(new Error('Choose an image of at most 8 MiB.'), {status: 413});
   const data = new FormData();
@@ -347,7 +350,7 @@ export async function uploadImage(file, form) {
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result?.error || 'Unable to upload the image.'), {status: response.status, code: response.status === 403 ? result?.code : undefined});
   const path = result?.data?.filePath;
-  if (typeof path !== 'string' || !/^\/images\/[a-f0-9]{64}\.(png|jpeg|gif)$/.test(path)) throw new Error('Invalid image upload response.');
+  if (typeof path !== 'string' || !path.startsWith('/images/') || !imageID.test(path.slice('/images/'.length))) throw new Error('Invalid image upload response.');
   return path;
 }
 
@@ -437,32 +440,96 @@ document.addEventListener('change', event => {
   input.value = '';
 });
 
+async function uploadPickerFragment(status, file, form) {
+  const listeners = new AbortController();
+  const options = {signal: listeners.signal};
+  let request;
+  status.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
+    request = ctx;
+    // Do not send the surrounding editor form.
+    ctx.request.body = new FormData();
+    ctx.request.body.append('image', file);
+  }, {...options, once: true});
+  status.addEventListener('htmx:before:cleanup', () => request?.request.abort(), options);
+  document.addEventListener('htmx:after:request', event => {
+    const {ctx} = event.detail;
+    if (ctx !== request) return;
+    if (form.isConnected) updateUploadStorage(form, ctx.response);
+    if (!status.isConnected || ctx.request.signal.aborted ||
+        !ctx.response.headers.get('Content-Type')?.startsWith('text/html') ||
+        !/^<span data-image-upload-result[ >]/.test(ctx.text.trimStart()) || Object.keys(ctx.hx).length) {
+      delete ctx.hx.trigger; // HTMX dispatches response triggers even when a swap is canceled.
+      event.preventDefault();
+      return;
+    }
+    setMediaStatus(status, '', ctx.response.status >= 400);
+  }, {...options, capture: true});
+  document.addEventListener('htmx:error', event => {
+    if (event.detail.ctx && event.detail.ctx === request) event.stopImmediatePropagation();
+  }, {...options, capture: true});
+  try {
+    await htmx.ajax('POST', status.getAttribute('hx-post'), {source: status});
+    if (!status.isConnected) return;
+    const result = request?.status === 'swapped' ? status.firstElementChild : null;
+    const id = result?.dataset.imageId;
+    if (result?.matches('[data-image-upload-result]')) {
+      if (request.response.status === 200 && imageID.test(id)) return '/images/' + id;
+      if (request.response.status >= 400) return;
+    }
+    throw new Error('Unable to confirm the image upload.');
+  } finally {
+    listeners.abort();
+  }
+}
+
 async function uploadPickerImage(picker, file) {
   const input = picker.querySelector('input[type="file"]');
   const form = input.form;
   if (!picker.isConnected || form.dataset.uploading || uploadStorageFull(form)) return;
   const status = picker.querySelector('[data-image-status]');
+  const htmxUpload = Boolean(window.htmx);
+  const button = picker.querySelector('[data-image-upload]');
+  const focused = status.contains(document.activeElement) || document.activeElement === button;
   if (file.size > 8 * 1024 * 1024) {
     setMediaStatus(status, 'Choose an image of at most 8 MiB. The current image is unchanged.', true);
-    input.value = '';
     return;
   }
+  const retry = () => uploadPickerImage(picker, file);
   setMediaStatus(status, 'Uploading image…');
   await runFormUpload(form, async () => {
     try {
-      const path = await uploadImage(file, form);
+      const path = htmxUpload ? await uploadPickerFragment(status, file, form) : await uploadImage(file, form);
       if (!picker.isConnected) return;
+      if (!path) {
+        const retryButton = status.querySelector('[data-upload-retry]');
+        if (uploadStorageFull(form)) retryButton?.remove();
+        else retryButton?.addEventListener('click', retry, {once: true});
+        return;
+      }
       picker.querySelector('[data-image-value]').value = path.slice((picker.dataset.imagePrefix || '').length);
       picker.querySelector('[data-image-value]').dispatchEvent(new Event('input', {bubbles: true}));
       updateImagePreview(picker);
-      setMediaStatus(status, 'Image uploaded. Save to apply.');
+      if (!htmxUpload) setMediaStatus(status, 'Image uploaded. Save to apply.');
     } catch (error) {
-      if (picker.isConnected) showUploadFailure(status, error, () => uploadPickerImage(picker, file));
-    } finally {
-      input.value = '';
+      if (!picker.isConnected) return;
+      showUploadFailure(status, error, retry);
+      if (uploadStorageFull(form)) status.querySelector('[data-upload-retry]')?.remove();
+      else if (htmxUpload && !status.querySelector('[data-upload-retry]')) {
+        const retryButton = document.querySelector('#upload-retry-template').content.firstElementChild.cloneNode(true);
+        retryButton.addEventListener('click', retry, {once: true});
+        status.append(' ', retryButton);
+      }
     }
   });
+  if (focused && picker.isConnected && document.activeElement === document.body) {
+    (status.querySelector('a, [data-upload-retry]') || (button.disabled ? null : button))?.focus({preventScroll: true});
+  }
 }
+
+document.addEventListener('close', event => {
+  if (!event.target.matches('dialog.component-dialog:not([open])')) return;
+  for (const status of event.target.querySelectorAll('[data-image-status]')) setMediaStatus(status, '');
+}, true);
 
 document.addEventListener('submit', event => {
   if (event.target.dataset.uploading) {

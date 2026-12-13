@@ -167,17 +167,18 @@
       window.fetch = originalFetch;
       assert(form.elements.imageURL.value === sessionStorage.getItem('imageURL') && picker('imageURL').textContent.includes('unchanged'), 'Network failure lost the saved image.');
       assert(!form.querySelector('[type="submit"]').disabled, 'Network failure left Save disabled.');
+      assert(picker('imageURL').querySelector('[data-upload-retry]') && !form.querySelector('[data-request-error]'), 'The picker must offer retry without a duplicate form error.');
       for (const response of [
-        new Response('{"error":"Unable to save the image."}', {status: 500, headers: {'Content-Type': 'application/json'}}),
-        new Response('Sign in again', {status: 403, headers: {'Content-Type': 'text/html'}}),
+        new Response('<span data-image-upload-result>Unable to save the image.</span>', {status: 500, headers: {'Content-Type': 'text/html'}}),
+        new Response('<span data-image-upload-result>Sign in again</span>', {status: 403, headers: {'Content-Type': 'text/html', 'HX-Redirect': '/login'}}),
         new Response('{}', {headers: {'Content-Type': 'application/json'}}),
-        new Response('null', {headers: {'Content-Type': 'application/json'}})
+        new Response('<span data-image-upload-result data-image-id="invalid">Uploaded.</span>', {headers: {'Content-Type': 'text/html'}})
       ]) {
         window.fetch = (...args) => args[0] === '/post/images/upload' ? Promise.resolve(response) : originalFetch(...args);
         selectFile('imageURL', new File(['image'], 'failed.png', {type: 'image/png'}));
         await wait(() => !form.dataset.uploading);
         window.fetch = originalFetch;
-        assert(form.elements.imageURL.value === sessionStorage.getItem('imageURL'), 'Failed response replaced the selected image.');
+        assert(form.isConnected && form.elements.imageURL.value === sessionStorage.getItem('imageURL'), 'Unexpected response replaced the editor or selected image.');
         assert([...form.querySelectorAll('[data-image-picker] input, [data-image-reset], [type="submit"]')].every(control => !control.disabled), 'Failed response left controls disabled.');
       }
       // Losing authentication must preserve the entire form and selected File.

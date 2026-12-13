@@ -240,6 +240,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"albumViewer",
 		"albumSelection",
 		"imageSelection",
+		"imageUploadFeedback",
 		"albumOrder",
 		"filePickerResults",
 		"fileUploadFeedback",

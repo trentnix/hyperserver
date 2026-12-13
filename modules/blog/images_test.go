@@ -25,12 +25,31 @@ func TestImageUploadAuthentication(t *testing.T) {
 		for _, hx := range []bool{false, true} {
 			w := h.request("POST", "/post/images/upload", nil, hx)
 			requireStatus(t, w, status)
+			if w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") ||
+				w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
+				t.Fatalf("upload denial must not redirect or be cached: %v", w.Header())
+			}
+			if hx {
+				link := "/login"
+				if code == "verification_required" {
+					link = "/auth/request/verify"
+				}
+				for _, want := range []string{"<span data-image-upload-result>", `href="` + link + `" target="_blank"`, "Your edits are unchanged.", "data-upload-retry"} {
+					if !strings.Contains(w.Body.String(), want) {
+						t.Fatalf("upload denial did not provide recovery (%q): %s", want, w.Body)
+					}
+				}
+				if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+					t.Fatal(w.Header())
+				}
+				continue
+			}
 			var body map[string]string
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body["code"] != code || body["error"] == "" {
 				t.Fatalf("missing upload authentication response: %s, %v", w.Body, err)
 			}
-			if !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
-				t.Fatalf("upload denial must not redirect or be cached: %v", w.Header())
+			if !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+				t.Fatal(w.Header())
 			}
 		}
 	}
@@ -56,6 +75,36 @@ func TestImageUploadAuthentication(t *testing.T) {
 	requireStatus(t, w, http.StatusForbidden)
 	if !strings.Contains(w.Body.String(), `"code":"access_denied"`) {
 		t.Fatal("non-administrator upload did not explain the access denial", w.Body)
+	}
+}
+
+func TestPickerImageUpload(t *testing.T) {
+	h := usersHarness(t)
+	const path = "/post/images/upload"
+	invalid := requestImageUpload(t, h, path, []byte("not an image"), true)
+	requireStatus(t, invalid, http.StatusUnprocessableEntity)
+	if body := invalid.Body.String(); !strings.Contains(body, "Choose a valid PNG") || strings.Contains(body, "data-upload-retry") {
+		t.Fatal("invalid images must prompt for a replacement, not a retry", body)
+	}
+	data := testPNG(t)
+	id := imageUploadID(testImageUpload("image/png", data))
+	success := requestImageUpload(t, h, path, data, true)
+	requireStatus(t, success, http.StatusOK)
+	if body := success.Body.String(); !strings.HasPrefix(body, `<span data-image-upload-result data-image-id="`+id+`">`) || !strings.Contains(body, "Save to apply.") {
+		t.Fatal("success must return a pending image selection", body)
+	}
+	if !strings.HasPrefix(success.Header().Get("Content-Type"), "text/html") || success.Header().Get("HX-Redirect") != "" {
+		t.Fatal(success.Header())
+	}
+	requireStatus(t, h.request("GET", "/images/"+id, nil, false), http.StatusOK)
+	private := httptest.NewRecorder()
+	h.app.Handler.ServeHTTP(private, httptest.NewRequest("GET", "https://blog.example/images/"+id, nil))
+	requireStatus(t, private, http.StatusNotFound)
+	h.blog.images = failingImageStore{}
+	failed := requestImageUpload(t, h, path, data, true)
+	requireStatus(t, failed, http.StatusInternalServerError)
+	if body := failed.Body.String(); !strings.Contains(body, "data-upload-retry") || strings.Contains(body, "data-image-id") || strings.Contains(body, "private image") {
+		t.Fatal("storage failure must offer retry without exposing storage details", body)
 	}
 }
 

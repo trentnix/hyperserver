@@ -80,12 +80,32 @@
         {{ template "blog.uploadStorageNotice" }}
         <p id="{{ .InputID }}-help" class="preview-image-help form-hint">PNG, JPEG, or GIF images up to 8 MiB and 20 million pixels stay private unless used in public content.</p>
         <p class="form-hint">{{ .Help }}</p>
-        <p data-image-status role="status"></p>
+        {{ template "blog.imageUploadStatus" }}
       </div>
     </div>
     <noscript><p>Enable JavaScript to upload or remove the preview image.</p></noscript>
   </fieldset>
 {{ end }}
+
+{{ define "blog.imageUploadStatus" -}}
+<div data-image-status role="status" hx-post="/post/images/upload" hx-trigger="none" hx-target="this"
+  hx-encoding="multipart/form-data" hx-swap="innerHTML show:none settle:0" hx-config='{"redirect":"error"}'></div>
+{{- end }}
+
+{{ define "blog.imageUploadFeedback" -}}
+<span data-image-upload-result{{ with .Data.ID }} data-image-id="{{ . }}"{{ end }}>
+  {{- with .Data -}}
+    {{- if .Verify -}}
+      <a href="/auth/request/verify" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and retry. Your edits are unchanged.
+    {{- else if .Feedback.Error -}}
+      {{ template "blog.editorFeedbackText" .Feedback }} Your edits are unchanged.
+    {{- else -}}
+      Image uploaded. Save to apply.
+    {{- end -}}
+    {{- if .Retry }} <button type="button" class="button-secondary" data-upload-retry>Retry upload</button>{{ end -}}
+  {{- end -}}
+</span>
+{{- end }}
 
 {{ define "blog.uploadStorageNotice" }}<p class="form-error upload-storage-notice">Upload storage is full. Free up space before uploading.</p>{{ end }}
 

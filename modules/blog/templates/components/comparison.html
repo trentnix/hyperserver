@@ -19,7 +19,7 @@
             <button type="button" class="text-button" data-image-reset>Clear</button>
             <input type="file" accept="image/png,image/jpeg,image/gif" aria-label="Upload {{ if eq $side "before" }}first{{ else }}second{{ end }} image" hidden>
           </div>
-          <p data-image-status role="status"></p>
+          {{ template "blog.imageUploadStatus" }}
           <label for="comparison-{{ $side }}-label">Label (optional)</label><input id="comparison-{{ $side }}-label" maxlength="80" placeholder="{{ if eq $side "before" }}Before{{ else }}After{{ end }}" data-comparison-field="{{ $side }}Label">
           <label for="comparison-{{ $side }}-alt">Image description (optional)</label><input id="comparison-{{ $side }}-alt" maxlength="500" data-comparison-field="{{ $side }}Alt">
         </fieldset>

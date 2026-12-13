@@ -44,7 +44,7 @@
           <div class="preview-image-actions"><button type="button" class="button-secondary" data-image-upload aria-describedby="profile-image-help help-{{ .Name }}">Upload image</button><button type="button" class="button-secondary" data-media-browse>Browse library</button></div>
           <input id="upload-{{ .Name }}" type="file" accept="image/png,image/jpeg,image/gif" aria-label="Upload {{ .Label }}" hidden>
         </div>
-        <p data-image-status role="status"></p>
+        {{ template "blog.imageUploadStatus" }}
         <details{{ if $.Data.Error }} open{{ end }}>
           <summary>Enter image URL</summary>
           <label for="profile-{{ .Name }}">{{ .Label }} URL</label><input id="profile-{{ .Name }}" name="{{ .Name }}" value="{{ .Value }}" maxlength="2048" data-image-value>

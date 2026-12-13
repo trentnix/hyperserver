@@ -22,6 +22,16 @@
     await waitForComponent(() => form.querySelector('.CodeMirror') && visible(form.querySelector('.editor-htmx-notice')), 'editor and fallback notice');
     assert(!window.htmx && !visible(form.querySelector('.tool-preview')) && !visible(form.querySelector('.tool-library')), 'The writing toolbar must hide unavailable previews and library browsing.');
     assert(visible(form.querySelector('[data-image-upload]')) && !visible(form.querySelector('[data-media-browse]')), 'Image uploads must stay available without library browsing.');
+    const preview = form.querySelector('[data-image-picker]');
+    const image = document.createElement('canvas');
+    image.width = image.height = 8;
+    image.getContext('2d').fillRect(0, 0, 8, 8);
+    const images = new DataTransfer();
+    images.items.add(new File([await new Promise(resolve => image.toBlob(resolve))], 'Preview.png', {type: 'image/png'}));
+    const imageInput = preview.querySelector('input[type="file"]');
+    imageInput.files = images.files;
+    imageInput.dispatchEvent(new Event('change', {bubbles: true}));
+    await waitForComponent(() => form.elements.previewImage.value.endsWith('.png') && !form.dataset.uploading, 'preview image without HTMX');
     const series = form.querySelector('[data-series-panel] details');
     series.open = true;
     assert(!visible(series.querySelector('[data-series-find]')), 'Series search must be hidden without HTMX.');

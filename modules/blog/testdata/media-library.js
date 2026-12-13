@@ -239,14 +239,20 @@
       assert(fileClicks === 1, 'Upload action must activate the native file picker.');
       const originalUploadFetch = window.fetch;
       let finishUpload;
-      window.fetch = (path, options) => path === '/post/images/upload' ? new Promise(resolve => { finishUpload = resolve; }) : originalUploadFetch(path, options);
+      window.fetch = (path, options) => {
+        if (path !== '/post/images/upload') return originalUploadFetch(path, options);
+        finishUpload = null;
+        assert(options.headers['HX-Request'] === 'true' && [...options.body.keys()].join() === 'image',
+          'The picker must use HTMX and send only the selected file.');
+        return new Promise(resolve => { finishUpload = resolve; });
+      };
       const files = new DataTransfer();
       files.items.add(new File(['invalid'], 'invalid.png', {type: 'image/png'}));
       upload.files = files.files;
       upload.dispatchEvent(new Event('change', {bubbles: true}));
       await wait(() => finishUpload);
       assert(uploadButton.disabled && browse.disabled && reset.disabled, 'All image actions must be disabled while an upload is pending.');
-      finishUpload(new Response(JSON.stringify({error: 'Upload failed.'}), {status: 500, headers: {'Content-Type': 'application/json'}}));
+      finishUpload(new Response('<span data-image-upload-result>Upload failed. Your edits are unchanged.</span>', {status: 500, headers: {'Content-Type': 'text/html'}}));
       await wait(() => !form.dataset.uploading);
       window.fetch = originalUploadFetch;
       assert(!uploadButton.disabled && !browse.disabled && !reset.disabled && upload.value === '', 'Failed uploads must restore all image actions.');
@@ -260,7 +266,7 @@
       // Portraits must grow taller rather than be cropped into a landscape slot.
       for (const [width, height] of [[120, 1200], [1200, 120], [96, 96]]) {
         const key = 'preview-test-' + width + '-' + height;
-        if (stage === 'post') {
+        if (stage === 'post' || width === 96) {
           const canvas = document.createElement('canvas');
           canvas.width = width; canvas.height = height;
           canvas.getContext('2d').fillRect(0, 0, width, height);

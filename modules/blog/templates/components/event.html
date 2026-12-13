@@ -41,7 +41,7 @@
         <div data-event-image-description hidden>
           <label for="event-image-alt">Image description (optional)</label><input id="event-image-alt" data-event-field="imageAlt" maxlength="500">
         </div>
-        <p data-image-status role="status"></p>
+        {{ template "blog.imageUploadStatus" }}
       </fieldset>
     </fieldset>
   </section>

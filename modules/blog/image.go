@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/imaging"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -50,21 +51,38 @@ func prepareImage(ctx context.Context, data []byte) (imageUpload, error) {
 	return upload, err
 }
 
-// upload accepts EasyMDE's image field and returns its documented JSON response.
-// Both compressed size and decoded dimensions are bounded before decoding pixels.
+type imageUploadFeedback struct {
+	ID            string
+	Feedback      editorFeedback
+	Verify, Retry bool
+}
+
+// upload accepts the same image field from the HTMX picker and JSON clients.
 func (m *module) upload(w http.ResponseWriter, r *http.Request) {
-	// This endpoint serves fetch/EasyMDE, not page navigation. Keep access
-	// failures in its JSON contract so clients can preserve unsaved edits.
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", htmx.HeaderRequest)
+	fragment := htmx.IsHtmxRequest(r)
+	fail := func(status int, code, message string) {
+		if !fragment {
+			writeMediaError(w, r, status, code, message)
+			return
+		}
+		data := imageUploadFeedback{Feedback: editorFeedback{Error: message}, Verify: code == "verification_required"}
+		if code == "authentication_required" {
+			data.Feedback.SignInURL = loginURL
+		}
+		data.Retry = data.Verify || data.Feedback.SignInURL != "" || status == http.StatusTooManyRequests || status >= 500
+		m.writeEditorPartial(w, r, "imageUploadFeedback", status, data)
+	}
 	account := user.GetUserFromContext(r.Context())
 	if account == nil {
-		writeJSON(w, r, http.StatusUnauthorized, map[string]string{"code": "authentication_required", "error": "You're signed out. Sign in again to upload this image."})
+		fail(http.StatusUnauthorized, "authentication_required", "You're signed out. Sign in again to upload this image.")
 		return
 	}
 	permission, err := m.access.Role(r.Context(), account)
 	if err != nil {
 		logger.LogRequestError(r, err)
-		writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": "Unable to check your site access. Try again shortly."})
+		fail(http.StatusServiceUnavailable, "", "Unable to check your site access. Try again shortly.")
 		return
 	}
 	if !permission.valid() {
@@ -72,12 +90,16 @@ func (m *module) upload(w http.ResponseWriter, r *http.Request) {
 		if account.NeedsVerification() {
 			code, message = "verification_required", "Verify your email before uploading images."
 		}
-		writeJSON(w, r, http.StatusForbidden, map[string]string{"code": code, "error": message})
+		fail(http.StatusForbidden, code, message)
 		return
 	}
 	id, status, err := m.storeUpload(w, r, permission)
 	if err != nil {
-		writeJSON(w, r, status, map[string]string{"error": err.Error()})
+		fail(status, "", err.Error())
+		return
+	}
+	if fragment {
+		m.writeEditorPartial(w, r, "imageUploadFeedback", http.StatusOK, imageUploadFeedback{ID: id})
 		return
 	}
 	// EasyMDE's upload contract requires 200, not 201.
