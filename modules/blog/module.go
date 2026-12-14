@@ -53,6 +53,8 @@ type Settings struct {
 
 	// RSSPostLimit limits feed entries. Zero includes all published posts.
 	RSSPostLimit int `yaml:"rssPostLimit"`
+	// CachePublicResponses enables in-process caching of anonymous reading pages.
+	CachePublicResponses bool `yaml:"cachePublicResponses"`
 	// FileStorageLimitMiB caps image bundles, downloads, PDFs, and audio stored by the site.
 	FileStorageLimitMiB int64 `yaml:"fileStorageLimitMiB"`
 
@@ -160,6 +162,7 @@ type module struct {
 	feed             feedCache
 	recentPosts      cachedValue[int, []ArchiveEntry]
 	archivePosts     cachedValue[int, []ArchiveEntry]
+	publicResponses  publicResponseCache
 	now              func() time.Time
 
 	// mediaMu prevents cleanup from racing with uploads or saves of media references.

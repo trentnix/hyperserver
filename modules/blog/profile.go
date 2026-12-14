@@ -292,7 +292,7 @@ func (m *module) persistProfile(ctx context.Context, p Profile) error {
 	m.profile.mu.Lock()
 	m.profile.value = p
 	m.profile.mu.Unlock()
-	m.feed.invalidate()
+	m.invalidatePublicContent()
 	return nil
 }
 

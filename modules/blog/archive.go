@@ -46,9 +46,7 @@ func (m *module) archive(w http.ResponseWriter, r *http.Request) {
 		page.Title += " — Page " + strconv.Itoa(number)
 	}
 	m.setSharing(page, r, sharingPreview{Title: page.Title, URL: archiveURL(number), Type: "website"}, "")
-	if err := page.Render(w, r); err != nil {
-		page.HandleRenderError(w, r, "Unable to display this page.", err)
-	}
+	renderPublicReading(w, r, page, "Unable to display this page.")
 }
 
 // archiveURL gives the first page one canonical address, without query parameters.

@@ -49,16 +49,16 @@ func (m *module) Routes(routes *routing.Routes) error {
 	if m.localAssets != nil {
 		routes.HandleFunc("GET /local-assets/{name}", m.requireSetup(m.localAsset))
 	}
-	routes.HandleFunc("GET /{$}", m.requireSetup(m.index))
-	routes.HandleFunc("GET /posts", m.requireSetup(m.archive))
+	routes.HandleFunc("GET /{$}", m.publicReading(m.index))
+	routes.HandleFunc("GET /posts", m.publicReading(m.archive))
 	searchRoutes, err := routes.WithRateLimit(ratelimit.Policy{Requests: searchRequestsPerMinute, Window: time.Minute, MaxClients: 4096})
 	if err != nil {
 		return err
 	}
 	searchRoutes.HandleFunc("GET /search", m.requireSetup(m.search))
 	routes.HandleFunc("GET /posts/recent", m.requireSetup(m.recent))
-	routes.HandleFunc("GET /post/s/{slug}", m.requireSetup(m.post))
-	routes.HandleFunc("GET /post/id/{id}", m.requireSetup(m.post))
+	routes.HandleFunc("GET /post/s/{slug}", m.publicReading(m.post))
+	routes.HandleFunc("GET /post/id/{id}", m.publicReading(m.post))
 	routes.HandleFunc("GET /images/{id}", m.requireSetup(m.image))
 	routes.HandleFunc("GET /files/{id}", m.requireSetup(m.download))
 	routes.HandleFunc("GET /social/mastodon", m.requireSetup(m.mastodonEmbed))
@@ -96,8 +96,8 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.Handle("POST /media/delete/{id}", m.requireAdmin(m.deleteMedia))
 	routes.HandleWithBodyLimit("POST /profile", m.requireAdmin(m.saveProfile), routing.MiB)
 	routes.HandleWithBodyLimit("POST /profile/restore", m.requireAdmin(m.restoreProfile), routing.MiB)
-	routes.HandleFunc("GET /about", m.requireSetup(m.page))
-	routes.HandleFunc("GET /page/{slug}", m.requireSetup(m.page))
+	routes.HandleFunc("GET /about", m.publicReading(m.page))
+	routes.HandleFunc("GET /page/{slug}", m.publicReading(m.page))
 	routes.Handle("GET /pages", m.requireAdmin(m.pages))
 	routes.Handle("GET /pages/create", m.requireAdmin(m.currentEditor(m.pageEditor)))
 	routes.Handle("GET /pages/update/{id}", m.requireAdmin(m.currentEditor(m.pageEditor)))
@@ -105,8 +105,8 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleWithBodyLimit("POST /pages", m.requireAdmin(m.savePage), routing.MiB)
 	routes.HandleWithBodyLimit("POST /pages/{id}", m.requireAdmin(m.savePage), routing.MiB)
 	routes.Handle("POST /pages/delete/{id}", m.requireAdmin(m.deletePage))
-	routes.HandleFunc("GET /projects", m.requireSetup(m.page))
-	routes.HandleFunc("GET /project/s/{slug}", m.requireSetup(m.page)) // Retain published project links.
+	routes.HandleFunc("GET /projects", m.publicReading(m.page))
+	routes.HandleFunc("GET /project/s/{slug}", m.publicReading(m.page)) // Retain published project links.
 	routes.Handle("GET /post/create", m.requirePostOwner(m.currentEditor(m.editor)))
 	routes.HandleWithBodyLimit("POST /post/markdown-import", m.requireWriter(m.prepareMarkdownImport), maxMarkdownBytes)
 	routes.Handle("GET /post/manage", m.requireWriter(m.managePosts))

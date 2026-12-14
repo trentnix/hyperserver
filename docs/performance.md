@@ -27,6 +27,16 @@ CI does not enforce latency budgets. Use `perfcheck -timing` only on the recorde
 
 The binary-size budget covers the stripped blog executable, including Go, SQLite, templates, browser assets, fonts, and time-zone data. Binary size does not measure request memory use or what a reader downloads.
 
+## Blog response cache
+
+Compare uncached, cold, and warm reads of one Markdown post through the blog's HTTP handler:
+
+```sh
+go test ./modules/blog -run '^$' -bench '^BenchmarkPublicResponseCache$' -benchmem -benchtime=500ms -count=5
+```
+
+The fixture uses temporary SQLite files without a network server. Cold reads clear the response cache before each request. Warm reads reuse one response. The benchmark measures handler time and Go allocations, not network latency or the production cache hit rate.
+
 ## Blog search
 
 Search scans current metadata and text. It is not a full-text index. SQLite checks publication visibility on every public search and orders metadata without sorting Markdown bodies. Results prefer title, tags, summary, then body matches.

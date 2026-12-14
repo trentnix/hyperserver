@@ -89,6 +89,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 				_, err := accounts.GetByEmail(r.Context(), access.emailKey)
 				data.Registration = errors.Is(err, user.ErrUserNotFound)
 				if err != nil && !data.Registration {
+					data.incomplete = true
 					logger.LogRequestError(r, err)
 				}
 			}
@@ -162,6 +163,7 @@ type navigation struct {
 	Invitation                               bool
 	UserManagement                           bool
 	AccountControls                          bool
+	incomplete                               bool
 }
 
 // populateNavigation loads shell links for full pages and explicit navigation updates.
@@ -181,10 +183,12 @@ func (m *module) populateNavigation(r *http.Request, data navigation) navigation
 	data.Recent, err = m.loadRecent(r.Context())
 	if err != nil {
 		data.RecentUnavailable = true
+		data.incomplete = true
 		logger.LogRequestError(r, err)
 	}
 	pages, err := m.pageStore.ListPages(r.Context(), false)
 	if err != nil {
+		data.incomplete = true
 		logger.LogRequestError(r, err)
 	} else {
 		data.Pages = pageTree(pages, nil)

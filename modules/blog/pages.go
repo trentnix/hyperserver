@@ -188,9 +188,7 @@ func (m *module) page(w http.ResponseWriter, r *http.Request) {
 	page := m.views["page"].Content(r, data)
 	page.Title = p.Title
 	m.setPageSharing(page, r, p, html, admin)
-	if err := page.Render(w, r); err != nil {
-		page.HandleRenderError(w, r, "Unable to display this page.", err)
-	}
+	renderPublicReading(w, r, page, "Unable to display this page.")
 }
 
 // pageEditor opens the shared Markdown editor for a new or existing page.
@@ -412,6 +410,6 @@ func (m *module) deletePage(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
-	m.feed.invalidate()
+	m.invalidatePublicContent()
 	m.finishContentDelete(w, r, "page", "/pages")
 }

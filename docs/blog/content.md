@@ -89,3 +89,11 @@ Public pages include canonical URLs, descriptions, and Open Graph metadata. Summ
 Set `http.publicOrigin` to the deployed address. Sharing URLs never come from untrusted Host headers. Drafts, future posts, hidden descendants, editors, and authentication pages omit sharing metadata. Sharing services may cache older previews.
 
 `/sitemap.xml` lists public content. It supports one sitemap of at most 50,000 URLs or 50 MiB. `/robots.txt` allows crawling and advertises that sitemap. Neither is an access-control mechanism.
+
+## Public response cache
+
+Set `cachePublicResponses: true` in `modules/blog/config.yaml` and restart to cache anonymous HTML in the blog process. The default is off. Leave it off if custom templates or callbacks personalize HTML for requests without cookies or credentials.
+
+The cache covers the home page, published posts and pages, and All Posts. It keeps full documents separate from HTMX article updates. Requests with cookies, credentials, or browser cache directives bypass it, as do setup, admin, search, album, and HTMX history requests. The cache does not store responses with notifications or incomplete navigation. Responses still use `Cache-Control: no-store` for browsers and proxies.
+
+The cache keeps up to 128 responses and 16 MiB of body buffers. It skips responses larger than 512 KiB. Entries last up to 30 seconds and expire when the next scheduled post goes live. Changes to current posts, pages, or the site profile clear the cache because other pages can display the changed content. See [performance checks](../performance.md#blog-response-cache) to compare cold and warm reads.

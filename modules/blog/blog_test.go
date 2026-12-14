@@ -473,7 +473,7 @@ func newHarnessWithRecentPostCount(t *testing.T, count int) *harness {
 }
 
 // harnessConfig creates isolated configuration without registering an administrator.
-func harnessConfig(t *testing.T, count int) config.Config {
+func harnessConfig(t testing.TB, count int) config.Config {
 	t.Helper()
 	directory := t.TempDir()
 	moduleDirectory := filepath.Join(directory, "modules", "blog")
@@ -499,7 +499,7 @@ func harnessConfig(t *testing.T, count int) config.Config {
 	return cfg
 }
 
-func startHarness(t *testing.T, cfg config.Config) *harness {
+func startHarness(t testing.TB, cfg config.Config) *harness {
 	t.Helper()
 	h := &harness{mail: &mailbox{}, cookies: make(map[string]*http.Cookie)}
 	mail, err := messaging.NewMailClientWithSender("blog@example.test", h.mail)

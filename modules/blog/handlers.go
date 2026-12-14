@@ -67,9 +67,7 @@ func (m *module) index(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errNotFound) {
 		page := m.views["message"].Content(r, "No posts yet.")
 		m.setSharing(page, r, sharingPreview{URL: "/", Type: "website"}, "")
-		if err := page.Render(w, r); err != nil {
-			page.HandleRenderError(w, r, "Unable to display this page.", err)
-		}
+		renderPublicReading(w, r, page, "Unable to display this page.")
 		return
 	}
 	if err != nil {
@@ -134,9 +132,7 @@ func (m *module) renderPost(w http.ResponseWriter, r *http.Request, p Post) {
 	} else if !p.Draft && !data.Scheduled {
 		m.setSharing(page, r, sharingPreview{Title: p.Title, Description: p.Summary, URL: "/post/s/" + p.Slug, Image: p.PreviewURL(), Type: "article"}, html)
 	}
-	if err := page.Render(w, r); err != nil {
-		page.HandleRenderError(w, r, "Unable to display this page.", err)
-	}
+	renderPublicReading(w, r, page, "Unable to display this page.")
 }
 
 // editor opens a blank form for creation or loads an existing post for editing.

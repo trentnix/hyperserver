@@ -173,7 +173,7 @@ func (m *module) persistPageRevision(ctx context.Context, p Page, revisionID int
 		}
 		if err == nil && saved.Version != p.Version {
 			// Posts in the feed can link to pages, including descendants of this page.
-			m.feed.invalidate()
+			m.invalidatePublicContent()
 		}
 		return saved, err
 	}
@@ -261,7 +261,12 @@ func (m *module) writingMedia(ctx context.Context, source, path, preview string)
 
 // invalidatePosts expires every public view derived from post storage.
 func (m *module) invalidatePosts() {
-	m.feed.invalidate()
 	m.recentPosts.invalidate()
 	m.archivePosts.invalidate()
+	m.invalidatePublicContent()
+}
+
+func (m *module) invalidatePublicContent() {
+	m.feed.invalidate()
+	m.publicResponses.invalidate()
 }
