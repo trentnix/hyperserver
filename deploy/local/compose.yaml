@@ -26,7 +26,7 @@ services:
     tmpfs: ["/tmp:size=64m,mode=1777"]
   mail:
     <<: *limits
-    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     network_mode: service:edge
     environment:
       MP_SMTP_BIND_ADDR: 127.0.0.1:1025

@@ -19,7 +19,7 @@ For local email authentication, start Mailpit in one terminal. The test credenti
 docker run --rm --name blog-mailpit \
   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 \
   -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 \
-  axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+  axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
 ```
 
 In another terminal, run `go run ./cmd/web` from the repository root. Open <http://127.0.0.1:8080/> and register as the configured administrator. If email verification is required, open the verification link in [Mailpit](http://127.0.0.1:8025), then sign in. Google registration signs in immediately.
