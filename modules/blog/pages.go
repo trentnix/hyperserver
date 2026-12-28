@@ -188,7 +188,7 @@ func (m *module) page(w http.ResponseWriter, r *http.Request) {
 	page := m.views["page"].Content(r, data)
 	page.Title = p.Title
 	m.setPageSharing(page, r, p, html, admin)
-	renderPublicReading(w, r, page, "Unable to display this page.")
+	m.renderPublicReading(w, r, page, p.URL())
 }
 
 // pageEditor opens the shared Markdown editor for a new or existing page.

@@ -52,6 +52,18 @@ With `multiUser: false`, invitations and invited registration stop. Existing use
 - [Component development](component-development.md): registration, formats, rendering, and editor contracts.
 - [Tests](../testing.md) and [deployment rehearsal](../deployment.md).
 
+## Analytics
+
+Analytics is off by default. Copy the [analytics template](../../modules/analytics/config-template.yaml) to `modules/analytics/config.yaml` under `app.workingDirectory`, set `enabled: true`, and restart. Admins can open **Analytics** in the administration menu. The report shows daily counts and the top 10 pages, referring domains, and countries over the last 30 UTC days. Counts can take a few seconds to appear.
+
+The blog counts anonymous views of the home page, post archive, published posts, and public pages, including cached responses and HTMX navigation. It skips signed-in users, previews, search, feed requests, and known automation. Bot filtering uses user-agent markers and optional `crawlerRanges` such as [Google's published crawler ranges](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests). Some bots still look like browsers. Counts are page views, not unique readers.
+
+Set `geoIP` to a local [GeoLite2 Country](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) or GeoIP2 Country `.mmdb` file to show approximate countries. Without the file, country is **Unknown**. Stop the app before replacing the database file. Behind a proxy, configure [trusted forwarding](../http.md#addresses-tls-and-proxies) to classify the client address.
+
+Analytics counts up to 200 external referring domains per UTC day. Each batch fills the remaining slots by view count, then alphabetically for ties. Once the list fills, new domains count toward **Other domains**. The report lists **Other domains** and **Unknown** countries separately from the top 10. It omits missing and same-site referrers.
+
+Analytics uses no tracking cookies or JavaScript. The module keeps daily counts for up to 90 UTC days in a separate SQLite file. It does not store raw IP addresses, user agents, full referrer URLs, query strings, or visitor identifiers. Traffic can be undercounted if the queue fills, storage fails, or the process stops unexpectedly. Proxy and application access logs have their own settings. The standard blog backup does not include the analytics database or GeoIP file.
+
 ## Code and storage
 
 [main.go](../../cmd/web/main.go) loads configuration, holds the maintenance lock, and starts the server. [application.go](../../cmd/web/application.go) selects storage providers, modules, and blog admission policy. The framework owns services it opens. [modules/blog](../../modules/blog) owns writing rules, templates, content storage, and uploads.
@@ -72,6 +84,8 @@ migrate -path modules/blog/migrations \
 ```
 
 Reversing the baseline deletes all blog content and ownership metadata. Accounts and sessions have independent version tables. Never change a version marker to bypass validation. Add new changes as numbered migration pairs and update bootstrap, validation, repositories, and backup compatibility together.
+
+If analytics is enabled, startup initializes an empty analytics database and checks existing storage before pruning counts. Back up that file separately. For offline [analytics migrations](../../modules/analytics/migrations), use `-path modules/analytics/migrations` and `x-migrations-table=analytics_schema_version` with the analytics database path. Reversing the baseline deletes all counts.
 
 ## Public deployment
 

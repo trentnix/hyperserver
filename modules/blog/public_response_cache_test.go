@@ -419,7 +419,7 @@ func TestPublicResponseCacheBounds(t *testing.T) {
 		key := func(i int) publicResponseKey { return publicResponseKey{url: strconv.Itoa(i)} }
 		for i := range limit + 1 {
 			if i == limit {
-				if body, _ := c.lookup(key(0), now); len(body) != size {
+				if entry, _ := c.lookup(key(0), now); len(entry.body) != size {
 					t.Fatal("initial cache entry missing")
 				}
 			}
@@ -428,7 +428,7 @@ func TestPublicResponseCacheBounds(t *testing.T) {
 		if len(c.entries) != limit || c.bytes != size*limit || c.entries[key(0)] == nil || c.entries[key(1)] != nil {
 			t.Fatal("cache exceeded its limit or evicted the wrong entry")
 		}
-		if body, _ := c.lookup(key(0), now.Add(publicResponseTTL)); body != nil || c.entries[key(0)] != nil {
+		if entry, _ := c.lookup(key(0), now.Add(publicResponseTTL)); entry.body != nil || c.entries[key(0)] != nil {
 			t.Fatal("expired entry still available")
 		}
 	}
@@ -440,8 +440,8 @@ func TestPublicResponseCacheKeepsNewerConcurrentEntry(t *testing.T) {
 	now := time.Now()
 	c.store(0, publicResponse{key: key, body: []byte("newer"), expires: now.Add(publicResponseTTL)})
 	c.store(0, publicResponse{key: key, body: []byte("older"), expires: now.Add(time.Second)})
-	if body, _ := c.lookup(key, now.Add(time.Second)); string(body) != "newer" {
-		t.Fatalf("lookup = %q, want the newer response", body)
+	if entry, _ := c.lookup(key, now.Add(time.Second)); string(entry.body) != "newer" {
+		t.Fatalf("lookup = %q, want the newer response", entry.body)
 	}
 }
 

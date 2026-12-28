@@ -120,6 +120,7 @@ func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templa
 		{FS: blogModuleFS, Path: responsesFile},
 		{FS: blogModuleFS, Path: "templates/mastodon-embed.html"},
 		{FS: blogModuleFS, Path: "templates/users.html"},
+		{FS: blogModuleFS, Path: "templates/analytics.html"},
 		{FS: blogModuleFS, Path: "templates/posts.html"},
 		{FS: blogModuleFS, Path: "templates/post-editor.html"},
 		{FS: blogModuleFS, Path: "templates/post-picker.html"},
@@ -162,6 +163,7 @@ type navigation struct {
 	NeedsVerification                        bool
 	Invitation                               bool
 	UserManagement                           bool
+	AnalyticsURL                             string
 	AccountControls                          bool
 	incomplete                               bool
 }
@@ -169,6 +171,9 @@ type navigation struct {
 // populateNavigation loads shell links for full pages and explicit navigation updates.
 func (m *module) populateNavigation(r *http.Request, data navigation) navigation {
 	var err error
+	if data.Admin && m.analytics != nil {
+		data.AnalyticsURL = analyticsURL
+	}
 	if data.SignedIn && m.auth != nil {
 		methods, err := m.auth.AccountMethods(r.Context(), user.GetUserFromContext(r.Context()))
 		if err != nil {

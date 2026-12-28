@@ -136,6 +136,10 @@ func TestDefaultApplication(t *testing.T) {
 	}
 	// Check after setup and login so authorization cannot mask demo routes.
 	request("GET", "/contact", nil, http.StatusNotFound)
+	request("GET", "/analytics", nil, http.StatusNotFound)
+	if _, err := os.Stat(filepath.Join(cfg.App.WorkingDirectory, "analytics.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("disabled analytics accessed its database: %v", err)
+	}
 	for _, path := range []string{"/contact", "/test-email", "/session-example"} {
 		request("POST", path, url.Values{}, http.StatusNotFound)
 	}

@@ -36,7 +36,7 @@
   <nav class="account-nav" aria-label="Administration">
     {{ if .LayoutData.Writer }}<details class="account-menu action-menu" open>
       <summary>Manage</summary>
-      <div class="action-menu-items" hx-boost:inherited="true" hx-target:inherited="#article-content" hx-swap:inherited="innerHTML show:top showTarget:window" hx-sync:inherited="#article-content:replace"><a href="/post/manage">Posts</a>{{ if .LayoutData.Admin }}<a href="/pages">Pages</a><a href="/profile">Site Profile</a><a href="/media">Media</a>{{ end }}{{ if .LayoutData.UserManagement }}<a href="/users">Users</a>{{ end }}</div>
+      <div class="action-menu-items" hx-boost:inherited="true" hx-target:inherited="#article-content" hx-swap:inherited="innerHTML show:top showTarget:window" hx-sync:inherited="#article-content:replace"><a href="/post/manage">Posts</a>{{ if .LayoutData.Admin }}<a href="/pages">Pages</a><a href="/profile">Site Profile</a><a href="/media">Media</a>{{ end }}{{ if .LayoutData.UserManagement }}<a href="/users">Users</a>{{ end }}{{ with .LayoutData.AnalyticsURL }}<a href="{{ . }}">Analytics</a>{{ end }}</div>
     </details>{{ end }}
     {{ if .LayoutData.SignedIn }}
     {{ if .LayoutData.NeedsVerification }}<a href="/auth/request/verify">Verify email</a>{{ end }}

@@ -1,0 +1,8 @@
+# Restart after changing these settings. Paths are relative to app.workingDirectory.
+enabled: false
+# Keep the analytics database separate from content, accounts, and public files.
+database: analytics.db
+# Optional path to a local GeoLite2-Country or GeoIP2-Country .mmdb file.
+geoIP: ""
+# Optional list of maintained crawler IPv4 or IPv6 CIDRs to exclude.
+crawlerRanges: []

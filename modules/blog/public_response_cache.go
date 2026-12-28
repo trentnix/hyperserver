@@ -47,6 +47,7 @@ func (n readingNotifications) empty() bool { return len(n.items) == 0 && n.ack =
 type publicResponse struct {
 	key     publicResponseKey
 	body    []byte
+	page    string
 	expires time.Time
 }
 
@@ -59,18 +60,18 @@ type publicResponseCache struct {
 	generation uint64
 }
 
-func (c *publicResponseCache) lookup(key publicResponseKey, now time.Time) ([]byte, uint64) {
+func (c *publicResponseCache) lookup(key publicResponseKey, now time.Time) (publicResponse, uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if item := c.entries[key]; item != nil {
 		entry := item.Value.(publicResponse)
 		if now.Before(entry.expires) {
 			c.lru.MoveToFront(item)
-			return entry.body, c.generation
+			return entry, c.generation
 		}
 		c.remove(item)
 	}
-	return nil, c.generation
+	return publicResponse{}, c.generation
 }
 
 func (c *publicResponseCache) store(generation uint64, entry publicResponse) {
@@ -126,8 +127,8 @@ func (m *module) publicReading(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		now := m.currentTime()
-		body, generation := m.publicResponses.lookup(key, now)
-		if body != nil {
+		entry, generation := m.publicResponses.lookup(key, now)
+		if entry.body != nil {
 			// A custom loader can supply notifications without a cookie. Preserve
 			// its ordinary render and acknowledgment path, including on errors.
 			if load := m.app.ContentManager.LoadNotifications; load != nil {
@@ -135,9 +136,9 @@ func (m *module) publicReading(next http.HandlerFunc) http.HandlerFunc {
 				n := readingNotifications{items: items, ack: ack, err: err}
 				if n.empty() {
 					// A loader may block across a publication boundary or edit.
-					body, _ = m.publicResponses.lookup(key, m.currentTime())
+					entry, _ = m.publicResponses.lookup(key, m.currentTime())
 				}
-				if !n.empty() || body == nil {
+				if !n.empty() || entry.body == nil {
 					fresh := publicResponseWriter{ResponseWriter: w, skip: true, loaded: &n}
 					next(&fresh, r)
 					return
@@ -145,8 +146,10 @@ func (m *module) publicReading(next http.HandlerFunc) http.HandlerFunc {
 			}
 			setPublicReadingHeaders(w.Header())
 			w.WriteHeader(http.StatusOK)
-			if _, err := w.Write(body); err != nil {
+			if n, err := w.Write(entry.body); err != nil {
 				logger.LogRequestError(r, err)
+			} else if n == len(entry.body) {
+				m.recordReading(r, entry.page)
 			}
 			return
 		}
@@ -170,7 +173,7 @@ func (m *module) publicReading(next http.HandlerFunc) http.HandlerFunc {
 		capture := publicResponseWriter{ResponseWriter: w, expected: expected}
 		next(&capture, r)
 		if len(capture.body) != 0 && r.Context().Err() == nil && m.currentTime().Before(expires) && sameReadingHeaders(expected, w.Header()) {
-			m.publicResponses.store(generation, publicResponse{key: key, body: capture.body, expires: expires})
+			m.publicResponses.store(generation, publicResponse{key: key, body: capture.body, page: capture.page, expires: expires})
 		}
 	})
 }
@@ -205,8 +208,9 @@ func publicReadingKey(r *http.Request) (publicResponseKey, bool) {
 
 // renderPublicReading marks degraded layouts and responses with request-local
 // notifications ineligible without changing their usual rendering behavior.
-func renderPublicReading(w http.ResponseWriter, r *http.Request, page *content.Content, failure string) {
-	if capture, ok := w.(*publicResponseWriter); ok {
+func (m *module) renderPublicReading(w http.ResponseWriter, r *http.Request, page *content.Content, path string) {
+	capture, caching := w.(*publicResponseWriter)
+	if caching {
 		if data, ok := page.LayoutData.(navigation); !ok || data.incomplete {
 			capture.skip = true
 		}
@@ -229,8 +233,13 @@ func renderPublicReading(w http.ResponseWriter, r *http.Request, page *content.C
 		}
 	}
 	if err := page.Render(w, r); err != nil {
-		page.HandleRenderError(w, r, failure, err)
+		page.HandleRenderError(w, r, "Unable to display this page.", err)
+		return
 	}
+	if caching {
+		capture.page = path
+	}
+	m.recordReading(r, path)
 }
 
 // publicResponseWriter retains only successful HTML. Writes reach the real client
@@ -238,6 +247,7 @@ func renderPublicReading(w http.ResponseWriter, r *http.Request, page *content.C
 type publicResponseWriter struct {
 	http.ResponseWriter
 	expected      http.Header
+	page          string
 	loaded        *readingNotifications
 	started, skip bool
 	body          []byte

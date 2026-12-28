@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/auth"
+	"github.com/trentnix/hyperserver/modules/analytics"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/handlers"
@@ -163,6 +164,7 @@ type module struct {
 	recentPosts      cachedValue[int, []ArchiveEntry]
 	archivePosts     cachedValue[int, []ArchiveEntry]
 	publicResponses  publicResponseCache
+	analytics        readerAnalytics
 	now              func() time.Time
 
 	// mediaMu prevents cleanup from racing with uploads or saves of media references.
@@ -173,15 +175,27 @@ type module struct {
 
 // init registers the factory without opening storage or creating runtime state.
 func init() {
-	handlers.Register(handlers.Descriptor{Name: "blog", Requires: []handlers.Requirement{{Capability: auth.ManagerCapability}}, New: func() handlers.Handler {
+	handlers.Register(handlers.Descriptor{Name: "blog", Requires: blogRequirements(), New: func() handlers.Handler {
 		return &module{settings: defaultSettings()}
 	}})
 }
 
+func blogRequirements() []handlers.Requirement {
+	return []handlers.Requirement{{Capability: auth.ManagerCapability}, {Capability: analytics.Capability, Optional: true}}
+}
+
 func (m *module) BindDependencies(d handlers.Dependencies) error {
 	var err error
-	m.auth, err = handlers.GetDependency[*auth.AuthManager](d, auth.ManagerCapability)
-	return err
+	if m.auth, err = handlers.GetDependency[*auth.AuthManager](d, auth.ManagerCapability); err != nil {
+		return err
+	}
+	if m.analytics, err = handlers.GetDependency[readerAnalytics](d, analytics.Capability); err != nil {
+		return err
+	}
+	if m.analytics != nil && !m.analytics.Enabled() {
+		m.analytics = nil
+	}
+	return nil
 }
 
 // Configuration supplies the destination for the module's YAML settings.
@@ -265,6 +279,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"post",
 		"posts",
 		"archive",
+		"analytics",
 		"search",
 		"recent",
 		"page",

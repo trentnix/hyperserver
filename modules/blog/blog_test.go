@@ -499,7 +499,7 @@ func harnessConfig(t testing.TB, count int) config.Config {
 	return cfg
 }
 
-func startHarness(t testing.TB, cfg config.Config) *harness {
+func startHarness(t testing.TB, cfg config.Config, extraModules ...handlers.Descriptor) *harness {
 	t.Helper()
 	h := &harness{mail: &mailbox{}, cookies: make(map[string]*http.Cookie)}
 	mail, err := messaging.NewMailClientWithSender("blog@example.test", h.mail)
@@ -522,7 +522,7 @@ func startHarness(t testing.TB, cfg config.Config) *harness {
 				h.blog = newBlog().(*module)
 				return h.blog
 			}
-			return []handlers.Descriptor{blog, auth.Module(auth.Dependencies{}, nil)}, nil
+			return append([]handlers.Descriptor{blog, auth.Module(auth.Dependencies{}, nil)}, extraModules...), nil
 		},
 		AuthPolicy: site.AuthenticationPolicy(),
 	})

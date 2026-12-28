@@ -1,0 +1,25 @@
+{{ define "blog.analytics" }}
+<header class="page-manager-heading"><div>
+  <h1>Analytics</h1>
+  <p>Public page views over the last 30 days. Dates use UTC.</p>
+</div></header>
+{{ with .Data }}
+<p><strong>{{ .Total }}</strong> page {{ if eq .Total 1 }}view{{ else }}views{{ end }} · {{ .From }} to {{ .Through }}</p>
+{{ if .Total }}
+<div class="analytics-grid">
+{{ range .Sections }}
+<section>
+  <h2>{{ .Title }}</h2>
+  {{ if or .Counts .Footer.Views }}
+  <table aria-label="{{ .Title }}">
+    <thead><tr><th scope="col">{{ .Label }}</th><th scope="col">Views</th></tr></thead>
+    <tbody>{{ range .Counts }}<tr><th scope="row">{{ .Name }}</th><td>{{ .Views }}</td></tr>{{ end }}</tbody>
+    {{ if .Footer.Views }}<tfoot><tr><th scope="row">{{ .Footer.Name }}</th><td>{{ .Footer.Views }}</td></tr></tfoot>{{ end }}
+  </table>
+  {{ else }}<p>No data yet.</p>{{ end }}
+</section>
+{{ end }}
+</div>
+{{ else }}<p>No page views recorded yet.</p>{{ end }}
+{{ end }}
+{{ end }}
