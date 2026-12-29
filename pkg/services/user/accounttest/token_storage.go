@@ -168,7 +168,7 @@ func accountTokenUpdates(t *testing.T, open func(*testing.T) user.AccountReposit
 			if !errors.Is(err, wantError) {
 				t.Fatalf("update error = %v, want %v", err, wantError)
 			}
-			if change == "email key" && (purpose == user.VerificationTokenPurpose || purpose == user.InvitationTokenPurpose) {
+			if change == "email key" && purpose != user.PasswordSetupTokenPurpose {
 				assertTokenMissing(t, repo, token)
 				assertTokenMissing(t, repo, second)
 			} else {

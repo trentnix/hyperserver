@@ -54,6 +54,8 @@ Replacement providers must preserve the [account](../pkg/services/user/account_r
 
 Use [EmailKey](../pkg/services/user/email.go) for account matching and uniqueness. It normalizes Unicode case in local parts and equivalent Unicode/Punycode domains while preserving the original address. Dots, tags, quoting, and local-part Unicode normalization remain significant. Non-transitional IDNA keeps `faß.example` and `fass.example` distinct.
 
+Providers must store the recipient address with each password reset token and check it against the current account email inside the password reset transaction. If the account's `EmailKey` changes, revoke its reset, verification, and invitation tokens in the same transaction as the email change. Users with older reset links that lack a stored recipient must request a new link.
+
 Providers must distinguish rejected tokens from infrastructure failures through the [documented errors](../pkg/services/user/errors.go) and `errors.Is`. HTTP recovery handlers return 400 for rejected tokens and 500 for storage failures. Errors must not expose tokens or private provider details. Notification failures after a committed change are logged and cannot undo it.
 
 SQLite reports success after writes complete. File-backed data survives normal close and reopen. Crash durability depends on SQLite settings and the filesystem. In-memory data does not survive closing its pool.

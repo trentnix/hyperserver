@@ -103,27 +103,36 @@ func tokenContract(t *testing.T, open func(*testing.T) user.AccountRepository) {
 				assertTokenMissing(t, repo, invitation)
 				assertTokenMissing(t, repo, verification)
 			}
-			assertToken(t, repo, reset)
+			if operation == "email change" {
+				assertTokenMissing(t, repo, reset)
+			} else {
+				assertToken(t, repo, reset)
+			}
 			assertToken(t, repo, otherInvite)
 		})
 	}
-	t.Run("verification recipient binding", func(t *testing.T) {
-		repo := open(t)
-		capability[user.VerificationRepository](t, repo)
-		u := create(t, repo, "current@example.invalid")
-		token := user.TokenMetadata{AccountID: u.ID, TokenHash: tokenHash("old recipient"), Purpose: user.VerificationTokenPurpose, ExpiresAt: tokenExpiry(time.Hour), Email: "old@example.invalid"}
-		must(t, capability[user.TokenRepository](t, repo).InsertToken(t.Context(), token))
-		for _, email := range []string{u.Email, token.Email} {
-			got, err := capability[user.VerificationRepository](t, repo).Verify(t.Context(), user.VerificationAuthorization{AccountID: u.ID, TokenHash: token.TokenHash, ExpiresAt: token.ExpiresAt, Email: email})
-			if got != nil || !errors.Is(err, user.ErrToken) {
-				t.Fatalf("mismatched recipient accepted: %v, %v", got, err)
-			}
-			assertToken(t, repo, token)
-			assertAccount(t, load(t, repo, u.ID), u)
-		}
-	})
 
 	for _, purpose := range []string{user.ResetTokenPurpose, user.VerificationTokenPurpose} {
+		t.Run(purpose+"/recipient binding", func(t *testing.T) {
+			repo := open(t)
+			requireRedemption(t, repo, purpose)
+			u := create(t, repo, "current@example.invalid")
+			token := user.TokenMetadata{AccountID: u.ID, TokenHash: tokenHash("old recipient"), Purpose: purpose, ExpiresAt: tokenExpiry(time.Hour), Email: "old@example.invalid"}
+			must(t, capability[user.TokenRepository](t, repo).InsertToken(t.Context(), token))
+			for _, email := range []string{u.Email, token.Email} {
+				input := u
+				input.Email = email
+				before := input
+				got, err := redeem(t, t.Context(), repo, &input, token)
+				if got != nil || !errors.Is(err, user.ErrToken) {
+					t.Fatalf("mismatched recipient accepted: %v, %v", got, err)
+				}
+				assertAccount(t, input, before)
+				assertToken(t, repo, token)
+				assertAccount(t, load(t, repo, u.ID), u)
+			}
+		})
+
 		t.Run(purpose+"/redeem and replay", func(t *testing.T) {
 			repo := open(t)
 			requireRedemption(t, repo, purpose)
@@ -198,7 +207,11 @@ func tokenContract(t *testing.T, open func(*testing.T) user.AccountRepository) {
 					auth.AccountID = other.ID
 					input = other
 				case "account mismatch":
-					input.Password, input.Email = "stale password", "stale@example.invalid"
+					if purpose == user.ResetTokenPurpose {
+						input.Password = "stale password"
+					} else {
+						input.Email = "stale@example.invalid"
+					}
 				}
 				before := input
 				got, err := redeem(t, t.Context(), repo, &input, auth)
@@ -281,7 +294,7 @@ func tokenContract(t *testing.T, open func(*testing.T) user.AccountRepository) {
 		input := create(t, repo, "reset@example.invalid")
 		token := insertToken(t, repo, input.ID, user.ResetTokenPurpose)
 		current := input
-		current.Email, current.Verified, current.VerificationRequired = "updated@example.invalid", true, false
+		current.Email, current.Verified, current.VerificationRequired = "RESET@example.invalid", true, false
 		must(t, repo.Update(t.Context(), &current))
 		got, err := redeem(t, t.Context(), repo, &input, token)
 		must(t, err)

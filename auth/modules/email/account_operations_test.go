@@ -86,7 +86,7 @@ func TestPasswordOperations(t *testing.T) {
 				if scenario == "canceled" {
 					cancel()
 				}
-				account := &user.User{ID: "account", Password: hash, SessionVersion: 1}
+				account := &user.User{ID: "account", Email: "person@example.invalid", Password: hash, SessionVersion: 1}
 				before := *account
 				key := "operation-test-key"
 				token, err := user.NewAuthResetToken(account, time.Hour)

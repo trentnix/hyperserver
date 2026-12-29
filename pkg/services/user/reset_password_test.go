@@ -22,7 +22,7 @@ func (s resetAccountRepository) ResetPassword(ctx context.Context, u *User, auth
 }
 
 func TestResetPasswordValidatesBeforeCallingRepository(t *testing.T) {
-	for _, scenario := range []string{"success", "storage failure", "canceled", "wrong hash", "wrong purpose", "wrong account", "expired", "malformed", "empty hash", "nil account", "missing ID", "nil repository"} {
+	for _, scenario := range []string{"success", "storage failure", "canceled", "wrong hash", "wrong purpose", "wrong account", "changed email", "expired", "malformed", "empty hash", "nil account", "missing ID", "nil repository"} {
 		t.Run(scenario, func(t *testing.T) {
 			u := &User{ID: "account", Email: "person@example.invalid", Password: "old hash", SessionVersion: 1}
 			purpose, lifetime := ResetTokenPurpose, time.Hour
@@ -39,6 +39,8 @@ func TestResetPasswordValidatesBeforeCallingRepository(t *testing.T) {
 				token.TokenHash = "other-hash"
 			case "wrong account":
 				u.ID = "other-account"
+			case "changed email":
+				u.Email = "other@example.invalid"
 			case "malformed":
 				token.Token = "not-a-token"
 			case "expired":

@@ -9,7 +9,7 @@ import (
 )
 
 // AuthToken holds a bearer token and its storage metadata.
-// Persist Metadata, never Token. Email binds verification and setup to their recipient.
+// Persist Metadata, never Token. Email binds the token to its recipient.
 type AuthToken struct {
 	UserId    string
 	TokenHash string
@@ -37,17 +37,15 @@ func newAuthToken(u *User, expiration time.Duration, purpose string) (*AuthToken
 	if purpose != ResetTokenPurpose && purpose != VerificationTokenPurpose && purpose != PasswordSetupTokenPurpose && purpose != InvitationTokenPurpose {
 		return nil, ErrToken
 	}
-	if purpose != ResetTokenPurpose && EmailKey(u.Email) == "" {
+	if u.Email == "" {
 		return nil, ErrToken
 	}
 
 	raw := opaquetoken.New()
-	token := &AuthToken{UserId: u.ID, Token: raw, TokenHash: opaquetoken.Hash(raw),
-		ExpiresAt: time.Now().Add(expiration), Type: purpose}
-	if purpose != ResetTokenPurpose {
-		token.Email = u.Email
-	}
-	return token, nil
+	return &AuthToken{
+		UserId: u.ID, Token: raw, TokenHash: opaquetoken.Hash(raw),
+		ExpiresAt: time.Now().Add(expiration), Type: purpose, Email: u.Email,
+	}, nil
 }
 
 // loadToken validates format and stored metadata without consuming the token.
@@ -71,8 +69,7 @@ func loadToken(ctx context.Context, accounts AccountRepository, raw, purpose str
 	if err != nil {
 		return TokenMetadata{}, err
 	}
-	if stored.AccountID == "" || stored.TokenHash != hash || stored.Purpose != purpose ||
-		(purpose != ResetTokenPurpose && EmailKey(stored.Email) == "") {
+	if stored.AccountID == "" || stored.TokenHash != hash || stored.Purpose != purpose || stored.Email == "" {
 		return TokenMetadata{}, ErrToken
 	}
 	if !time.Now().Before(stored.ExpiresAt) {
@@ -93,7 +90,7 @@ func validateToken(ctx context.Context, accounts AccountRepository, raw, purpose
 	if account == nil || account.ID != stored.AccountID {
 		return nil, errors.New("account repository returned an unexpected account")
 	}
-	if purpose != ResetTokenPurpose && EmailKey(account.Email) != EmailKey(stored.Email) {
+	if EmailKey(account.Email) != EmailKey(stored.Email) {
 		return nil, ErrToken
 	}
 	if !time.Now().Before(stored.ExpiresAt) {

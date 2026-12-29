@@ -730,7 +730,7 @@ func TestResetUsesAccountRepository(t *testing.T) {
 				"changed account": user.ErrUserChanged,
 				"canceled":        context.Canceled,
 			}[scenario]
-			account := &user.User{ID: "account", Password: "existing-password-hash", SessionVersion: 1}
+			account := &user.User{ID: "account", Email: "person@example.invalid", Password: "existing-password-hash", SessionVersion: 1}
 			key := "test-signing-key"
 			token, err := user.NewAuthResetToken(account, time.Hour)
 			if err != nil {
@@ -840,7 +840,7 @@ func TestAccountEmailStoresTokenBeforeDelivery(t *testing.T) {
 					}
 					hash := sha256.Sum256([]byte(raw))
 					metadata := saved[attempt]
-					if metadata.TokenHash != hex.EncodeToString(hash[:]) || metadata.AccountID != account.ID || metadata.Purpose != purpose || (purpose == "auth-verification" && metadata.Email != account.Email) {
+					if metadata.TokenHash != hex.EncodeToString(hash[:]) || metadata.AccountID != account.ID || metadata.Purpose != purpose || metadata.Email != message.To {
 						t.Fatal("emailed token does not match stored metadata or recipient")
 					}
 					if attempt == 1 && scenario == "mail failure" {

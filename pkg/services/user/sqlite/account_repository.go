@@ -222,10 +222,10 @@ func (s *AccountRepository) InsertToken(ctx context.Context, metadata accounts.T
 
 // Update changes an existing account by ID. It never inserts an account and
 // returns [accounts.ErrUserNotFound] if the ID no longer exists. Changing the email address
-// revokes stored verification tokens in the same transaction. Changes to credentials,
+// revokes reset, verification, and invitation tokens in the same transaction. Changes to credentials,
 // email, provider, or verification settings also invalidate authenticated sessions.
 // The supplied user must carry the security version from Create or an account read.
-// Case-only email edits preserve verification tokens and the session version.
+// Equivalent email spellings preserve tokens and the session version.
 // If security state has since changed, Update returns [accounts.ErrUserChanged] without
 // changing the account, its tokens, or the supplied user. Reload the account and
 // reapply the intended edit before retrying. Do not copy only the new version.
@@ -258,9 +258,10 @@ func (s *AccountRepository) Update(ctx context.Context, user *accounts.User) err
 	// Revoke before updating so the comparison uses the stored email address.
 	// Starting with a write also avoids upgrading a SQLite read transaction.
 	_, err = tx.ExecContext(ctx, `DELETE FROM `+userTokenTableName+`
-		WHERE user_id = ? AND token_type IN (?, ?)
+		WHERE user_id = ? AND token_type IN (?, ?, ?)
 		AND EXISTS (SELECT 1 FROM `+userTableName+` WHERE id = ? AND email_key <> ?)`,
-		user.ID, accounts.VerificationTokenPurpose, accounts.InvitationTokenPurpose, user.ID, accounts.EmailKey(user.Email))
+		user.ID, accounts.ResetTokenPurpose, accounts.VerificationTokenPurpose, accounts.InvitationTokenPurpose,
+		user.ID, accounts.EmailKey(user.Email))
 	if err != nil {
 		return err
 	}
@@ -411,7 +412,7 @@ func (s *AccountRepository) replacePassword(ctx context.Context, u *accounts.Use
 	}
 	defer tx.Rollback()
 
-	recipient, err := deleteTokenAndCheckExpiry(ctx, tx, authorization.AccountID, authorization.TokenHash, authorization.Purpose, u.Email, authorization.ExpiresAt)
+	recipientKey, err := deleteTokenAndCheckExpiry(ctx, tx, authorization.AccountID, authorization.TokenHash, authorization.Purpose, u.Email, authorization.ExpiresAt)
 	if err != nil {
 		return err
 	}
@@ -420,10 +421,10 @@ func (s *AccountRepository) replacePassword(ctx context.Context, u *accounts.Use
 	// Only update the password. Do not overwrite unrelated account changes with
 	// the snapshot used for form validation or the previous-password check.
 	updated, err := scanAccount(tx.QueryRowContext(ctx, `UPDATE `+userTableName+` SET password = ?, updated_at = ?, session_version = session_version + 1
-		WHERE id = ? AND password = ? AND registration_auth_type = ? AND (? = '' OR email_key = ?)
+		WHERE id = ? AND password = ? AND registration_auth_type = ? AND email_key = ?
 		AND (? = 0 OR (password = '' AND session_version = ? AND (verified = 1 OR verification_required = 0)))
 		RETURNING `+accountColumns,
-		passwordHash, now, u.ID, u.Password, u.RegistrationAuthType, recipient, accounts.EmailKey(recipient), authorization.Purpose == accounts.PasswordSetupTokenPurpose, u.SessionVersion))
+		passwordHash, now, u.ID, u.Password, u.RegistrationAuthType, recipientKey, authorization.Purpose == accounts.PasswordSetupTokenPurpose, u.SessionVersion))
 	if errors.Is(err, sql.ErrNoRows) {
 		return hs_errors.WithCause(accounts.ErrToken, errors.New("account changed or no longer exists"))
 	}
@@ -455,7 +456,8 @@ func (s *AccountRepository) Verify(ctx context.Context, authorization accounts.V
 	}
 	defer tx.Rollback()
 
-	if _, err := deleteTokenAndCheckExpiry(ctx, tx, authorization.AccountID, authorization.TokenHash, accounts.VerificationTokenPurpose, authorization.Email, authorization.ExpiresAt); err != nil {
+	recipientKey, err := deleteTokenAndCheckExpiry(ctx, tx, authorization.AccountID, authorization.TokenHash, accounts.VerificationTokenPurpose, authorization.Email, authorization.ExpiresAt)
+	if err != nil {
 		return nil, err
 	}
 
@@ -464,7 +466,7 @@ func (s *AccountRepository) Verify(ctx context.Context, authorization accounts.V
 		invited = CASE WHEN registration_auth_type<>'' THEN FALSE ELSE invited END,
 		verified = TRUE, updated_at = ? WHERE id = ? AND email_key = ?
 		RETURNING `+accountColumns,
-		time.Now(), authorization.AccountID, accounts.EmailKey(authorization.Email)))
+		time.Now(), authorization.AccountID, recipientKey))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, hs_errors.WithCause(accounts.ErrToken, errors.New("verification address changed or account no longer exists"))
 	}
@@ -484,9 +486,9 @@ func (s *AccountRepository) Verify(ctx context.Context, authorization accounts.V
 	return account, nil
 }
 
-// deleteTokenAndCheckExpiry deletes the matching token, then checks its stored
-// and supplied expiry after acquiring the write lock. The caller must roll back on
-// any error to restore the token.
+// deleteTokenAndCheckExpiry checks both expiry times and the recipient after
+// acquiring the write lock. It returns the recipient's EmailKey for the account
+// update. The caller must roll back on any error to restore the token.
 func deleteTokenAndCheckExpiry(ctx context.Context, tx *sql.Tx, accountID, tokenHash, purpose, email string, suppliedExpiry time.Time) (string, error) {
 	var expiresAt time.Time
 	var storedEmail string
@@ -505,11 +507,9 @@ func deleteTokenAndCheckExpiry(ctx context.Context, tx *sql.Tx, accountID, token
 	if !now.Before(expiresAt) || !now.Before(suppliedExpiry) {
 		return "", accounts.ErrTokenExpired
 	}
-	if purpose != accounts.ResetTokenPurpose && (accounts.EmailKey(storedEmail) == "" || accounts.EmailKey(storedEmail) != accounts.EmailKey(email)) {
+	recipientKey := accounts.EmailKey(storedEmail)
+	if recipientKey == "" || recipientKey != accounts.EmailKey(email) {
 		return "", accounts.ErrToken
 	}
-	if purpose == accounts.ResetTokenPurpose {
-		return "", nil
-	}
-	return storedEmail, nil
+	return recipientKey, nil
 }

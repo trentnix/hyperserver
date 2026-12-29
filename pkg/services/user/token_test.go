@@ -19,10 +19,16 @@ func TestTokenPurposeValues(t *testing.T) {
 func TestTokenCreationRejectsUnsupportedPurpose(t *testing.T) {
 	for _, purpose := range []string{"", "session"} {
 		t.Run(purpose, func(t *testing.T) {
-			if _, err := newAuthToken(&User{ID: "test-user"}, time.Hour, purpose); err == nil {
+			if _, err := newAuthToken(&User{ID: "test-user", Email: "person@example.invalid"}, time.Hour, purpose); err == nil {
 				t.Fatal("created a token with an unsupported purpose")
 			}
 		})
+	}
+}
+
+func TestResetTokenRequiresRecipient(t *testing.T) {
+	if _, err := NewAuthResetToken(&User{ID: "account"}, time.Hour); !errors.Is(err, ErrToken) {
+		t.Fatalf("reset token without a recipient: %v", err)
 	}
 }
 
@@ -76,7 +82,7 @@ func (s tokenLookupRepository) GetByID(ctx context.Context, id string) (*User, e
 
 func TestValidateTokenUsesRepository(t *testing.T) {
 	for _, purpose := range []string{ResetTokenPurpose, VerificationTokenPurpose} {
-		for _, scenario := range []string{"success", "malformed", "wrong purpose", "empty token", "nil repository", "missing token", "token failure", "wrong stored account", "wrong stored hash", "wrong stored purpose", "stored expiry", "missing account", "account failure", "nil account", "wrong account", "changed email", "canceled", "account canceled"} {
+		for _, scenario := range []string{"success", "malformed", "wrong purpose", "empty token", "nil repository", "missing token", "token failure", "wrong stored account", "wrong stored hash", "wrong stored purpose", "missing recipient", "stored expiry", "missing account", "account failure", "nil account", "wrong account", "changed email", "canceled", "account canceled"} {
 			t.Run(purpose+"/"+scenario, func(t *testing.T) {
 				account := &User{ID: "account", Email: "person@example.invalid"}
 				tokenPurpose := purpose
@@ -120,6 +126,8 @@ func TestValidateTokenUsesRepository(t *testing.T) {
 							metadata.TokenHash = "another-hash"
 						case "wrong stored purpose":
 							metadata.Purpose = "another-purpose"
+						case "missing recipient":
+							metadata.Email = ""
 						case "stored expiry":
 							metadata.ExpiresAt = time.Now().Add(-time.Hour)
 						case "canceled":
@@ -158,8 +166,7 @@ func TestValidateTokenUsesRepository(t *testing.T) {
 					validate = ValidateVerificationToken
 				}
 				got, err := validate(ctx, repository, token.Token)
-				wantSuccess := scenario == "success" || (scenario == "changed email" && purpose == ResetTokenPurpose)
-				if wantSuccess {
+				if scenario == "success" {
 					if err != nil || got != account {
 						t.Fatalf("valid token rejected: %v, %v", got, err)
 					}

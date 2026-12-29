@@ -64,7 +64,7 @@ type AccountRepository interface {
 	// Changes to Password, EmailKey(Email), RegistrationAuthType, Verified, VerificationRequired, Role, or Invited
 	// must increment SessionVersion. Otherwise, the version must stay unchanged.
 	// ID and CreatedAt must stay unchanged. An email key change must also revoke the account's
-	// verification and invitation tokens. These changes must commit together and preserve other tokens.
+	// reset, verification, and invitation tokens. These changes must commit together and preserve other tokens.
 	// Success updates u's UpdatedAt and SessionVersion. Failure must leave u and storage unchanged.
 	// SessionVersion guards security changes, not every edit. Concurrent edits that
 	// leave the version unchanged can overwrite each other.
@@ -100,13 +100,15 @@ type PasswordResetRepository interface {
 	TokenRepository
 	// ResetPassword atomically consumes the exact reset token, replaces the password,
 	// and increments SessionVersion. The caller must validate the token's stored hash,
-	// reset purpose, and account identity, and validate and hash the new password.
-	// Implementations must match the stored token's hash, account, and reset purpose
-	// and recheck both supplied and stored expiry when consuming it, including after
-	// any wait for storage.
+	// reset purpose, account identity, and recipient, and validate and hash the new password.
+	// Implementations must match the stored token's hash, account, and reset purpose.
+	// The stored recipient must be nonempty and match both u.Email and the current
+	// account email by EmailKey. Recheck the recipient and both supplied and stored
+	// expiry when consuming the token, including after any wait for storage.
 	// A missing token returns ErrTokenNotFound. Expiry returns ErrTokenExpired.
-	// A missing account or changed password or provider returns ErrToken, ErrUserNotFound,
-	// or ErrUserChanged. Storage failures must remain separate from token rejections.
+	// A recipient mismatch returns ErrToken. A missing account or changed password
+	// or provider returns ErrToken, ErrUserNotFound, or ErrUserChanged.
+	// Storage failures must remain separate from token rejections.
 	// Success refreshes u from storage. Failure must leave u and storage unchanged.
 	// Other account fields and tokens must remain unchanged.
 	ResetPassword(ctx context.Context, u *User, authorization ResetAuthorization, passwordHash string) error
@@ -136,8 +138,7 @@ type VerificationRepository interface {
 // VerificationTokenPurpose, PasswordSetupTokenPurpose, or InvitationTokenPurpose
 // when storage supports those operations.
 // TokenHash is the lowercase hexadecimal SHA-256 hash of the opaque token.
-// The raw token must not be passed to storage. Email is required for
-// verification, password-setup, and invitation tokens and must contain the recipient at issuance.
+// The raw token must not be passed to storage. Email must contain the recipient at issuance.
 type TokenMetadata struct {
 	AccountID string
 	TokenHash string

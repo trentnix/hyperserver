@@ -214,7 +214,7 @@ func (m *memoryRepository) Update(ctx context.Context, u *user.User) error {
 	}
 	if emailChanged {
 		for key, token := range m.tokens {
-			if token.AccountID == u.ID && (token.Purpose == user.VerificationTokenPurpose || token.Purpose == user.InvitationTokenPurpose) {
+			if token.AccountID == u.ID {
 				delete(m.tokens, key)
 			}
 		}
@@ -258,7 +258,9 @@ func (m *memoryRepository) ResetPassword(ctx context.Context, u *user.User, auth
 		return err
 	}
 	stored, ok := m.accounts[u.ID]
-	if !ok || stored.Password != u.Password || stored.RegistrationAuthType != u.RegistrationAuthType {
+	recipient := user.EmailKey(m.tokens[tokenKey{auth.AccountID, auth.TokenHash}].Email)
+	if !ok || recipient == "" || recipient != user.EmailKey(u.Email) || recipient != user.EmailKey(stored.Email) ||
+		stored.Password != u.Password || stored.RegistrationAuthType != u.RegistrationAuthType {
 		return hs_errors.WithCause(user.ErrToken, errors.New("account changed"))
 	}
 

@@ -114,7 +114,7 @@ func TestAccountScanFailure(t *testing.T) {
 			}
 			expires := time.Now().Add(time.Hour)
 			if err := repository.InsertToken(t.Context(), accounts.TokenMetadata{
-				AccountID: account.ID, TokenHash: "scan-failure", Purpose: purpose, ExpiresAt: expires,
+				AccountID: account.ID, TokenHash: "scan-failure", Purpose: purpose, ExpiresAt: expires, Email: account.Email,
 			}); err != nil {
 				t.Fatal(err)
 			}

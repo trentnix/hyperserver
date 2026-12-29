@@ -361,7 +361,7 @@ func TestVerifyCancellationAndExpiryDuringContention(t *testing.T) {
 	}
 }
 
-func TestEmailChangeRevokesStoredVerificationTokens(t *testing.T) {
+func TestEmailChangeRevokesVerificationAndResetTokens(t *testing.T) {
 	db, u, first := verificationFixture(t)
 	second, err := accounts.NewAuthVerificationToken(u, time.Hour)
 	if err != nil {
@@ -411,9 +411,9 @@ func TestEmailChangeRevokesStoredVerificationTokens(t *testing.T) {
 				t.Fatalf("old link at %s: got %v, want revoked token", email, err)
 			}
 		}
-	}
-	if _, err := NewAccountRepository(db).GetToken(t.Context(), reset.TokenHash, accounts.ResetTokenPurpose); err != nil {
-		t.Fatalf("email change revoked a reset token: %v", err)
+		if _, err := accounts.ValidateResetToken(t.Context(), NewAccountRepository(db), reset.Token); !errors.Is(err, accounts.ErrTokenNotFound) {
+			t.Fatalf("old reset link at %s: got %v, want revoked token", email, err)
+		}
 	}
 	if _, err := accounts.ValidateVerificationToken(context.Background(), NewAccountRepository(db), otherToken.Token); err != nil {
 		t.Fatalf("email change revoked another account's token: %v", err)

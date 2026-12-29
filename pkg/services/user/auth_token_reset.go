@@ -9,7 +9,7 @@ import (
 // AuthResetToken contains a password-reset token and its storage metadata.
 type AuthResetToken struct{ AuthToken }
 
-// NewAuthResetToken creates a reset token and its hash.
+// NewAuthResetToken creates a reset token bound to u.ID and u.Email.
 // Store its Metadata with TokenRepository.InsertToken before sending the link.
 func NewAuthResetToken(u *User, expiration time.Duration) (*AuthResetToken, error) {
 	token, err := newAuthToken(u, expiration, ResetTokenPurpose)
@@ -19,7 +19,7 @@ func NewAuthResetToken(u *User, expiration time.Duration) (*AuthResetToken, erro
 	return &AuthResetToken{AuthToken: *token}, nil
 }
 
-// ValidateResetToken checks the stored hash, purpose, and expiry without consuming it.
+// ValidateResetToken checks stored metadata and current email without consuming the token.
 func ValidateResetToken(ctx context.Context, accounts AccountRepository, raw string) (*User, error) {
 	return validateToken(ctx, accounts, raw, ResetTokenPurpose)
 }
@@ -42,7 +42,7 @@ func (u *User) ResetPassword(ctx context.Context, accounts AccountRepository, ra
 	if err != nil {
 		return err
 	}
-	if token.AccountID != u.ID {
+	if token.AccountID != u.ID || EmailKey(token.Email) != EmailKey(u.Email) {
 		return ErrToken
 	}
 	return repository.ResetPassword(ctx, u, ResetAuthorization{

@@ -218,27 +218,37 @@ func TestHTTPRejectsWrongPurposeTokens(t *testing.T) {
 	})
 }
 
-func TestHTTPExpiredResetTokenIsBadRequest(t *testing.T) {
-	runHTTPScenario(t, func(h *httpHarness) {
-		u := h.seedUser(t, "person@example.invalid")
-		token, err := user.NewAuthResetToken(u, time.Hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-		token.ExpiresAt = time.Now().Add(-time.Hour)
-		if err := h.accounts.InsertToken(t.Context(), token.Metadata()); err != nil {
-			t.Fatal(err)
-		}
-		for _, htmx := range []bool{false, true} {
-			for _, method := range []string{http.MethodGet, http.MethodPost} {
-				w := h.request(method, "/auth/reset/email?token="+url.QueryEscape(token.Token), url.Values{"password": {"NewPassword1!"}, "passwordMatch": {"NewPassword1!"}}, htmx)
-				if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Please request a new link") {
-					t.Fatal("expired reset did not return a client error with recovery instructions")
-				}
-				h.assertNoTokenExposure(t, w, token.Token)
-				h.assertUserUnchanged(t, u)
-				h.assertRowCount(t, "usertoken", 1)
+func TestHTTPInvalidResetTokenIsBadRequest(t *testing.T) {
+	for _, reason := range []string{"expired", "missing recipient", "previous recipient"} {
+		t.Run(reason, func(t *testing.T) {
+			h := newHTTPHarness(t)
+			u := h.seedUser(t, "person@example.invalid")
+			token, err := user.NewAuthResetToken(u, time.Hour)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
+			switch reason {
+			case "expired":
+				token.ExpiresAt = time.Now().Add(-time.Hour)
+			case "missing recipient":
+				token.Email = ""
+			case "previous recipient":
+				token.Email = "previous@example.invalid"
+			}
+			if err := h.accounts.InsertToken(t.Context(), token.Metadata()); err != nil {
+				t.Fatal(err)
+			}
+			for _, htmx := range []bool{false, true} {
+				for _, method := range []string{http.MethodGet, http.MethodPost} {
+					w := h.request(method, "/auth/reset/email?token="+url.QueryEscape(token.Token), url.Values{"password": {"NewPassword1!"}, "passwordMatch": {"NewPassword1!"}}, htmx)
+					if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Please request a new link") {
+						t.Fatalf("invalid reset must return 400 with recovery instructions: %s, HTMX=%t, status=%d", method, htmx, w.Code)
+					}
+					h.assertNoTokenExposure(t, w, token.Token)
+					h.assertUserUnchanged(t, u)
+					h.assertRowCount(t, "usertoken", 1)
+				}
+			}
+		})
+	}
 }
