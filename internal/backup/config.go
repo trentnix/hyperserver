@@ -32,7 +32,10 @@ func loadSettings(directory string) (blog.Settings, error) {
 }
 
 // resources selects the blog's configured persistent data without changing configuration.
-func resources(ctx context.Context, cfg config.Config) ([]resource, error) {
+func resources(ctx context.Context, cfg config.Config, configPath string) ([]resource, error) {
+	if !filepath.IsAbs(configPath) {
+		return nil, errors.New("backup requires an absolute configuration path")
+	}
 	settings, err := loadSettings(cfg.App.WorkingDirectory)
 	if err != nil {
 		return nil, err
@@ -73,12 +76,12 @@ func resources(ctx context.Context, cfg config.Config) ([]resource, error) {
 	if err := addDatabase(cfg.Auth.AccountStorage.Options["connection"], "accounts"); err != nil {
 		return nil, err
 	}
-	if len(cfg.HTTP.Session.Types) != 1 {
-		return nil, errors.New("backup requires one SQLite session store")
+	if cfg.HTTP.Session.Types["default"] == "" {
+		return nil, errors.New("backup requires a default session store")
 	}
 	for _, name := range cfg.HTTP.Session.Types {
 		if !strings.EqualFold(name, "sqlitestore") {
-			return nil, errors.New("backup requires one SQLite session store")
+			return nil, errors.New("backup requires all sessions to use sqliteStore")
 		}
 	}
 	var options map[string]string
@@ -98,7 +101,7 @@ func resources(ctx context.Context, cfg config.Config) ([]resource, error) {
 		return nil, err
 	}
 	files = append(files,
-		resource{Path: "config.yaml", Source: resolve(cfg.App.WorkingDirectory, "config.yaml")},
+		resource{Path: "config.yaml", Source: configPath},
 		resource{Path: "modules/blog/config.yaml", Source: resolve(cfg.App.WorkingDirectory, "modules/blog/config.yaml")},
 	)
 	if settings.UploadsDirectory == "" {

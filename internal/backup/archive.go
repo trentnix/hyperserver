@@ -41,14 +41,15 @@ type manifest struct {
 }
 
 // Create archives a stopped blog without replacing an existing backup.
-// Configuration is copied unchanged. Environment overrides must be saved separately.
-func Create(ctx context.Context, cfg config.Config, destination string) (err error) {
+// Pass the settings and path from config.GetConfigWithPath. Configuration is
+// copied unchanged. Environment overrides must be saved separately.
+func Create(ctx context.Context, cfg config.Config, configPath, destination string) (err error) {
 	lock, err := maintenance.Lock(cfg.App.WorkingDirectory)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	files, err := resources(ctx, cfg)
+	files, err := resources(ctx, cfg, configPath)
 	if err != nil {
 		return err
 	}

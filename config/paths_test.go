@@ -8,7 +8,7 @@ import (
 
 func TestConfigPathsUseSelectedFileDirectory(t *testing.T) {
 	cleanConfigEnvironment(t)
-	launch := t.TempDir()
+	launch := physicalTempDir(t)
 	t.Chdir(launch)
 	directory := filepath.Join(launch, "config")
 	if err := os.MkdirAll(filepath.Join(directory, "data"), 0700); err != nil {

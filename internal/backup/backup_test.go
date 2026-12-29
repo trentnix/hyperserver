@@ -22,7 +22,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func fixture(t *testing.T) config.Config {
+func fixture(t *testing.T) (config.Config, string) {
+	t.Helper()
+	return fixtureWithDataDir(t, "")
+}
+
+func fixtureWithDataDir(t *testing.T, dataDir string) (config.Config, string) {
 	t.Helper()
 	template, err := os.ReadFile("../../config-template.yaml")
 	if err != nil {
@@ -32,10 +37,13 @@ func fixture(t *testing.T) config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	directory := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(name string, data []byte) {
 		t.Helper()
-		target := filepath.Join(directory, name)
+		target := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -43,17 +51,26 @@ func fixture(t *testing.T) config.Config {
 			t.Fatal(err)
 		}
 	}
-	template = []byte(strings.ReplaceAll(strings.ReplaceAll(string(template), "REPLACE_WITH_RANDOM_SESSION_KEY", strings.Repeat("s", 64)), "REPLACE_WITH_DIFFERENT_RANDOM_AUTH_KEY", strings.Repeat("a", 64)))
+	if dataDir != "" {
+		// A stale copy in the data directory must not replace the selected file.
+		write(filepath.Join(dataDir, "config.yaml"), template)
+		template = bytes.Replace(template, []byte("app:\n"), []byte("app:\n  workingDirectory: "+dataDir+"\n"), 1)
+		template = bytes.Replace(template, []byte("default: sqliteStore"), []byte("default: sqliteStore\n      auth-user-session: sqliteStore"), 1)
+	}
 	write("config.yaml", template)
-	write("modules/blog/config.yaml", module)
-	write("uploads/test.png", []byte("original image bundle"))
+	write(filepath.Join(dataDir, "modules/blog/config.yaml"), module)
+	write(filepath.Join(dataDir, "uploads/test.png"), []byte("original image bundle"))
+	directory := filepath.Join(root, dataDir)
 	if err := os.Mkdir(filepath.Join(directory, "uploads", "empty"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(directory)
-	cfg, err := config.GetConfig()
+	t.Chdir(root)
+	cfg, configPath, err := config.GetConfigWithPath()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.App.WorkingDirectory != directory {
+		t.Fatalf("working directory = %q, want %q", cfg.App.WorkingDirectory, directory)
 	}
 	for _, name := range []string{"accounts.db", "blog.db"} {
 		db, err := dbsqlite.OpenConfigured(config.DatabaseConfig{Driver: "sqlite3", Connection: name + "?_journal=WAL"}, directory)
@@ -70,7 +87,7 @@ func fixture(t *testing.T) config.Config {
 	}
 	_, stop := recoveryApp(t, cfg)
 	stop()
-	return cfg
+	return cfg, configPath
 }
 
 // unpack uses only the standard ZIP reader, like an ordinary unzip utility.
@@ -125,12 +142,15 @@ func unpack(t *testing.T, archive string) (string, manifest) {
 
 // recoverFixture follows the documented manual placement procedure for this fixture.
 // No production restore code or configuration rewriting is involved.
-func recoverFixture(t *testing.T, archive string, cfg config.Config) string {
+func recoverFixture(t *testing.T, archive, configPath string) string {
 	t.Helper()
 	extracted, m := unpack(t, archive)
-	destination := t.TempDir()
+	destination, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, resource := range m.Resources {
-		relative, err := filepath.Rel(cfg.App.WorkingDirectory, resource.Source)
+		relative, err := filepath.Rel(filepath.Dir(configPath), resource.Source)
 		if err != nil || !filepath.IsLocal(relative) {
 			t.Fatal("fixture resource is not local", resource.Source, err)
 		}
@@ -147,15 +167,14 @@ func recoverFixture(t *testing.T, archive string, cfg config.Config) string {
 }
 
 func TestRoundTrip(t *testing.T) {
-	cfg := fixture(t)
-	source := cfg.App.WorkingDirectory
-	originalConfig, err := os.ReadFile(filepath.Join(source, "config.yaml"))
+	cfg, configPath := fixture(t)
+	originalConfig, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.Mail.Password = "environment-secret-not-archived"
 	archive := filepath.Join(t.TempDir(), "backup.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(archive)
@@ -173,9 +192,9 @@ func TestRoundTrip(t *testing.T) {
 	if len(m.Resources[1].Roles) != 2 {
 		t.Fatal("shared account/session database not recorded", m.Resources)
 	}
-	restored := recoverFixture(t, archive, cfg)
+	restored := recoverFixture(t, archive, configPath)
 	t.Chdir(restored)
-	got, err := config.GetConfig()
+	got, restoredPath, err := config.GetConfigWithPath()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,17 +217,21 @@ func TestRoundTrip(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(restored, "uploads", "empty")); err != nil || !info.IsDir() {
 		t.Fatal("empty directory lost")
 	}
-	if err := Create(t.Context(), got, filepath.Join(t.TempDir(), "second.zip")); err != nil {
+	if err := Create(t.Context(), got, restoredPath, filepath.Join(t.TempDir(), "second.zip")); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestBackupFailures(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	directory := t.TempDir()
-	for _, scenario := range []string{"canceled", "locked", "missing", "invalid-db", "symlink", "inside-uploads", "unsupported", "nil-options"} {
+	for _, scenario := range []string{
+		"canceled", "locked", "missing", "invalid-db", "symlink", "inside-uploads", "unsupported", "nil-options",
+		"relative-config", "missing-default", "mixed-stores", "disabled-store",
+	} {
 		t.Run(scenario, func(t *testing.T) {
 			current := cfg.Clone()
+			path := configPath
 			ctx := t.Context()
 			output := filepath.Join(directory, scenario+".zip")
 			switch scenario {
@@ -243,8 +266,16 @@ func TestBackupFailures(t *testing.T) {
 				current.Auth.AccountStorage.Provider = "postgres"
 			case "nil-options":
 				current.Auth.AccountStorage.Options = nil
+			case "relative-config":
+				path = "config.yaml"
+			case "missing-default":
+				current.HTTP.Session.Types = map[string]string{"auth-user-session": "sqliteStore"}
+			case "mixed-stores":
+				current.HTTP.Session.Types["auth-user-session"] = "cookieStore"
+			case "disabled-store":
+				current.HTTP.Session.Stores["sqlitestore"]["enabled"] = "false"
 			}
-			if err := Create(ctx, current, output); err == nil {
+			if err := Create(ctx, current, path, output); err == nil {
 				t.Fatal("invalid backup succeeded")
 			}
 			if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
@@ -261,7 +292,7 @@ func TestBackupFailures(t *testing.T) {
 }
 
 func TestWALSnapshot(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	pool, err := dbsqlite.OpenConfigured(config.DatabaseConfig{Driver: "sqlite3", Connection: "blog.db?_journal=WAL"}, cfg.App.WorkingDirectory)
 	if err != nil {
 		t.Fatal(err)
@@ -271,10 +302,10 @@ func TestWALSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(t.TempDir(), "wal.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
-	restored := recoverFixture(t, archive, cfg)
+	restored := recoverFixture(t, archive, configPath)
 	db, err := openDatabase(filepath.Join(restored, "blog.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -335,9 +366,9 @@ func rewriteArchive(t *testing.T, source, target string, change func(string, []b
 }
 
 func TestUnsafeArchives(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	source := filepath.Join(t.TempDir(), "valid.zip")
-	if err := Create(t.Context(), cfg, source); err != nil {
+	if err := Create(t.Context(), cfg, configPath, source); err != nil {
 		t.Fatal(err)
 	}
 	for _, scenario := range []string{"traversal", "absolute", "symlink", "duplicate", "missing", "checksum", "format", "old-format", "oversized", "invalid-db", "missing-manifest", "invalid-manifest", "directory-traversal", "duplicate-directory", "duplicate-inventory", "invalid-checksum", "missing-role", "missing-resource", "duplicate-role", "unknown-role"} {
@@ -420,7 +451,7 @@ func TestUnsafeArchives(t *testing.T) {
 }
 
 func TestAssetsAndTLS(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	assets := filepath.Join(cfg.App.WorkingDirectory, "assets")
 	if err := os.Mkdir(assets, 0700); err != nil {
 		t.Fatal(err)
@@ -449,7 +480,7 @@ func TestAssetsAndTLS(t *testing.T) {
 		}
 	}
 	archive := filepath.Join(t.TempDir(), "assets.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	extracted, _ := unpack(t, archive)
@@ -462,7 +493,8 @@ func TestAssetsAndTLS(t *testing.T) {
 }
 
 func TestSeparateSessionDatabase(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
+	cfg.HTTP.Session.Types["auth-user-session"] = "SQLITESTORE"
 	source := filepath.Join(t.TempDir(), "sessions.db")
 	db, err := dbsqlite.Open(source)
 	if err != nil {
@@ -486,7 +518,7 @@ func TestSeparateSessionDatabase(t *testing.T) {
 		}
 	}
 	archive := filepath.Join(t.TempDir(), "backup.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	extracted, m := unpack(t, archive)
@@ -505,9 +537,9 @@ func TestSeparateSessionDatabase(t *testing.T) {
 }
 
 func TestCanceledVerification(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	archive := filepath.Join(t.TempDir(), "backup.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

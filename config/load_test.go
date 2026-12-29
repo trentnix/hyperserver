@@ -11,11 +11,20 @@ import (
 	"time"
 )
 
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestConfigFileSearch(t *testing.T) {
 	for _, location := range []string{".", "config", "../config", "../../config"} {
 		t.Run(location, func(t *testing.T) {
 			cleanConfigEnvironment(t)
-			working := filepath.Join(t.TempDir(), "a", "b", "c")
+			working := filepath.Join(physicalTempDir(t), "a", "b", "c")
 			if err := os.MkdirAll(working, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -27,9 +36,12 @@ func TestConfigFileSearch(t *testing.T) {
 			if err := os.WriteFile(path, []byte("app:\n  name: selected"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := GetConfig()
+			cfg, selected, err := GetConfigWithPath()
 			if err != nil || cfg.App.Name != "selected" {
 				t.Fatalf("selected config = %q, error = %v", cfg.App.Name, err)
+			}
+			if want := filepath.Join(working, path); selected != want {
+				t.Fatalf("selected path = %q, want %q", selected, want)
 			}
 
 			// A nearer file takes precedence. An invalid nearer file must not fall back.
@@ -47,6 +59,36 @@ func TestConfigFileSearch(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConfigSearchFromSymlinkedDirectory(t *testing.T) {
+	cleanConfigEnvironment(t)
+	root := physicalTempDir(t)
+	for _, dir := range []string{"real/bin", "real/config", "config"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "launch")
+	if err := os.Symlink(filepath.Join(root, "real/bin"), link); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(link)
+	// The OS resolves .. from real/bin, not from the path used to enter it.
+	if err := os.WriteFile("../config/config.yaml", []byte("app:\n  name: selected"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "config/config.yaml"), []byte("app:\n  name: stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, path, err := GetConfigWithPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "real/config/config.yaml")
+	if cfg.App.Name != "selected" || path != want || cfg.App.WorkingDirectory != filepath.Dir(want) {
+		t.Fatalf("loaded %q from %q with working directory %q, want %q", cfg.App.Name, path, cfg.App.WorkingDirectory, want)
 	}
 }
 

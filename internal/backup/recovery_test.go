@@ -80,7 +80,8 @@ func TestApplicationRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := fixture(t)
+	cfg, configPath := fixtureWithDataDir(t, "data")
+	t.Chdir(cfg.App.WorkingDirectory)
 	// The archive unit fixture uses arbitrary bytes. The running application
 	// needs real image bundles, which this test creates through its upload route.
 	if err := os.Remove(filepath.Join(cfg.App.WorkingDirectory, "uploads", "test.png")); err != nil {
@@ -222,14 +223,14 @@ func TestApplicationRecovery(t *testing.T) {
 	mediaID := strings.TrimPrefix(privateImage, "/images/")
 	form("/media/"+mediaID, url.Values{"version": {"1"}, "label": {"Private image"}, "tags": {"media-tag"}})
 	archive := filepath.Join(t.TempDir(), "recovery.zip")
-	if err := Create(t.Context(), cfg, archive); err == nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err == nil {
 		t.Fatal("backup accepted a running application")
 	}
 	stop()
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
-	directory := recoverFixture(t, archive, cfg)
+	directory := recoverFixture(t, archive, configPath)
 	// The source installation remains present and unchanged.
 	if _, err := os.Stat(filepath.Join(cfg.App.WorkingDirectory, "blog.db")); err != nil {
 		t.Fatal(err)
@@ -239,8 +240,11 @@ func TestApplicationRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if restored.App.WorkingDirectory != filepath.Join(directory, "data") || restored.HTTP.Session.Types["auth-user-session"] != "sqliteStore" {
+		t.Fatal("backup did not preserve the active configuration and shared session store")
+	}
 	app, _ = recoveryApp(t, restored)
-	mediaDB, err := dbsqlite.Open(filepath.Join(directory, "blog.db"))
+	mediaDB, err := dbsqlite.Open(filepath.Join(restored.App.WorkingDirectory, "blog.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

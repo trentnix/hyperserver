@@ -10,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	dbsqlite "github.com/trentnix/hyperserver/pkg/database/sqlite"
-	sessionsqlite "github.com/trentnix/hyperserver/pkg/services/session/sqlite"
 )
 
 const imageOnlyBlogSchemaChange = `ALTER TABLE blog_post_media RENAME TO blog_post_images;
@@ -28,9 +26,9 @@ ALTER TABLE blog_media DROP COLUMN size_bytes;
 ALTER TABLE blog_media DROP COLUMN content_type;`
 
 func TestIncompatibleBackupsLeaveOriginalsUntouched(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	archive := filepath.Join(t.TempDir(), "valid.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	originals := map[string][]byte{}
@@ -122,23 +120,14 @@ func TestIncompatibleBackupsLeaveOriginalsUntouched(t *testing.T) {
 }
 
 func TestBackupCompatibilityCustomSessionTable(t *testing.T) {
-	cfg := fixture(t)
 	const table = `custom"sessions`
-	store, err := sessionsqlite.NewSQLiteStore(t.Context(), sessionsqlite.Options{
-		Connection: filepath.Join(cfg.App.WorkingDirectory, "accounts.db"), Table: table,
-		TokenLifetime: time.Hour, CookieLifetime: time.Hour,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for key := range cfg.HTTP.Session.Stores {
-		cfg.HTTP.Session.Stores[key]["table"] = table
+	t.Setenv("HYPERSERVER_HTTP_SESSION_STORES__sqliteStore__sessionTable", table)
+	cfg, configPath := fixture(t)
+	if cfg.HTTP.Session.Stores["sqlitestore"]["sessionTable"] != table {
+		t.Fatal("custom session table was not selected")
 	}
 	archive := filepath.Join(t.TempDir(), "custom.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	if err := Verify(t.Context(), archive); err != nil {
@@ -149,7 +138,7 @@ func TestBackupCompatibilityCustomSessionTable(t *testing.T) {
 func TestIncompatibleSourceDoesNotPublishBackup(t *testing.T) {
 	for _, change := range []string{`UPDATE blog_schema_version SET version=2`, imageOnlyBlogSchemaChange} {
 		t.Run(change, func(t *testing.T) {
-			cfg := fixture(t)
+			cfg, configPath := fixture(t)
 			filename := filepath.Join(cfg.App.WorkingDirectory, "blog.db")
 			db, err := dbsqlite.Open(filename)
 			if err != nil {
@@ -165,7 +154,7 @@ func TestIncompatibleSourceDoesNotPublishBackup(t *testing.T) {
 				t.Fatal(err)
 			}
 			destination := filepath.Join(t.TempDir(), "incompatible.zip")
-			if err := Create(t.Context(), cfg, destination); err == nil || !strings.Contains(err.Error(), "incompatible blog backup") {
+			if err := Create(t.Context(), cfg, configPath, destination); err == nil || !strings.Contains(err.Error(), "incompatible blog backup") {
 				t.Fatalf("backup error = %v", err)
 			}
 			if _, err := os.Stat(destination); !os.IsNotExist(err) {

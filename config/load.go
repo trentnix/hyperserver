@@ -20,30 +20,44 @@ import (
 // invalid file returns an error. Providers validate their own settings separately.
 // The selected file's directory anchors app.workingDirectory and local resources.
 func GetConfig() (Config, error) {
+	cfg, _, err := GetConfigWithPath()
+	return cfg, err
+}
+
+// GetConfigWithPath also returns the absolute path of the selected config.yaml.
+// Its directory can differ from app.workingDirectory.
+func GetConfigWithPath() (Config, string, error) {
+	// Resolve the launch directory before joining "..". A symlink's parent
+	// can differ from the parent of the directory it points to.
+	launch, err := os.Getwd()
+	if err != nil {
+		return Config{}, "", err
+	}
+	launch, err = filepath.EvalSymlinks(launch)
+	if err != nil {
+		return Config{}, "", err
+	}
 	for _, directory := range []string{".", "config", "../config", "../../config"} {
-		path := filepath.Join(directory, "config.yaml")
+		path := filepath.Join(launch, directory, "config.yaml")
 		data, err := os.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return Config{}, err
+			return Config{}, "", err
 		}
 
 		cfg, err := readConfig(bytes.NewReader(data), os.Environ())
 		if err != nil {
-			return Config{}, fmt.Errorf("%s: %w", path, err)
+			return Config{}, "", fmt.Errorf("%s: %w", path, err)
 		}
 
 		if !filepath.IsAbs(cfg.App.WorkingDirectory) {
-			cfg.App.WorkingDirectory, err = filepath.Abs(filepath.Join(filepath.Dir(path), cfg.App.WorkingDirectory))
-			if err != nil {
-				return Config{}, err
-			}
+			cfg.App.WorkingDirectory = filepath.Join(filepath.Dir(path), cfg.App.WorkingDirectory)
 		}
-		return cfg, nil
+		return cfg, path, nil
 	}
-	return Config{}, fmt.Errorf("config.yaml not found in ., config, ../config, or ../../config: %w", os.ErrNotExist)
+	return Config{}, "", fmt.Errorf("config.yaml not found in ., config, ../config, or ../../config: %w", os.ErrNotExist)
 }
 
 func defaultConfig() Config {

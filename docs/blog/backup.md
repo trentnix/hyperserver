@@ -2,7 +2,7 @@
 
 The blog creates an ordinary ZIP containing SQLite snapshots, uploads, configuration files, and optional local assets and TLS files. Database snapshots include content, history, media metadata, accounts, and sessions. Shared databases are copied once.
 
-Configuration files are copied unchanged. **Save environment overrides separately**, especially signing keys and credentials. Remote images remain URLs. Their contents are not downloaded.
+Backup copies two files unchanged: the main `config.yaml` it loads and `modules/blog/config.yaml` under `app.workingDirectory`. **Save environment overrides separately**, especially signing keys and credentials. Remote images remain URLs. Their contents are not downloaded.
 
 ## Create and verify
 
@@ -12,7 +12,7 @@ Build the command from the repository root:
 go build -o /tmp/blog-maintenance ./cmd/blog-maintenance
 ```
 
-Stop the blog and other processes that write its data. From the application's configuration directory, run:
+Stop the blog and other processes that write its data. Use the same environment overrides as the blog. From the directory containing the blog's main `config.yaml`, run:
 
 ```sh
 /tmp/blog-maintenance backup /backups/blog.zip
@@ -25,7 +25,9 @@ Verification checks the inventory, file checksums, SQLite integrity, foreign key
 
 ## Compatibility
 
-The maintenance binary supports ZIP format **1** and schema **1** for [blog](readme.md#database-migrations), [accounts](../storage.md#account-schema-migrations), and [SQLite sessions](../../pkg/services/session/readme.md#sqlite-schema-migrations). Database roles can share a snapshot. Custom session table names are supported. Each version table must have a clean, supported version.
+The maintenance binary supports ZIP format **1** and schema **1** for [blog](readme.md#database-migrations), [accounts](../storage.md#account-schema-migrations), and [SQLite sessions](../../pkg/services/session/readme.md#sqlite-schema-migrations). Each version table must have a clean, supported version.
+
+All session names, including `default`, must use the same enabled `sqliteStore`. You can use a custom session table name.
 
 Use a compatible maintenance binary and recover to a separate directory before migrating to another release. Verification does not prove that credentials, configuration, or session payloads work with the recovered app. Check them during recovery. Keep the original archive.
 
@@ -54,7 +56,7 @@ The [deployment rehearsal script](../deployment.md) also holds this lock after s
 
 1. Verify a trusted archive. Use a compatible blog binary.
 2. Extract the ZIP into a new, private staging directory with an ordinary ZIP utility.
-3. Create a separate, empty application directory. Copy `config.yaml` and `modules/blog/config.yaml` there.
+3. Copy `config.yaml` into a new, empty directory. Check `app.workingDirectory` and any environment override before restoring data. If the setting is relative, resolve it from the directory containing `config.yaml`. If omitted, use that directory. Place `modules/blog/config.yaml` under the working directory. Relative database, upload, asset, and TLS paths also start there.
 4. Use `manifest.json` to place the database snapshots, uploads, and optional assets/TLS files. Each resource records its archive `Path` and original `Source`. Database `Roles` identifies blog, account, and session storage. If the locations change, update the configuration yourself. Do not copy snapshots over existing databases or reuse old `-wal` and `-shm` files.
 5. Restore environment overrides. Review storage paths, public origin, listener, mail settings, and administrator email before starting the recovered application. Confirm login, content, images, and downloads before switching traffic.
 

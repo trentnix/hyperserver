@@ -11,7 +11,7 @@ import (
 )
 
 func TestExistingArchivePreserved(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	directory := t.TempDir()
 	archive := filepath.Join(directory, "backup.zip")
 	original := []byte("existing backup must survive")
@@ -23,7 +23,7 @@ func TestExistingArchivePreserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, target := range []string{archive, alias} {
-		if err := Create(t.Context(), cfg, target); err == nil {
+		if err := Create(t.Context(), cfg, configPath, target); err == nil {
 			t.Fatal("backup accepted existing output")
 		}
 		if got, err := os.ReadFile(archive); err != nil || !bytes.Equal(got, original) {
@@ -33,7 +33,7 @@ func TestExistingArchivePreserved(t *testing.T) {
 }
 
 func TestConcurrentBackup(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	parent := t.TempDir()
 	archive := filepath.Join(parent, "backup.zip")
 	start := make(chan struct{})
@@ -41,7 +41,7 @@ func TestConcurrentBackup(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			results <- Create(t.Context(), cfg, archive)
+			results <- Create(t.Context(), cfg, configPath, archive)
 		}()
 	}
 	close(start)
@@ -64,9 +64,9 @@ func TestConcurrentBackup(t *testing.T) {
 }
 
 func TestTruncatedArchive(t *testing.T) {
-	cfg := fixture(t)
+	cfg, configPath := fixture(t)
 	archive := filepath.Join(t.TempDir(), "backup.zip")
-	if err := Create(t.Context(), cfg, archive); err != nil {
+	if err := Create(t.Context(), cfg, configPath, archive); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(archive)

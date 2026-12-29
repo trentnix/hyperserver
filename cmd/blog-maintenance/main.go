@@ -30,11 +30,11 @@ func run(ctx context.Context, args []string) error {
 	}
 	switch {
 	case args[0] == "backup" && len(args) == 2:
-		cfg, err := config.GetConfig()
+		cfg, configPath, err := config.GetConfigWithPath()
 		if err != nil {
 			return err
 		}
-		if err := backup.Create(ctx, cfg, args[1]); err != nil {
+		if err := backup.Create(ctx, cfg, configPath, args[1]); err != nil {
 			return err
 		}
 		fmt.Println("Backup complete. Store it privately. Configuration files are unchanged. Save environment overrides separately.")
