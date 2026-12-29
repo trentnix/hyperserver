@@ -177,7 +177,7 @@ VALUES (?,0,?,?,NULLIF(?, ''),?,?,?,?)`, p.ID, p.Slug, p.Published, p.ParentID, 
 		err = tx.QueryRowContext(ctx, `UPDATE blog_current_pages SET slug=?,published=?,parent_id=NULLIF(?, ''),children_display=?,display_order=?,updated=?,ever_published=(ever_published OR ?),version=version+1
 WHERE id=? AND version=? RETURNING ever_published,version`, p.Slug, p.Published, p.ParentID, p.ChildrenDisplay, p.DisplayOrder, p.Updated.UnixNano(), p.Published, p.ID, p.Version).Scan(&p.EverPublished, &p.Version)
 		if errors.Is(err, sql.ErrNoRows) {
-			err = editError(ctx, tx, "page", p.ID, errNotFound)
+			err = editError(ctx, tx, "page", p.ID)
 		}
 	}
 	var constraint sqlite3.Error
@@ -201,18 +201,11 @@ WHERE id=? AND version=? RETURNING ever_published,version`, p.Slug, p.Published,
 }
 
 // DeletePage removes a page without deleting images shared by other content.
-func (s *sqliteRepository) DeletePage(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM blog_current_pages WHERE id=?", id)
+func (s *sqliteRepository) DeletePage(ctx context.Context, id string, version int64) error {
+	err := s.deleteContent(ctx, "page", id, version)
 	var constraint sqlite3.Error
 	if errors.As(err, &constraint) && constraint.Code == sqlite3.ErrConstraint {
 		return errPageHasChildren
-	}
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err == nil && count == 0 {
-		err = errNotFound
 	}
 	return err
 }

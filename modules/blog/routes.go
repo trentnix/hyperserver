@@ -117,7 +117,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	seriesEditor := m.requirePicker(m.ownedPost(m.seriesEditor))
 	routes.Handle("GET /post/series/{id}", seriesEditor)
 	routes.Handle("GET /post/series", seriesEditor)
-	routes.Handle("GET /post/delete/{id}", m.requirePostOwner(m.confirmDelete))
+	routes.Handle("GET /post/delete/{id}", m.requireWriter(m.ownedPost(m.confirmDelete)))
 	routes.HandleWithBodyLimit("POST /post", m.requirePostOwner(m.save), routing.MiB)
 	routes.HandleWithBodyLimit("POST /post/{id}", m.requirePostOwner(m.save), routing.MiB)
 	routes.Handle("POST /post/publish/{id}", m.requirePostOwner(m.publishPost))

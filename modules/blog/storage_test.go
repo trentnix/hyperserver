@@ -65,7 +65,7 @@ func TestPostStoragePersistenceAndConflicts(t *testing.T) {
 	if winners != 1 {
 		t.Fatalf("%d writes won", winners)
 	}
-	if err := store.Delete(t.Context(), post.ID); err != nil {
+	if err := store.Delete(t.Context(), updated.ID, updated.Version); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := savePostFixture(store, t.Context(), post); !errors.Is(err, errNotFound) {

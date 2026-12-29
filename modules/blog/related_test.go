@@ -200,7 +200,7 @@ func TestRelatedPageLinksFollowPublication(t *testing.T) {
 	parent.Published = true
 	save(parent)
 	check(true)
-	requireStatus(t, h.request(http.MethodPost, "/pages/delete/"+child.ID, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/pages/delete/"+child.ID, false), http.StatusSeeOther)
 	check(false)
 	source.Summary = "Edit with a deleted link."
 	source = save(source)
@@ -269,11 +269,11 @@ func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
 		t.Fatal("editing source must preserve a hidden target", err)
 	}
 	second.Draft = false
-	if _, err := h.blog.persistPost(ctx, second); err != nil || !strings.Contains(read(), `>Renamed target</a>`) {
+	if second, err = h.blog.persistPost(ctx, second); err != nil || !strings.Contains(read(), `>Renamed target</a>`) {
 		t.Fatal("republishing must restore the link", err)
 	}
-	for _, id := range []string{first.ID, second.ID} {
-		if err := h.blog.posts.Delete(ctx, id); err != nil {
+	for _, p := range []Post{first, second} {
+		if err := h.blog.posts.Delete(ctx, p.ID, p.Version); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -300,7 +300,7 @@ func (s *sqliteRepository) savePost(ctx context.Context, tx *sql.Tx, p Post, ref
  published=CASE WHEN published>0 AND published<=? AND NOT (draft=1 AND ?>?) THEN published ELSE ? END WHERE id=? AND version=? RETURNING published,version`,
 			p.Slug, p.Draft, now.Unix(), publication, now.Unix(), publication, p.ID, p.Version).Scan(&published, &p.Version)
 		if errors.Is(err, sql.ErrNoRows) {
-			err = editError(ctx, tx, "post", p.ID, errNotFound)
+			err = editError(ctx, tx, "post", p.ID)
 		}
 		p.Published = time.Time{}
 		if published != 0 {
@@ -324,16 +324,6 @@ func (s *sqliteRepository) savePost(ctx context.Context, tx *sql.Tx, p Post, ref
 	return p, err
 }
 
-// Delete removes one post or returns errNotFound. Images are retained because
-// other posts can reference them.
-func (s *sqliteRepository) Delete(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM blog_current_posts WHERE id=?", id)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err == nil && count == 0 {
-		return errNotFound
-	}
-	return err
+func (s *sqliteRepository) Delete(ctx context.Context, id string, version int64) error {
+	return s.deleteContent(ctx, "post", id, version)
 }

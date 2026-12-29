@@ -122,6 +122,7 @@ func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templa
 		{FS: blogModuleFS, Path: "templates/users.html"},
 		{FS: blogModuleFS, Path: "templates/analytics.html"},
 		{FS: blogModuleFS, Path: "templates/posts.html"},
+		{FS: blogModuleFS, Path: "templates/content-delete.html"},
 		{FS: blogModuleFS, Path: "templates/post-editor.html"},
 		{FS: blogModuleFS, Path: "templates/post-picker.html"},
 		{FS: blogModuleFS, Path: "templates/series.html"},

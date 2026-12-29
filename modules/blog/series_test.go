@@ -106,12 +106,83 @@ func TestSeriesStorageAndVisibility(t *testing.T) {
 	if err != nil || navigation.Previous.Title != third.Title || navigation.Previous.Slug != third.Slug {
 		t.Fatal("republishing or renaming did not update navigation", err)
 	}
-	if err := h.blog.posts.Delete(t.Context(), third.ID); err != nil {
+	if err := h.blog.posts.Delete(t.Context(), third.ID, third.Version); err != nil {
 		t.Fatal(err)
 	}
 	navigation, err = h.blog.seriesNavigation(t.Context(), first.ID)
 	if err != nil || navigation.Position != 1 || navigation.Previous != nil {
 		t.Fatal("deleted post remained in series navigation", err)
+	}
+}
+
+func TestSeriesPostDeletion(t *testing.T) {
+	h := newHarness(t)
+	ctx := adminWritingContext(t.Context())
+	first, last := seriesPost(t, h, "First"), seriesPost(t, h, "Last")
+	series, err := h.blog.writeSeries(ctx, Series{Title: "Deletion test"}, []string{first.ID, last.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, post := range []Post{first, last} {
+		post.Title += " edited"
+		updated, err := h.blog.persistPost(t.Context(), post)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := h.blog.series.GetSeries(ctx, series.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.blog.posts.Delete(ctx, post.ID, post.Version); !errors.Is(err, errEditConflict) {
+			t.Fatal("expected stale deletion conflict", err)
+		}
+		got, err := h.blog.series.GetSeries(ctx, series.ID)
+		if err != nil || !reflect.DeepEqual(got, before) {
+			t.Fatal("stale deletion changed the series", got, err)
+		}
+		if err := h.blog.posts.Delete(ctx, updated.ID, updated.Version); err != nil {
+			t.Fatal(err)
+		}
+		if post.ID == first.ID {
+			got, err = h.blog.series.GetSeries(ctx, series.ID)
+			if err != nil || got.Version != series.Version+1 || len(got.Posts) != 1 || got.Posts[0].ID != last.ID {
+				t.Fatal("surviving series has the wrong version or membership", got, err)
+			}
+			if _, err := h.blog.writeSeries(ctx, *series, []string{last.ID}); !errors.Is(err, errEditConflict) {
+				t.Fatal("stale series edit accepted after deletion", err)
+			}
+		}
+	}
+	if _, err := h.blog.series.GetSeries(ctx, series.ID); !errors.Is(err, errNotFound) {
+		t.Fatal("empty series survived its last post", err)
+	}
+	if choices, err := h.blog.series.SearchSeries(ctx, series.Title, ""); err != nil || len(choices) != 0 {
+		t.Fatal("empty series remains in search", choices, err)
+	}
+}
+
+func TestSeriesSearchSkipsEmptySeries(t *testing.T) {
+	h := newHarness(t)
+	// Older versions could leave a series behind after deleting its last post.
+	store := h.blog.series.(*sqliteRepository)
+	if _, err := store.db.ExecContext(t.Context(), "INSERT INTO blog_collections(id,title,author_id) VALUES('old','Empty series','owner')"); err != nil {
+		t.Fatal(err)
+	}
+	if choices, err := store.SearchSeries(t.Context(), "Empty series", ""); err != nil || len(choices) != 0 {
+		t.Fatal("series without posts must not appear in search", choices, err)
+	}
+}
+
+func requireSeriesCount(t *testing.T, h *harness, want int) {
+	t.Helper()
+	var count int
+	store := h.blog.series.(*sqliteRepository)
+	if err := store.db.QueryRowContext(t.Context(), "SELECT count(*) FROM blog_collections").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != want {
+		t.Fatalf("got %d stored series, want %d", count, want)
 	}
 }
 
@@ -129,10 +200,7 @@ func TestSeriesAtomicityAndAuthorization(t *testing.T) {
 	if current, err := h.blog.series.SeriesForPost(t.Context(), second.ID, false); err != nil || current != nil {
 		t.Fatal("failed series save left partial membership", err)
 	}
-	choices, err := h.blog.series.SearchSeries(t.Context(), "First series", "")
-	if err != nil || len(choices) != 1 {
-		t.Fatal("failed save left a partial series", err)
-	}
+	requireSeriesCount(t, h, 1)
 	value.Title = "Renamed"
 	updated, err := h.blog.writeSeries(admin, *value, []string{second.ID, first.ID})
 	if err != nil || updated.Version != value.Version+1 || updated.Posts[0].ID != second.ID {
@@ -257,10 +325,7 @@ func TestSeriesConcurrentMembership(t *testing.T) {
 	if successes != 1 {
 		t.Fatalf("expected one successful membership, got %d", successes)
 	}
-	all, err := h.blog.series.SearchSeries(t.Context(), "Concurrent series", "")
-	if err != nil || len(all) != 1 {
-		t.Fatal("concurrent conflict left a partial series", err)
-	}
+	requireSeriesCount(t, h, 1)
 	available, err := h.blog.series.AvailableSeriesPosts(t.Context(), "", "")
 	if err != nil || slices.ContainsFunc(available, func(candidate Post) bool { return candidate.ID == post.ID }) {
 		t.Fatal("picker included a post already in another series", err)

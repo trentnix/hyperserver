@@ -75,7 +75,7 @@ func TestImageAccessLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireStatus(t, request("GET", nil), http.StatusOK)
-	if err := h.blog.posts.Delete(t.Context(), shared.ID); err != nil {
+	if err := h.blog.posts.Delete(t.Context(), shared.ID, shared.Version); err != nil {
 		t.Fatal(err)
 	}
 	checkPrivate()
@@ -124,11 +124,11 @@ func TestPageImageAccess(t *testing.T) {
 	}
 	check(http.StatusNotFound)
 	child.ParentID, child.PreviewImage, child.Markdown = "", "", "![Image](../images/"+id+")"
-	if _, err := savePageFixture(h.blog.pageStore, t.Context(), child); err != nil {
+	if child, err = savePageFixture(h.blog.pageStore, t.Context(), child); err != nil {
 		t.Fatal(err)
 	}
 	check(http.StatusOK)
-	if err := h.blog.pageStore.DeletePage(t.Context(), child.ID); err != nil {
+	if err := h.blog.pageStore.DeletePage(t.Context(), child.ID, child.Version); err != nil {
 		t.Fatal(err)
 	}
 	check(http.StatusNotFound)
@@ -266,7 +266,7 @@ func TestImageReferenceDefaultPorts(t *testing.T) {
 				t.Fatal(err)
 			}
 			requireStatus(t, h.request("GET", "/images/"+id, nil, false), status)
-			if err := h.blog.posts.Delete(t.Context(), post.ID); err != nil {
+			if err := h.blog.posts.Delete(t.Context(), post.ID, post.Version); err != nil {
 				t.Fatal(err)
 			}
 			page, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Slug: "port-test", Title: "Port test", Published: true, Markdown: "![Image](" + ref + ")"})
@@ -274,7 +274,7 @@ func TestImageReferenceDefaultPorts(t *testing.T) {
 				t.Fatal(err)
 			}
 			requireStatus(t, h.request("GET", "/images/"+id, nil, false), status)
-			if err := h.blog.pageStore.DeletePage(t.Context(), page.ID); err != nil {
+			if err := h.blog.pageStore.DeletePage(t.Context(), page.ID, page.Version); err != nil {
 				t.Fatal(err)
 			}
 			profile := h.blog.profile.Current()
@@ -426,9 +426,9 @@ func TestImageReferenceTransactions(t *testing.T) {
 			}
 			var err error
 			if kind == "post" {
-				err = store.Delete(t.Context(), id)
+				err = store.Delete(t.Context(), id, version)
 			} else {
-				err = store.DeletePage(t.Context(), id)
+				err = store.DeletePage(t.Context(), id, version)
 			}
 			if err != nil {
 				t.Fatal(err)

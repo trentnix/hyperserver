@@ -65,10 +65,10 @@ func (s *sqliteRepository) SearchSeries(ctx context.Context, query, authorID str
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.title,coalesce(p.id,''),coalesce(p.title,''),coalesce(p.tags,''),coalesce(p.summary,''),coalesce(p.version,0)
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.title,p.id,p.title,p.tags,p.summary,p.version
 FROM blog_collections c
-LEFT JOIN blog_collection_content member ON member.collection_id=c.id
-LEFT JOIN blog_post_current p ON p.id=member.post_id
+JOIN blog_collection_content member ON member.collection_id=c.id
+JOIN blog_post_current p ON p.id=member.post_id
 WHERE (?='' OR c.author_id=?)
 AND (?='' OR NOT EXISTS (SELECT 1 FROM blog_collection_content other JOIN blog_current_posts owned ON owned.id=other.post_id WHERE other.collection_id=c.id AND owned.author_id<>?))
 AND (SELECT count(*) FROM blog_collection_content WHERE collection_id=c.id)<?
@@ -96,9 +96,6 @@ ORDER BY c.title COLLATE NOCASE,c.id,member.position`, authorID, authorID, autho
 			flush()
 			current = seriesChoice{ID: id, Title: title, Posts: []string{}}
 			rank = match.rank(title)
-		}
-		if post.ID == "" {
-			continue
 		}
 		current.Count++
 		if rank == 0 {
@@ -231,15 +228,29 @@ func (s *sqliteRepository) removeSeriesMember(ctx context.Context, tx *sql.Tx, v
 	if !slices.ContainsFunc(current.Posts, func(post Post) bool { return post.ID == postID }) {
 		return errEditConflict
 	}
-	if len(current.Posts) == 1 {
-		// The foreign key also removes the last membership.
-		_, err := tx.ExecContext(ctx, `DELETE FROM blog_collections WHERE id=?`, value.ID)
+	return detachSeriesMember(ctx, tx, postID)
+}
+
+// detachSeriesMember removes an empty series or advances its version without
+// rewriting the other posts' positions. A post belongs to at most one series.
+func detachSeriesMember(ctx context.Context, tx *sql.Tx, postID string) error {
+	var id string
+	err := tx.QueryRowContext(ctx, `DELETE FROM blog_collection_content WHERE post_id=? RETURNING collection_id`, postID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM blog_collection_content WHERE collection_id=? AND post_id=?`, value.ID, postID); err != nil {
+	var hasMembers bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM blog_collection_content WHERE collection_id=?)`, id).Scan(&hasMembers); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE blog_collections SET version=version+1 WHERE id=?`, value.ID)
+	if hasMembers {
+		_, err = tx.ExecContext(ctx, `UPDATE blog_collections SET version=version+1 WHERE id=?`, id)
+	} else {
+		_, err = tx.ExecContext(ctx, `DELETE FROM blog_collections WHERE id=?`, id)
+	}
 	return err
 }
 

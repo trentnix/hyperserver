@@ -6,14 +6,78 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
 
-// deleteRequest represents the browser's current page without accepting it as a
-// redirect destination. Ordinary submissions use the same authenticated routes.
+func (h *harness) submitDelete(t *testing.T, path string, hx bool) *httptest.ResponseRecorder {
+	t.Helper()
+	return h.request("POST", path, url.Values{"version": {h.formVersion(t, path, hx)}}, hx)
+}
+
+func TestContentDeleteRequiresConfirmedVersion(t *testing.T) {
+	for _, kind := range []string{"post", "page"} {
+		for _, hx := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/htmx=%t", kind, hx), func(t *testing.T) {
+				h := registeredBrowserHarness(t)
+				h.login(t)
+				ctx := t.Context()
+				store := h.blog.posts.(*sqliteRepository)
+				id, version, err := saveRevisionContent(ctx, store, kind, "", 0, Revision{Title: "Original"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				path, review := "/post/delete/"+id, "/post/id/"+id
+				if kind == "page" {
+					path, review = "/pages/delete/"+id, "/page/renamed"
+				}
+				confirmed := h.formVersion(t, path, hx)
+				for _, invalid := range []url.Values{nil, {"version": {"0"}}, {"version": {"invalid"}}, {"version": {confirmed, confirmed}}} {
+					w := h.request("POST", path+"?version="+confirmed, invalid, hx)
+					requireStatus(t, w, http.StatusBadRequest)
+					body := w.Body.String()
+					if !strings.Contains(body, `id="delete-title"`) || strings.Contains(body, `action="`+path+`"`) {
+						t.Fatal("invalid confirmation must explain the error without offering another delete", body)
+					}
+					if !hx && !strings.Contains(body, `href="`+path+`"`) {
+						t.Fatal("invalid standalone confirmation must allow reopening", body)
+					}
+				}
+
+				// Another editor saves after the confirmation was opened.
+				if kind == "page" {
+					_, err = savePageFixture(store, ctx, Page{ID: id, Version: version, Title: "Updated", Slug: "renamed"})
+				} else {
+					_, err = savePostFixture(store, ctx, Post{ID: id, Version: version, Title: "Updated", Slug: "renamed", Draft: true})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				w := h.request("POST", path, url.Values{"version": {confirmed}}, hx)
+				requireStatus(t, w, http.StatusConflict)
+				body := w.Body.String()
+				if !strings.Contains(body, "Nothing was deleted.") || !strings.Contains(body, `href="`+review+`"`) || strings.Contains(body, `action="`+path+`"`) {
+					t.Fatal("stale confirmation must offer review instead of another delete", body)
+				}
+				if hx && (strings.Contains(body, "<dialog") || !strings.Contains(body, `id="`+kind+`-delete-confirmation"`) || strings.Contains(body, "data-close-dialog")) {
+					t.Fatal("stale confirmation must replace only the dialog contents", body)
+				}
+				history, err := store.ListRevisions(ctx, kind, id)
+				if err != nil || len(history) != 2 || history[0].Title != "Updated" || history[1].Title != "Original" {
+					t.Fatal("stale deletion changed history", history, err)
+				}
+				requireStatus(t, h.request("GET", review, nil, false), http.StatusOK)
+				requireStatus(t, h.submitDelete(t, path, false), http.StatusSeeOther)
+			})
+		}
+	}
+}
+
+// deleteRequest submits a newly created item with the browser's current URL.
 func (h *harness) deleteRequest(path, current string, hx, history bool) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", "https://blog.example"+path, nil)
+	r := httptest.NewRequest("POST", "https://blog.example"+path, strings.NewReader("version=1"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("HX-Current-URL", current)
 	if hx {
 		r.Header.Set("HX-Request", "true")
@@ -159,7 +223,7 @@ func TestContentDeleteListFailures(t *testing.T) {
 
 type failedContentDelete struct{ repository }
 
-func (failedContentDelete) Delete(context.Context, string) error {
+func (failedContentDelete) Delete(context.Context, string, int64) error {
 	return errors.New("private failure")
 }
 

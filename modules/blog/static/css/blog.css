@@ -533,6 +533,7 @@ blockquote { border-left: 3px solid #a0a3ac; margin-left: 0; padding-left: 24px;
 .preview-image-selection .text-button { margin: 0; min-height: 44px; font-size: 14px; color: #505969; }
 .form-actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .form-actions, .verification-actions { margin-top: 24px; }
+.confirmation-panel:has(form) + [data-content-delete] { display: none; }
 .text-button { border: 0; padding: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 label { display: block; font-weight: 600; margin: 18px 0 6px; }
 input:not([type=hidden], [type=checkbox], [type=radio]), textarea, select { display: block; width: 100%; padding: 10px 12px; color: #212529; border: 1px solid #bfc4cd; border-radius: 3px; background: #fff; }

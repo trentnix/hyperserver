@@ -218,7 +218,7 @@ func TestMediaCleanupHTTP(t *testing.T) {
 		requireStatus(t, h.request("POST", base, values, hx), http.StatusConflict)
 	}
 	requireStatus(t, h.request("GET", base, nil, false), http.StatusConflict)
-	if err := h.blog.posts.Delete(t.Context(), p.ID); err != nil {
+	if err := h.blog.posts.Delete(t.Context(), p.ID, p.Version); err != nil {
 		t.Fatal(err)
 	}
 	for _, hx := range []bool{false, true} {

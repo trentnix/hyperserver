@@ -111,7 +111,7 @@ func TestVersionReferencesFollowPageURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeletePage(t.Context(), about.ID); err != nil {
+	if err := s.DeletePage(t.Context(), about.ID, about.Version); err != nil {
 		t.Fatal(err)
 	}
 	page.Slug = "about"
@@ -185,7 +185,7 @@ func TestVersionPointerConstraints(t *testing.T) {
 	if err := s.DeleteRevision(t.Context(), "post", a.ID, current[0].ID); !errors.Is(err, errCurrentRevision) {
 		t.Fatal(err)
 	}
-	if err := s.Delete(t.Context(), a.ID); err != nil {
+	if err := s.Delete(t.Context(), a.ID, a.Version); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.db.QueryRow("SELECT count(*) FROM blog_posts WHERE owner_id=?", a.ID).Scan(&n); err != nil || n != 0 {

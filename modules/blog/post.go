@@ -94,8 +94,8 @@ type repository interface {
 	Save(context.Context, Post, []string) (Post, error)
 	// SaveWithSeries also applies shared membership in the same transaction.
 	SaveWithSeries(context.Context, Post, []string, *seriesUpdate) (Post, error)
-	// Delete removes a post or returns errNotFound. Uploaded images remain available.
-	Delete(context.Context, string) error
+	// Delete requires the confirmed version and updates the post's series atomically.
+	Delete(ctx context.Context, id string, version int64) error
 }
 
 // validatePost returns the first user-facing validation error, or an empty string.

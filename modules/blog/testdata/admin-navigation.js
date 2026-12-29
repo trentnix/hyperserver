@@ -12,6 +12,18 @@
   };
   window.addEventListener('error', event => report(event.message));
   try {
+    if (location.pathname.startsWith('/post/delete/')) {
+      const form = document.querySelector('#post-delete-confirmation form');
+      if (form) {
+        form.elements.version.value = sessionStorage.getItem('stale-post-version');
+        form.requestSubmit();
+        return;
+      }
+      const panel = document.querySelector('#post-delete-confirmation');
+      assert(!panel.querySelector('button') && panel.querySelector('a')?.textContent === 'Review current post', 'A standalone conflict must offer a review link without dialog controls.');
+      await report('PASS');
+      return;
+    }
     if (!sessionStorage.getItem('admin-navigation-login')) {
       if (location.pathname === '/post/manage') {
         const signIn = document.querySelector('#article-content [role="alert"] a[href="/login"]');
@@ -45,6 +57,7 @@
       assert(document.title === 'Trent Nix | ' + title, 'Management navigation lost the document title.');
       unchanged();
     };
+    let postDeleteURL;
     for (const [path, title] of [['/auth/account', 'Account'], ['/post/manage', 'Posts'], ['/pages', 'Pages'], ['/profile', 'Site Profile'], ['/media', 'Media']]) {
       if (path === '/auth/account') {
         const menu = document.querySelector('.site-menu-disclosure');
@@ -103,6 +116,39 @@
         // A separate request changes storage while the displayed list stays old.
         // Back and Forward must fetch that change rather than reuse the old HTML.
         const oldRow = [...article.querySelectorAll('[data-content-id]')].find(row => row.querySelector('.page-manager-title > a')?.textContent === 'Body result');
+        const openDelete = async (row = oldRow) => {
+          row.querySelector('[data-content-delete]').click();
+          await wait(() => document.querySelector('dialog[open] form[data-content-delete]') && !document.querySelector('#dialog-host').classList.contains('htmx-settling'));
+          const dialog = document.querySelector('dialog[open]');
+          const visible = [...dialog.querySelectorAll('[data-close-dialog]')].filter(button => button.getClientRects().length);
+          assert(visible.length === 1 && visible[0].textContent === 'Cancel', 'Only Cancel should dismiss a pending deletion.');
+          return dialog;
+        };
+        if (path === '/post/manage') {
+          const missing = await openDelete([...article.querySelectorAll('[data-content-id]')].find(row => row.querySelector('.page-manager-title > a')?.textContent === 'Other result'));
+          const form = missing.querySelector('form');
+          const removed = await fetch(form.action, {method: 'POST', body: new URLSearchParams(new FormData(form))});
+          assert(removed.ok, 'Unable to delete the post in a separate request.');
+          form.requestSubmit();
+          await wait(() => missing.querySelector('.page-message'));
+          const close = missing.querySelector('[data-close-dialog]');
+          assert(close?.getClientRects().length && !missing.querySelector('form'), 'A missing post must leave a visible dismissal button and no delete action.');
+          close.click();
+          await wait(() => !missing.open);
+        }
+        const outdated = await openDelete();
+        outdated.querySelector('[name=version]').remove();
+        outdated.querySelector('form').requestSubmit();
+        await wait(() => outdated.querySelector('[role="alert"]'));
+        assert(!outdated.querySelector('form'), 'An invalid confirmation must not offer another delete.');
+        outdated.querySelector('[data-close-dialog]').click();
+        await wait(() => !outdated.open);
+
+        const confirmation = await openDelete();
+        if (path === '/post/manage') {
+          postDeleteURL = confirmation.querySelector('form').action;
+          sessionStorage.setItem('stale-post-version', confirmation.querySelector('[name=version]').value);
+        }
         const editResponse = await fetch(oldRow.querySelector('.page-manager-actions a').getAttribute('href'));
         assert(editResponse.ok, 'Unable to load an editor for the background update.');
         const editDocument = new DOMParser().parseFromString(await editResponse.text(), 'text/html');
@@ -111,6 +157,13 @@
         fields.set('title', 'Fresh needle result');
         const saved = await fetch(editForm.getAttribute('action'), {method: 'POST', body: fields});
         assert(saved.ok, 'Unable to save the background update.');
+        confirmation.querySelector('form').requestSubmit();
+        await wait(() => confirmation.querySelector('[role="alert"]')?.textContent.includes('Nothing was deleted.'));
+        assert(confirmation.open && !confirmation.querySelector('form'), 'A stale confirmation must not allow another delete.');
+        const current = await fetch(confirmation.querySelector('a').href);
+        assert(current.ok && (await current.text()).includes('Fresh needle result'), 'The review link must open the newer version.');
+        confirmation.querySelector('[data-close-dialog]').click();
+        await wait(() => !confirmation.open);
         assert(oldRow.querySelector('.page-manager-title > a').textContent === 'Body result', 'The displayed list must still be stale before history traversal.');
         history.back();
         await wait(resultsReady);
@@ -192,7 +245,7 @@
     await ready('/pages', 'Pages');
     history.forward();
     await publicReady();
-    await report('PASS');
+    location.assign(postDeleteURL);
   } catch (error) {
     await report(error.stack || String(error));
   }

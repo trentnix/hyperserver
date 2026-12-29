@@ -29,7 +29,7 @@ func TestPageManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, page := range pages {
-		if err := h.blog.pageStore.DeletePage(t.Context(), page.ID); err != nil {
+		if err := h.blog.pageStore.DeletePage(t.Context(), page.ID, page.Version); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +136,7 @@ func TestAboutNavigation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := h.blog.pageStore.DeletePage(t.Context(), about.ID); err != nil {
+		if err := h.blog.pageStore.DeletePage(t.Context(), about.ID, about.Version); err != nil {
 			t.Fatal(err)
 		}
 		h.register(t)
@@ -186,7 +186,7 @@ func TestAboutNavigation(t *testing.T) {
 			requireStatus(t, h.submitEditor(t, "/pages/"+about.ID, pageFields(change.slug, change.published), hx), status)
 			check(change.slug == "about" && change.published)
 		}
-		requireStatus(t, h.request("POST", "/pages/delete/"+about.ID, nil, hx), status)
+		requireStatus(t, h.submitDelete(t, "/pages/delete/"+about.ID, hx), status)
 		check(false)
 	}
 }
@@ -357,8 +357,8 @@ func TestPagesHTTP(t *testing.T) {
 				}
 			}
 			h.cookies = cookies
-			requireStatus(t, h.request("GET", "/pages/delete/"+p.ID, nil, hx), http.StatusOK)
-			w = h.request("POST", "/pages/delete/"+p.ID, nil, hx)
+			deletion := url.Values{"version": {h.formVersion(t, "/pages/delete/"+p.ID, hx)}}
+			w = h.request("POST", "/pages/delete/"+p.ID, deletion, hx)
 			requireStatus(t, w, status)
 			if w.Header().Get(header) != "/pages" {
 				t.Fatal("delete did not return to page management")
@@ -367,7 +367,7 @@ func TestPagesHTTP(t *testing.T) {
 				requireStatus(t, h.request("GET", path, nil, hx), http.StatusNotFound)
 			}
 			requireStatus(t, h.request("POST", "/pages/"+p.ID, fields, hx), http.StatusNotFound)
-			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, nil, hx), http.StatusNotFound)
+			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, deletion, hx), http.StatusNotFound)
 		})
 	}
 }
@@ -536,8 +536,18 @@ func (unavailablePages) PageChoicesByIDs(context.Context, []string, bool) ([]rel
 func (unavailablePages) SavePage(context.Context, Page, []string) (Page, error) {
 	return Page{}, errors.New("private storage failure")
 }
-func (unavailablePages) DeletePage(context.Context, string) error {
+func (unavailablePages) DeletePage(context.Context, string, int64) error {
 	return errors.New("private storage failure")
+}
+
+type countedDeletePages struct {
+	pageRepository
+	reads int
+}
+
+func (s *countedDeletePages) GetPageByID(ctx context.Context, id string, drafts bool) (Page, error) {
+	s.reads++
+	return s.pageRepository.GetPageByID(ctx, id, drafts)
 }
 
 // TestPageDeleteWithChildren keeps conflict feedback in the confirmation flow.
@@ -553,14 +563,17 @@ func TestPageDeleteWithChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/pages/delete/" + h.projectsID
+	store := &countedDeletePages{pageRepository: h.blog.pageStore}
+	h.blog.pageStore = store
 	for _, hx := range []bool{false, true} {
 		confirmation := h.request("GET", path, nil, hx)
 		requireStatus(t, confirmation, http.StatusOK)
-		if !strings.Contains(confirmation.Body.String(), `hx-target="#page-delete-confirmation" hx-swap="outerHTML"`) {
-			t.Fatal("delete form must target the confirmation contents")
+		if strings.Contains(confirmation.Body.String(), `hx-post="`+path+`"`) != hx {
+			t.Fatal("only a dialog should submit the delete form with HTMX")
 		}
 
-		w := h.request("POST", path, nil, hx)
+		store.reads = 0
+		w := h.request("POST", path, url.Values{"version": {"1"}}, hx)
 		requireStatus(t, w, http.StatusConflict)
 		body := w.Body.String()
 		if !strings.Contains(body, "This page has subpages.") || w.Header().Get("HX-Redirect") != "" || w.Header().Get("Location") != "" {
@@ -570,11 +583,14 @@ func TestPageDeleteWithChildren(t *testing.T) {
 			t.Fatal("blocked deletion must replace the confirmation with an explanation")
 		}
 		if hx {
+			if store.reads != 0 {
+				t.Fatal("a blocked dialog does not need to reload the page")
+			}
 			if strings.Contains(body, "<dialog") || strings.Contains(body, "<form") || strings.Contains(body, "<html") {
 				t.Fatal("HTMX conflict must replace the dialog contents, not the dialog")
 			}
-			if !strings.Contains(body, `data-close-dialog autofocus>OK</button>`) {
-				t.Fatal("blocked deletion must offer an OK button to dismiss the dialog")
+			if strings.Contains(body, "data-close-dialog") {
+				t.Fatal("blocked deletion must not duplicate the dialog's OK button")
 			}
 		} else if !strings.Contains(body, `href="/projects">OK</a>`) {
 			t.Fatal("full-page error must link back to the page")
@@ -699,7 +715,7 @@ func TestPageStorage(t *testing.T) {
 	if _, err := store.GetPageByID(ctx, p.ID, true); !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored read cancellation", err)
 	}
-	if err := store.DeletePage(ctx, p.ID); !errors.Is(err, context.Canceled) {
+	if err := store.DeletePage(ctx, p.ID, p.Version); !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored delete cancellation", err)
 	}
 	if err := closeStore(); err != nil {
@@ -713,10 +729,10 @@ func TestPageStorage(t *testing.T) {
 	if saved, err := store.GetPageByID(t.Context(), p.ID, true); err != nil || saved != p {
 		t.Fatal("page not preserved", saved, err)
 	}
-	if err := store.DeletePage(t.Context(), p.ID); err != nil {
+	if err := store.DeletePage(t.Context(), p.ID, p.Version); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DeletePage(t.Context(), p.ID); !errors.Is(err, errNotFound) {
+	if err := store.DeletePage(t.Context(), p.ID, p.Version); !errors.Is(err, errNotFound) {
 		t.Fatal("delete missing page", err)
 	}
 	if err := closeAgain(); err != nil {

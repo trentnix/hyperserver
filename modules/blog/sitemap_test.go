@@ -101,11 +101,11 @@ func TestSitemapPublication(t *testing.T) {
 	}
 	check("/post/s/draft-post")
 	draft.Slug, draft.Draft = "renamed", false
-	if _, err := savePostFixture(h.blog.posts, t.Context(), draft); err != nil {
+	if draft, err = savePostFixture(h.blog.posts, t.Context(), draft); err != nil {
 		t.Fatal(err)
 	}
 	check("/post/s/renamed")
-	if err := h.blog.posts.Delete(t.Context(), draft.ID); err != nil {
+	if err := h.blog.posts.Delete(t.Context(), draft.ID, draft.Version); err != nil {
 		t.Fatal(err)
 	}
 	check()
@@ -122,7 +122,7 @@ func TestSitemapHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, page := range pages {
-		if err := h.blog.pageStore.DeletePage(t.Context(), page.ID); err != nil {
+		if err := h.blog.pageStore.DeletePage(t.Context(), page.ID, page.Version); err != nil {
 			t.Fatal(err)
 		}
 	}

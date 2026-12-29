@@ -128,13 +128,13 @@ func TestImageVariantAccess(t *testing.T) {
 	if !bytes.Equal(w.Body.Bytes(), upload.Original) || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") {
 		t.Fatal("original not privately downloadable")
 	}
-	if _, err := setPostPublication(h.blog.posts, t.Context(), post.ID, false); err != nil {
+	if post, err = setPostPublication(h.blog.posts, t.Context(), post.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, variant := range []string{"display", "thumbnail", "original"} {
 		requireStatus(t, request(variant, map[string]string{"If-None-Match": "*", "Range": "bytes=0-3"}), http.StatusNotFound)
 	}
-	if err := h.blog.posts.Delete(t.Context(), post.ID); err != nil {
+	if err := h.blog.posts.Delete(t.Context(), post.ID, post.Version); err != nil {
 		t.Fatal(err)
 	}
 	files, err := h.blog.media.List(t.Context())

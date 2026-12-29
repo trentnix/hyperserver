@@ -1,0 +1,30 @@
+{{ define "blog.delete" }}
+{{ $dialog := and .IsHtmx (not .Data.Error) }}
+{{ if $dialog }}<dialog data-admin-dialog aria-label="Delete {{ .Data.Kind }}">{{ end }}
+<section id="{{ .Data.Kind }}-delete-confirmation" class="confirmation-panel">
+{{ if .Data.Error }}
+  <h1 id="delete-title">Cannot delete {{ .Data.Kind }}</h1>
+  <p class="form-error" role="alert">{{ .Data.Error }}</p>
+  {{ if and .Data.URL (not .Data.HasChildren) }}
+    <a class="button-secondary" href="{{ .Data.URL }}" hx-boost="false">Review current {{ .Data.Kind }}</a>
+  {{ else if not .IsHtmx }}
+    {{ if .Data.HasChildren }}<a class="button-secondary" href="{{ .Data.URL }}">OK</a>
+    {{ else }}<a class="button-secondary" href="{{ .Data.Action }}">Reopen confirmation</a>{{ end }}
+  {{ end }}
+{{ else }}
+  <h1 id="delete-title">Delete {{ .Data.Kind }}?</h1>
+  <p>Delete “{{ .Data.Title }}” and its saved versions? This cannot be undone.{{ if eq .Data.Kind "page" }} Move or delete its subpages first. Uploaded images are kept.{{ end }}</p>
+  <form class="form-actions" data-content-delete method="post" action="{{ .Data.Action }}"
+    {{ if .IsHtmx }}hx-post="{{ .Data.Action }}" hx-target="#{{ .Data.Kind }}-delete-confirmation" hx-swap="outerHTML" hx-sync="this:drop" hx-disable="find button[type=submit]"{{ end }}>
+    <input type="hidden" name="version" value="{{ .Data.Version }}">
+    <button type="submit" class="button-danger">Delete {{ .Data.Kind }}</button>
+    {{ if .IsHtmx }}<button type="button" class="button-secondary" data-close-dialog autofocus>Cancel</button>{{ else }}<a class="button-secondary" href="{{ .Data.URL }}">Cancel</a>{{ end }}
+  </form>
+{{ end }}
+</section>
+{{ if $dialog }}
+  {{/* Keep dismissal and the navigation marker outside the HTMX swap target. */}}
+  <div class="form-actions" data-content-delete><button type="button" data-close-dialog>OK</button></div>
+</dialog>
+{{ end }}
+{{ end }}

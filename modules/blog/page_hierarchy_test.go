@@ -92,7 +92,7 @@ func TestPageHierarchy(t *testing.T) {
 			t.Fatalf("parent %s: %v", parent, err)
 		}
 	}
-	if err := store.DeletePage(t.Context(), root.ID); !errors.Is(err, errPageHasChildren) {
+	if err := store.DeletePage(t.Context(), root.ID, root.Version); !errors.Is(err, errPageHasChildren) {
 		t.Fatal("deleted parent", err)
 	}
 	if _, err := savePageFixture(store, t.Context(), Page{Slug: "orphan", ParentID: "missing"}); !errors.Is(err, errPageParent) {
@@ -100,7 +100,7 @@ func TestPageHierarchy(t *testing.T) {
 	}
 
 	root.Published = false
-	if _, err := savePageFixture(store, t.Context(), root); err != nil {
+	if root, err = savePageFixture(store, t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []Page{root, child, grandchild} {
@@ -139,7 +139,7 @@ func TestPageHierarchy(t *testing.T) {
 	if err != nil || len(pages) != 3 {
 		t.Fatal("public listing lost reparented branch", pages, err)
 	}
-	if err := store.DeletePage(t.Context(), root.ID); err != nil {
+	if err := store.DeletePage(t.Context(), root.ID, root.Version); err != nil {
 		t.Fatal("empty parent cannot be deleted", err)
 	}
 }
@@ -296,7 +296,7 @@ func TestPageChildDisplays(t *testing.T) {
 		fields := pageFields(parent.Slug, true)
 		fields.Set("parentID", child.ID)
 		requireStatus(t, h.submitEditor(t, "/pages/"+parent.ID, fields, hx), http.StatusUnprocessableEntity)
-		requireStatus(t, h.request("POST", "/pages/delete/"+parent.ID, nil, hx), http.StatusConflict)
+		requireStatus(t, h.submitDelete(t, "/pages/delete/"+parent.ID, hx), http.StatusConflict)
 		fields.Del("parentID")
 		fields.Set("childrenDisplay", "invalid")
 		requireStatus(t, h.submitEditor(t, "/pages/"+parent.ID, fields, hx), http.StatusUnprocessableEntity)

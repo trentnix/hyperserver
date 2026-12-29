@@ -60,11 +60,41 @@ WHERE c.id=? AND r.title=? AND r.summary=? AND r.markdown=? AND r.preview_image=
 	return number, insertMediaReferences(ctx, tx, media, number, refs)
 }
 
-// editError distinguishes deleted content from a stale editor after a conditional update.
-func editError(ctx context.Context, tx *sql.Tx, kind, id string, err error) error {
-	if !errors.Is(err, errNotFound) {
+// deleteContent removes the confirmed version and its history together.
+func (s *sqliteRepository) deleteContent(ctx context.Context, kind, id string, version int64) error {
+	owners, _, err := revisionTable(kind)
+	if err != nil {
 		return err
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Detach before the post's cascade erases the membership. A stale
+	// confirmation rolls back both the membership and the series version.
+	if kind == "post" {
+		if err := detachSeriesMember(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM "+owners+" WHERE id=? AND version=?", id, version)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return editError(ctx, tx, kind, id)
+	}
+	return tx.Commit()
+}
+
+// editError distinguishes missing content from a stale version when a write matched no rows.
+func editError(ctx context.Context, tx *sql.Tx, kind, id string) error {
 	owners, _, tableError := revisionTable(kind)
 	if tableError != nil {
 		return tableError

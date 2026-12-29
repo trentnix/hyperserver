@@ -322,7 +322,7 @@ func TestRSSPostChanges(t *testing.T) {
 	if tag := h.request(http.MethodGet, "/rss", nil, false).Header().Get("ETag"); tag != editedTag {
 		t.Fatal("rejected write changed the feed")
 	}
-	requireStatus(t, h.request(http.MethodPost, "/post/delete/"+id, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	read(1, editedTag)
 }
 
@@ -388,7 +388,7 @@ func TestRSSPostLimit(t *testing.T) {
 	h.blog.invalidatePosts()
 	previous := read(defaultRSSPostLimit+1, defaultRSSPostLimit)
 	requireStatus(t, h.request(http.MethodGet, "/post/s/feed-000", nil, false), http.StatusOK)
-	if err := store.Delete(t.Context(), fmt.Sprintf("feed-%03d", defaultRSSPostLimit+1)); err != nil {
+	if err := store.Delete(t.Context(), fmt.Sprintf("feed-%03d", defaultRSSPostLimit+1), 1); err != nil {
 		t.Fatal(err)
 	}
 	h.blog.invalidatePosts()

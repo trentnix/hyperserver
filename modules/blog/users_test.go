@@ -237,7 +237,7 @@ func TestPosterContentPermissions(t *testing.T) {
 	}
 	h.cookies = posterCookies
 	requireStatus(t, h.request("GET", "/history/post/"+own.ID, nil, false), http.StatusOK)
-	requireStatus(t, h.request("POST", "/post/delete/"+own.ID, url.Values{}, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+own.ID, false), http.StatusSeeOther)
 	h.cookies = adminCookies
 	poster.Role = ""
 	admin, _ := h.app.Accounts.GetByEmail(t.Context(), "trentnix@gmail.com")

@@ -285,7 +285,6 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 		"page",
 		"pages",
 		"pageEditor",
-		"pageDelete",
 		"editor",
 		"seriesNavigation",
 		"formError",

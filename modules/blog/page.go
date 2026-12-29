@@ -67,7 +67,8 @@ type pageRepository interface {
 	// The caller supplies rendered image references for the same content.
 	// Unchanged content and settings preserve Version, Updated, and history.
 	SavePage(context.Context, Page, []string) (Page, error)
-	DeletePage(context.Context, string) error
+	// DeletePage requires the confirmed version and rejects pages with children.
+	DeletePage(ctx context.Context, id string, version int64) error
 }
 
 // validatePage returns the first invalid-field message, or an empty string.

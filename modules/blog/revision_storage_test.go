@@ -108,7 +108,7 @@ func TestRevisionStorage(t *testing.T) {
 			if stored != original {
 				t.Fatal("later saves changed the original snapshot", stored)
 			}
-			_, _, err = saveRevisionContent(t.Context(), store, kind, id, version, original)
+			_, version, err = saveRevisionContent(t.Context(), store, kind, id, version, original)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,9 +117,9 @@ func TestRevisionStorage(t *testing.T) {
 				t.Fatal("cross-owner lookup", err)
 			}
 			if kind == "post" {
-				err = store.Delete(t.Context(), id)
+				err = store.Delete(t.Context(), id, version)
 			} else {
-				err = store.DeletePage(t.Context(), id)
+				err = store.DeletePage(t.Context(), id, version)
 			}
 			if err != nil {
 				t.Fatal(err)

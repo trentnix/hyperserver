@@ -312,11 +312,11 @@ func (s *observedPostRepository) Save(ctx context.Context, post Post, refs []str
 	return s.repository.Save(ctx, post, refs)
 }
 
-func (s *observedPostRepository) Delete(ctx context.Context, id string) error {
+func (s *observedPostRepository) Delete(ctx context.Context, id string, version int64) error {
 	if s.writeError != nil {
 		return s.writeError
 	}
-	return s.repository.Delete(ctx, id)
+	return s.repository.Delete(ctx, id, version)
 }
 
 // TestRecentPostChanges checks that committed writes refresh the cache once and
@@ -406,9 +406,9 @@ func TestRecentPostChanges(t *testing.T) {
 	}
 	store.writeError = nil
 
-	requireStatus(t, h.request(http.MethodPost, "/post/delete/"+id, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	read("first", "First", 1)
 	id = strings.TrimPrefix(posts.Channel.Items[1].GUID, "https://blog.example/post/id/")
-	requireStatus(t, h.request(http.MethodPost, "/post/delete/"+id, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	read("", "", 1)
 }

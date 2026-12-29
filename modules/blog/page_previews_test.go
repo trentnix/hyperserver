@@ -124,9 +124,9 @@ func TestPagePreviewsHTTP(t *testing.T) {
 			h.cookies = nil
 			requireStatus(t, h.request("GET", "/page/published", nil, hx), http.StatusNotFound)
 			h.cookies = cookies
-			requireStatus(t, h.request("GET", "/pages/delete/"+p.ID, nil, hx), http.StatusOK)
-			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, nil, hx), redirectStatus)
-			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, nil, hx), http.StatusNotFound)
+			deletion := url.Values{"version": {h.formVersion(t, "/pages/delete/"+p.ID, hx)}}
+			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, deletion, hx), redirectStatus)
+			requireStatus(t, h.request("POST", "/pages/delete/"+p.ID, deletion, hx), http.StatusNotFound)
 			requireStatus(t, h.request("POST", "/pages/"+p.ID, fields, hx), http.StatusNotFound)
 		})
 	}
@@ -380,7 +380,9 @@ func TestPagePreviewStorageFailures(t *testing.T) {
 		{"POST", "/pages"}, {"POST", "/pages/delete/missing"}, {"GET", "/projects"},
 		{"GET", "/page/missing"}, {"GET", "/pages/update/missing"}, {"GET", "/pages/delete/missing"},
 	} {
-		w := h.request(route.method, route.path, previewFields(h, "failed", true), true)
+		fields := previewFields(h, "failed", true)
+		fields.Set("version", "1")
+		w := h.request(route.method, route.path, fields, true)
 		requireStatus(t, w, http.StatusInternalServerError)
 		if strings.Contains(w.Body.String(), "private storage failure") || w.Header().Get("HX-Redirect") != "" {
 			t.Fatal("storage failure leaked or redirected", w.Body)

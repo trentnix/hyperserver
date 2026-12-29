@@ -65,10 +65,10 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 	query := "?revision=" + strconv.FormatInt(versions[0].ID, 10)
 	plain := pageFields(page.Slug, true)
 	requireStatus(t, h.submitEditor(t, editor, plain, false), http.StatusSeeOther)
-	if err := h.blog.posts.Delete(ctx, target.ID); err != nil {
+	if err := h.blog.posts.Delete(ctx, target.ID, target.Version); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.blog.pageStore.DeletePage(ctx, targetPage.ID); err != nil {
+	if err := h.blog.pageStore.DeletePage(ctx, targetPage.ID, targetPage.Version); err != nil {
 		t.Fatal(err)
 	}
 	setVersion := func() {

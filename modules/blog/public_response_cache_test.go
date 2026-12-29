@@ -181,8 +181,8 @@ func TestPublicResponseCacheTracksPublicationAndWrites(t *testing.T) {
 		t.Fatal("authenticated draft did not render")
 	}
 	requireStatus(t, readBlog(h.app.Handler, path, nil), http.StatusNotFound)
-	requireStatus(t, h.request(http.MethodPost, "/pages/delete/"+page.ID, nil, false), http.StatusSeeOther)
-	requireStatus(t, h.request(http.MethodPost, "/post/delete/"+scheduled.ID, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/pages/delete/"+page.ID, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+scheduled.ID, false), http.StatusSeeOther)
 	requireStatus(t, readBlog(h.app.Handler, page.URL(), nil), http.StatusNotFound)
 	requireStatus(t, readBlog(h.app.Handler, "/post/s/"+scheduled.Slug, nil), http.StatusNotFound)
 	assertBody("/posts", "Updated profile", scheduled.Title)

@@ -542,15 +542,20 @@ func startHarness(t testing.TB, cfg config.Config, extraModules ...handlers.Desc
 func (h *harness) submitEditor(t *testing.T, path string, values url.Values, hx bool) *httptest.ResponseRecorder {
 	t.Helper()
 	if prefix, id, ok := strings.Cut(strings.TrimPrefix(path, "/"), "/"); ok {
-		response := h.request("GET", "/"+prefix+"/update/"+id, nil, false)
-		requireStatus(t, response, http.StatusOK)
-		match := regexp.MustCompile(`name="version" value="([0-9]+)"`).FindStringSubmatch(response.Body.String())
-		if len(match) != 2 {
-			t.Fatal("editor has no version token")
-		}
-		values.Set("version", match[1])
+		values.Set("version", h.formVersion(t, "/"+prefix+"/update/"+id, false))
 	}
 	return h.request("POST", path, values, hx)
+}
+
+func (h *harness) formVersion(t *testing.T, path string, hx bool) string {
+	t.Helper()
+	response := h.request("GET", path, nil, hx)
+	requireStatus(t, response, http.StatusOK)
+	match := regexp.MustCompile(`name="version" value="([0-9]+)"`).FindStringSubmatch(response.Body.String())
+	if len(match) != 2 {
+		t.Fatalf("%s has no version token", path)
+	}
+	return match[1]
 }
 
 func (h *harness) request(method, path string, values url.Values, hx bool) *httptest.ResponseRecorder {
@@ -759,7 +764,7 @@ func TestPublishingAndRecoveryPaths(t *testing.T) {
 		t.Fatal("incorrect public feed URL")
 	}
 	requireStatus(t, h.request("POST", "/post/preview", url.Values{"content": {strings.Repeat("x", maxMarkdownBytes+1)}}, false), http.StatusRequestEntityTooLarge)
-	requireStatus(t, h.request("POST", "/post/delete/"+id, url.Values{}, false), http.StatusSeeOther)
+	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	requireStatus(t, h.request("POST", "/post/"+id, post, false), http.StatusNotFound)
 	requireStatus(t, h.request("GET", "/post/id/"+id, nil, false), http.StatusNotFound)
 }

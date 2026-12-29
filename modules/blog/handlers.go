@@ -348,30 +348,6 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 	}
 }
 
-// confirmDelete displays the selected post without changing storage.
-func (m *module) confirmDelete(w http.ResponseWriter, r *http.Request) {
-	p, err := m.posts.GetByID(r.Context(), r.PathValue("id"), true)
-	if err != nil {
-		m.storageError(w, r, err)
-		return
-	}
-
-	page := m.views["delete"].Content(r, p)
-	if err := page.Render(w, r); err != nil {
-		page.HandleRenderError(w, r, "Unable to display this page.", err)
-	}
-}
-
-// delete removes an existing post and returns to post management only on success.
-func (m *module) delete(w http.ResponseWriter, r *http.Request) {
-	if err := m.posts.Delete(r.Context(), r.PathValue("id")); err != nil {
-		m.storageError(w, r, err)
-		return
-	}
-	m.invalidatePosts()
-	m.finishContentDelete(w, r, "post", "/post/manage")
-}
-
 // preview renders bounded, UTF-8 Markdown without saving it.
 // It uses the same Markdown rules as published posts.
 func (m *module) preview(w http.ResponseWriter, r *http.Request) {

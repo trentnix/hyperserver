@@ -180,15 +180,15 @@ func TestSearchCacheEditsRestoresAndDeletes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := saveRevisionContent(t.Context(), writer, kind, id, version, original); err != nil {
+			if _, version, err = saveRevisionContent(t.Context(), writer, kind, id, version, original); err != nil {
 				t.Fatal(err)
 			}
 			check("old needle", 1)
 			check("new needle", 0)
 			if kind == "post" {
-				err = writer.Delete(t.Context(), id)
+				err = writer.Delete(t.Context(), id, version)
 			} else {
-				err = writer.DeletePage(t.Context(), id)
+				err = writer.DeletePage(t.Context(), id, version)
 			}
 			if err != nil {
 				t.Fatal(err)
