@@ -54,7 +54,7 @@ Nginx's runtime error log is disabled because request URLs can contain tokens. I
 
 `GET /health/live` returns 204 when the process can respond. `GET /health/ready` returns 204 only after startup and while the selected checks pass. It returns a generic 503 during shutdown or a dependency failure. Both forbid caching.
 
-Readiness checks supported account and session stores and reads current blog content. It does not test writes or upload storage. If registration requires verification and mail is configured, readiness checks SMTP connectivity, not authentication or delivery. See [application health](application.md#shutdown-and-health).
+Readiness checks supported account and session stores and reads current blog content. It does not test writes or upload storage. Only sites with email registration enabled check SMTP connectivity. The check does not test authentication or delivery. See [application health](application.md#shutdown-and-health).
 
 Request logs include method, path, request ID, response status, duration in nanoseconds, and aborted/hijacked flags. Status zero means no HTTP status was observed before an abort or connection hijack. Queries, headers, and bodies are not recorded.
 

@@ -156,4 +156,6 @@ Use lower-level APIs only when the application needs a different lifecycle or HT
 
 ## Blog setup
 
+If you enable registration, set `cfg.Auth.RegisterRequiresVerification = true` before calling `application.New`. The blog requires proof of email ownership for every role. `Site.Configure` rejects registration without verification.
+
 Create one [`blog.Site`](../modules/blog/site.go) per startup. `Configure(app)` sets rendering and returns the blog descriptor. Supply its `AuthenticationPolicy()` through `Options.AuthPolicy`, select the blog and auth modules, and provide the built-in storage catalogs. See the [blog application](../cmd/web/application.go).

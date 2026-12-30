@@ -46,6 +46,9 @@ func (s *Site) Configure(app *application.Application) (handlers.Descriptor, err
 	if app.Accounts == nil || !app.Config.Auth.Enabled {
 		return handlers.Descriptor{}, errors.New("blog requires authentication and account storage")
 	}
+	if app.Config.Auth.RegistrationEnabled && !app.Config.Auth.RegisterRequiresVerification {
+		return handlers.Descriptor{}, errors.New("blog requires auth.registerRequiresVerification: true when registration is enabled")
+	}
 	version, err := editorAssetVersion()
 	if err != nil {
 		return handlers.Descriptor{}, err

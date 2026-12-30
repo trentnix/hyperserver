@@ -47,6 +47,9 @@ func TestSiteAssembly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if app.Config.Auth.RegisterRequiresVerification {
+			t.Fatal("configuring the blog changed application authentication settings")
+		}
 		m := descriptor.New().(*module)
 		another := descriptor.New().(*module)
 		if m == another || m.settings == another.settings {
@@ -74,7 +77,7 @@ func TestSiteAssembly(t *testing.T) {
 	}
 }
 
-// TestSiteAssemblyFailures rejects missing services and conflicting rendering owners.
+// TestSiteAssemblyFailures rejects incompatible settings before configuring the site.
 func TestSiteAssemblyFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -83,6 +86,9 @@ func TestSiteAssemblyFailures(t *testing.T) {
 	}{
 		{"authentication disabled", func(app *application.Application) { app.Config.Auth.Enabled = false }, "requires authentication"},
 		{"accounts absent", func(app *application.Application) { app.Accounts = nil }, "account storage"},
+		{"registration without verification", func(app *application.Application) {
+			app.Config.Auth.RegistrationEnabled = true
+		}, "auth.registerRequiresVerification"},
 		{"rendering selected", func(app *application.Application) {
 			if err := app.ContentManager.ApplyDefaults("other", func(*contentservice.ContentManagerService) {}); err != nil {
 				t.Fatal(err)

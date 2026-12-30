@@ -1,6 +1,5 @@
 # Copy to config.yaml in this directory. This address becomes the first Admin.
-# Enable multiUser to invite additional users through Users after setup.
-# The application config controls whether email verification is required.
+# The blog requires proof of email ownership for every role.
 adminEmail: admin@example.com
 # Enable invitations. When disabled, Users stays visible while multiple users remain.
 # Existing users keep access. Restart after changing this setting.

@@ -18,7 +18,7 @@ import (
 // adminWritingContext supplies an authenticated account snapshot for operation tests.
 // Content fixtures use persistPost, persistPage, and persistProfile without an actor.
 func adminWritingContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, user.UserContextKey, &user.User{ID: "fixture-admin", Role: "admin"})
+	return context.WithValue(ctx, user.UserContextKey, &user.User{ID: "fixture-admin", Role: "admin", Verified: true})
 }
 
 // savePostFixture lets storage tests supply rendered references without applying

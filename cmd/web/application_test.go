@@ -8,16 +8,17 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/modules/blog"
+	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-// blogConfig loads the shipped templates in an isolated installation. Mail is
-// disabled so the command's wiring can be exercised without an SMTP server.
+// blogConfig loads the shipped templates in an isolated installation.
 func blogConfig(t *testing.T) config.Config {
 	t.Helper()
 	for _, entry := range os.Environ() {
@@ -52,9 +53,14 @@ func blogConfig(t *testing.T) config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Auth.RegisterRequiresVerification = false
-	cfg.Mail = config.MailConfig{}
 	return cfg
+}
+
+type testMailbox struct{ body string }
+
+func (m *testMailbox) Send(_ context.Context, message messaging.MailMessage) error {
+	m.body = message.Body
+	return nil
 }
 
 // TestDefaultApplication verifies the command's actual composition, rather than
@@ -70,6 +76,13 @@ func TestDefaultApplication(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	// Keep startup validation, but capture the verification email without SMTP.
+	inbox := &testMailbox{}
+	mail, err := messaging.NewMailClientWithSender(cfg.Mail.FromAddress, inbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*app.Mail = *mail
 	cookies := make(map[string]*http.Cookie)
 	request := func(method, path string, values url.Values, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -113,6 +126,12 @@ func TestDefaultApplication(t *testing.T) {
 	}
 	credentials.Set("email", "admin@example.com")
 	request("POST", "/register", credentials, http.StatusSeeOther)
+	link := regexp.MustCompile(`/auth/verify\?[^"< ]+`).FindString(inbox.body)
+	u, err := url.Parse(link)
+	if err != nil || u.Query().Get("token") == "" {
+		t.Fatalf("missing verification link: %v", err)
+	}
+	request("POST", "/auth/verify", u.Query(), http.StatusSeeOther)
 	w = request("GET", "/", nil, http.StatusOK)
 	for _, want := range []string{"My Blog", "No posts yet."} {
 		if !strings.Contains(w.Body.String(), want) {
@@ -142,6 +161,20 @@ func TestDefaultApplication(t *testing.T) {
 	}
 	for _, path := range []string{"/contact", "/test-email", "/session-example"} {
 		request("POST", path, url.Values{}, http.StatusNotFound)
+	}
+}
+
+func TestBlogEmailRegistrationRequiresMail(t *testing.T) {
+	cfg := blogConfig(t)
+	cfg.Auth.RegisterRequiresVerification = false
+	cfg.Mail = config.MailConfig{}
+	app, err := newApplication(t.Context(), cfg, &blog.Site{})
+	if err == nil {
+		app.Shutdown()
+		t.Fatal("started email registration without a way to verify addresses")
+	}
+	if !errors.Is(err, messaging.ErrMailUnavailable) {
+		t.Fatal(err)
 	}
 }
 

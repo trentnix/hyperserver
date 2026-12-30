@@ -25,39 +25,30 @@ func usersHarness(t *testing.T) *harness {
 	return h
 }
 
-func TestReinviteWithoutRequiredVerification(t *testing.T) {
-	cfg := harnessConfig(t, 10)
-	cfg.Auth.RegisterRequiresVerification = false
-	h := startHarness(t, cfg)
-	if err := h.blog.access.setup.finish(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	requireStatus(t, h.request("POST", "/register", credentials("trentnix@gmail.com"), false), http.StatusSeeOther)
-	h.login(t)
+func TestReinvitePendingPoster(t *testing.T) {
+	h := usersHarness(t)
+	const email = "writer@example.test"
 	adminCookies := h.cookies
-	inviteUserForTest(t, h, "writer@example.test", "poster")
+	inviteUserForTest(t, h, email, "poster")
 	h.cookies = make(map[string]*http.Cookie)
-	requireStatus(t, h.request("POST", "/register", credentials("writer@example.test"), false), http.StatusSeeOther)
-	requireStatus(t, h.request("POST", "/login", credentials("writer@example.test"), false), http.StatusSeeOther)
-	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusOK)
-	writer, err := h.app.Accounts.GetByEmail(t.Context(), "writer@example.test")
+	requireStatus(t, h.request("POST", "/register", credentials(email), false), http.StatusSeeOther)
+	writer, err := h.app.Accounts.GetByEmail(t.Context(), email)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.cookies = adminCookies
 	requireStatus(t, h.request("POST", "/users/"+writer.ID+"/remove", url.Values{"version": {strconv.FormatInt(writer.SessionVersion, 10)}}, false), http.StatusSeeOther)
-	inviteUserForTest(t, h, writer.Email, "poster")
+	link := inviteUserForTest(t, h, email, "poster")
 	h.cookies = make(map[string]*http.Cookie)
-	response := h.request("POST", "/login", credentials(writer.Email), false)
+	response := h.request("POST", "/login", credentials(email), false)
 	requireStatus(t, response, http.StatusSeeOther)
-	if response.Header().Get("Location") == "/auth/request/verify" {
-		t.Fatal("reinvitation enabled verification")
+	if response.Header().Get("Location") != "/auth/request/verify" {
+		t.Fatal("reinvitation accepted a password without proof of email ownership")
 	}
+	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusForbidden)
+	requireStatus(t, h.request("GET", link, nil, false), http.StatusSeeOther)
+	requireStatus(t, h.request("POST", "/invite/accept", nil, false), http.StatusSeeOther)
 	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusOK)
-	writer, err = h.app.Accounts.GetByEmail(t.Context(), writer.Email)
-	if err != nil || writer.Invited || writer.Verified || writer.VerificationRequired {
-		t.Fatal("acceptance changed verification policy or claimed email proof", err)
-	}
 }
 
 func TestPosterSearchDoesNotLoadOtherAuthors(t *testing.T) {
@@ -149,27 +140,23 @@ func TestInvitationRegistrationHTTP(t *testing.T) {
 	}
 }
 
-func TestInvitationWithoutRequiredVerification(t *testing.T) {
-	cfg := harnessConfig(t, 10)
-	cfg.Auth.RegisterRequiresVerification = false
-	h := startHarness(t, cfg)
-	if err := h.blog.access.setup.finish(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	requireStatus(t, h.request("POST", "/register", credentials("trentnix@gmail.com"), false), http.StatusSeeOther)
-	h.login(t)
+func TestInvitationRequiresProofWithoutLink(t *testing.T) {
+	h := usersHarness(t)
 	link := inviteUserForTest(t, h, "writer@example.test", "poster")
 	h.cookies = make(map[string]*http.Cookie)
-	before := len(h.mail.messages)
-	requireStatus(t, h.request("POST", "/register", credentials("writer@example.test"), false), http.StatusSeeOther)
-	if len(h.mail.messages) != before {
-		t.Fatal("registration sent an unnecessary verification email")
+	h.mail.messages = nil
+	response := h.request("POST", "/register", credentials("writer@example.test"), true)
+	requireStatus(t, response, http.StatusOK)
+	if response.Header().Get("HX-Redirect") != loginURL || len(h.mail.messages) != 1 {
+		t.Fatal("registration must send verification and redirect to login")
 	}
 	u, err := h.app.Accounts.GetByEmail(t.Context(), "writer@example.test")
-	if err != nil || u.Invited || u.VerificationRequired || u.Verified || u.Role != "poster" {
-		t.Fatalf("registration without verification: %+v %v", u, err)
+	if err != nil || !u.Invited || !u.NeedsVerification() || u.Role != "poster" {
+		t.Fatal("registration must leave the invitation pending", err)
 	}
 	requireStatus(t, h.request("POST", "/login", credentials(u.Email), false), http.StatusSeeOther)
+	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusForbidden)
+	h.verify(t)
 	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusOK)
 	requireStatus(t, h.request("GET", link, nil, false), http.StatusBadRequest)
 }

@@ -22,51 +22,65 @@ func (healthMail) Send(context.Context, messaging.MailMessage) error { return ni
 func (healthMail) CheckHealth(context.Context) error                 { return errors.New("private SMTP failure") }
 
 func TestCommandHealthDuringSetupAndShutdown(t *testing.T) {
-	cfg := blogConfig(t)
-	site := &blog.Site{}
-	app, err := newApplication(t.Context(), cfg, site)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { app.Shutdown() })
-	app.Mail, err = messaging.NewMailClientWithSender("test@example.invalid", healthMail{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, required := range []bool{false, true} {
-		app.Config.Auth.RegisterRequiresVerification = required
-		ctx, cancel := context.WithCancel(t.Context())
-		s, err := newHTTPServer(ctx, app, site)
-		if err != nil {
+	for _, tc := range []struct {
+		name                        string
+		registration, email, google bool
+		wantReady                   int
+	}{
+		{"registration closed", false, true, false, http.StatusNoContent},
+		{"email", true, true, false, http.StatusServiceUnavailable},
+		{"Google only", true, false, true, http.StatusNoContent},
+		{"email and Google", true, true, true, http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := blogConfig(t)
+			cfg.Auth.RegistrationEnabled = tc.registration
+			if !tc.email {
+				cfg.Auth.Services["email"]["enabled"] = "false"
+			}
+			if tc.google {
+				cfg.Auth.Services["google"] = map[string]string{"enabled": "true", "clientID": "test-client", "clientSecret": "test-secret"}
+			}
+			site := &blog.Site{}
+			app, err := newApplication(t.Context(), cfg, site)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { app.Shutdown() })
+			app.Mail, err = messaging.NewMailClientWithSender("test@example.invalid", healthMail{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			s, err := newHTTPServer(ctx, app, site)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(path string, status int) {
+				t.Helper()
+				r := httptest.NewRequest(http.MethodGet, path, nil)
+				w := httptest.NewRecorder()
+				s.Handler.ServeHTTP(w, r)
+				if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
+					t.Fatalf("%s: %d %v", path, w.Code, w.Header())
+				}
+				if strings.Contains(w.Body.String(), "private SMTP failure") {
+					t.Fatal("probe exposed private error")
+				}
+			}
+			check("/health/live", http.StatusNoContent)
+			check("/health/ready", tc.wantReady)
 			cancel()
-			t.Fatal(err)
-		}
-		check := func(path string, status int) {
-			t.Helper()
-			r := httptest.NewRequest(http.MethodGet, path, nil)
-			w := httptest.NewRecorder()
-			s.Handler.ServeHTTP(w, r)
-			if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
-				t.Fatalf("%s: %d %v", path, w.Code, w.Header())
-			}
-			if strings.Contains(w.Body.String(), "private SMTP failure") {
-				t.Fatal("probe exposed private error")
-			}
-		}
-		check("/health/live", http.StatusNoContent)
-		status := http.StatusNoContent
-		if required {
-			status = http.StatusServiceUnavailable
-		}
-		check("/health/ready", status)
-		cancel()
-		check("/health/ready", http.StatusServiceUnavailable)
-		check("/health/live", http.StatusNoContent)
+			check("/health/ready", http.StatusServiceUnavailable)
+			check("/health/live", http.StatusNoContent)
+		})
 	}
 }
 
 func TestCommandReadinessWhenOnlyBlogContentFails(t *testing.T) {
 	cfg := blogConfig(t)
+	cfg.Auth.RegistrationEnabled = false
 	// WAL permits readers during an exclusive transaction. Use rollback
 	// journaling to also exercise the failure path when reads are blocked.
 	path := "modules/blog/config.yaml"

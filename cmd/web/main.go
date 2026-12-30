@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/trentnix/hyperserver/auth"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/maintenance"
 	"github.com/trentnix/hyperserver/modules/blog"
@@ -62,8 +63,13 @@ func run(ctx context.Context) error {
 }
 
 func newHTTPServer(ctx context.Context, app *application.Application, site *blog.Site) (*http.Server, error) {
+	email := auth.GetAuthConfigOptions(app.Config, "email")
+	emailEnabled, err := config.ProviderEnabled("auth.services.email.enabled", email["enabled"])
+	if err != nil {
+		return nil, err
+	}
 	checks := []health.Check{{Name: "blog content", Run: site.CheckHealth}}
-	if app.Config.Auth.RegistrationEnabled && app.Config.Auth.RegisterRequiresVerification && app.Mail != nil {
+	if app.Config.Auth.RegistrationEnabled && emailEnabled {
 		checks = append(checks, health.Check{Name: "mail", Run: app.Mail.CheckHealth})
 	}
 	handler, err := app.HealthHandler(ctx, 2*time.Second, checks...)

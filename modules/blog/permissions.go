@@ -35,7 +35,7 @@ func (m *module) authorizeAdminWrite(ctx context.Context) error {
 // request. Access changes take effect on the next request. User-management
 // mutations also recheck authority inside their write transaction.
 func (a *Access) Role(ctx context.Context, account *user.User) (role, error) {
-	if a == nil || account == nil || account.ID == "" || account.Invited || account.NeedsVerification() {
+	if a == nil || account == nil || account.ID == "" || account.Invited || !account.Verified {
 		return "", nil
 	}
 	// Registration creates credentials. Initial setup assigns the first role.
@@ -49,7 +49,7 @@ func (a *Access) Role(ctx context.Context, account *user.User) (role, error) {
 			return "", err
 		}
 		*account = *current
-		if account.Invited || account.NeedsVerification() {
+		if account.Invited || !account.Verified {
 			return "", nil
 		}
 	}

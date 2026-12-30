@@ -342,14 +342,14 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	if err != nil {
 		return err
 	}
-	if err := m.administration.InitializeRole(ctx, setupEmail, string(roleAdmin)); err != nil {
-		return err
-	}
 	account, err := m.accounts.GetByEmail(ctx, setupEmail)
 	if err != nil && !errors.Is(err, user.ErrUserNotFound) {
 		return fmt.Errorf("load blog setup: %w", err)
 	}
-	if account != nil {
+	if account != nil && account.Verified {
+		if err := m.administration.InitializeRole(ctx, setupEmail, string(roleAdmin)); err != nil {
+			return err
+		}
 		if err := store.assignUnownedContent(ctx, account.ID); err != nil {
 			return fmt.Errorf("assign blog ownership: %w", err)
 		}

@@ -279,6 +279,10 @@ func TestSetupLifecycle(t *testing.T) {
 	h = startHarness(t, cfg)
 	h.mail = mail // Retain the verification message sent before the restart.
 	redirect(h, "/posts", loginURL)
+	account, err := h.app.Accounts.GetByEmail(t.Context(), "trentnix@gmail.com")
+	if err != nil || account.Role != "" {
+		t.Fatal("restart granted an unverified administrator access", err)
+	}
 	h.verify(t)
 	// Verification opens public content before the first login.
 	requireStatus(t, h.request("GET", "/posts", nil, false), http.StatusOK)
@@ -318,25 +322,6 @@ func TestSetupLifecycle(t *testing.T) {
 	if strings.Contains(h.request("GET", loginURL, nil, false).Body.String(), "setup-panel") {
 		t.Fatal("completed setup still shows wizard")
 	}
-}
-
-// TestSetupWithoutVerification respects the configured registration policy.
-func TestSetupWithoutVerification(t *testing.T) {
-	cfg := harnessConfig(t, 10)
-	cfg.Auth.RegisterRequiresVerification = false
-	h := startHarness(t, cfg)
-	requireStatus(t, h.request("POST", "/register", credentials("trentnix@gmail.com"), false), http.StatusSeeOther)
-	if len(h.mail.messages) != 0 {
-		t.Fatal("sent verification despite disabled policy")
-	}
-	requireStatus(t, h.request("GET", "/posts", nil, false), http.StatusOK)
-	requireStatus(t, h.request("GET", "/", nil, false), http.StatusOK)
-	h.login(t)
-	w := h.request("GET", authReturnURL, nil, false)
-	if w.Header().Get("Location") != "/profile" {
-		t.Fatalf("first login redirect: %v", w.Header())
-	}
-	requireStatus(t, h.request("GET", "/profile", nil, false), http.StatusOK)
 }
 
 // TestSetupFailures leaves onboarding pending when required operations fail.

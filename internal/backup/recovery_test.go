@@ -45,6 +45,7 @@ func recoveryApp(t *testing.T, cfg config.Config) (*application.Application, fun
 		t.Fatal(err)
 	}
 	site := &blog.Site{}
+	cfg.Auth.RegisterRequiresVerification = true
 	app, err := application.New(t.Context(), cfg, application.Options{
 		AccountProviders:      configured.AccountProviders(cfg),
 		SessionProviders:      configured.SessionProviders(cfg),

@@ -27,7 +27,6 @@ http:
 auth:
   enabled: true
   registrationEnabled: true
-  registerRequiresVerification: true
   verificationTokenExpiration: 24h
   resetTokenExpiration: 1h
   resetMinimumResponseTime: 2s

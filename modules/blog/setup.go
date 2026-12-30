@@ -40,7 +40,7 @@ func newSetupState(ctx context.Context, store setupRepository, accounts user.Acc
 		if err != nil && !errors.Is(err, user.ErrUserNotFound) {
 			return nil, err
 		}
-		complete = account != nil && !account.NeedsVerification()
+		complete = account != nil && account.Verified
 		if err := store.initializeSetup(ctx, email, complete); err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (m *module) requireSetup(next http.HandlerFunc) http.HandlerFunc {
 			m.setupError(w, r, "Setup is temporarily unavailable. Please try again.", err)
 			return
 		}
-		if account.NeedsVerification() {
+		if !account.Verified {
 			target := loginURL
 			if user.GetUserFromContext(r.Context()) != nil {
 				target = "/auth/request/verify"

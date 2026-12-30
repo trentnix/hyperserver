@@ -27,7 +27,6 @@ auth:
     options:
       connection: /data/hyperserver.db?_journal=WAL&_timeout=1000&_fk=true
   registrationEnabled: true
-  registerRequiresVerification: true
   verificationTokenExpiration: 24h
   resetTokenExpiration: 1h
   resetMinimumResponseTime: 2s

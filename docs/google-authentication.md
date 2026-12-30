@@ -50,7 +50,7 @@ Matching email addresses never link accounts automatically. A Google identity ca
 
 ## First-time setup
 
-Enable `auth.registrationEnabled` for Google registration. Initial setup accepts only `adminEmail`. Later, invited addresses can register. Google creates a verified local account, signs in, and opens Site Profile. Email registration requires a separate login and any configured verification unless a valid invitation proves the address.
+Enable `auth.registrationEnabled` for Google registration. Initial setup accepts only `adminEmail`. Later, invited addresses can register. Google creates a verified local account and signs in immediately. The first Admin lands on Site Profile. Email registration requires a separate login and email verification unless a valid invitation link proves the address.
 
 Google registration accepts Gmail addresses and Google Workspace addresses identified by Google's verified hosted-domain claim. For other addresses attached to Google accounts, register and verify through email first, then connect Google. Google's `email_verified` claim alone does not establish current ownership of those third-party addresses.
 

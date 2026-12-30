@@ -19,6 +19,8 @@ func newApplication(ctx context.Context, cfg config.Config, site *blog.Site) (*a
 	if cfg.HTTP.ListenHost == "" || cfg.HTTP.Port == 0 {
 		return nil, errors.New("configure http.listenHost and a nonzero http.port")
 	}
+	// Blog roles require proof of email ownership.
+	cfg.Auth.RegisterRequiresVerification = true
 	return application.New(ctx, cfg, application.Options{
 		AccountProviders:      configured.AccountProviders(cfg),
 		SessionProviders:      configured.SessionProviders(cfg),

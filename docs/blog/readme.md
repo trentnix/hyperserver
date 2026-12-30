@@ -11,7 +11,9 @@ cp config-template.yaml config.yaml
 cp modules/blog/config-template.yaml modules/blog/config.yaml
 ```
 
-Set `adminEmail` in `modules/blog/config.yaml`. That address must register first and becomes the first Admin. The supplied email configuration requires verification before administrative access. [Google authentication](../google-authentication.md) can run alongside email or on its own. Connect existing administrators to Google before disabling their previous login method.
+Set `adminEmail` in `modules/blog/config.yaml`. The owner of that address must register first and becomes the first Admin. The blog requires proof of email ownership for every role.
+
+If you enable email registration, configure mail delivery. [Google authentication](../google-authentication.md) can run alongside email or on its own. Connect existing administrators to Google before disabling their previous login method.
 
 For local email authentication, start Mailpit in one terminal. The test credentials and both ports are for loopback use only. If you use Google alone, skip Mailpit.
 
@@ -22,7 +24,7 @@ docker run --rm --name blog-mailpit \
   axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
 ```
 
-In another terminal, run `go run ./cmd/web` from the repository root. Open <http://127.0.0.1:8080/> and register as the configured administrator. If email verification is required, open the verification link in [Mailpit](http://127.0.0.1:8025), then sign in. Google registration signs in immediately.
+In another terminal, run `go run ./cmd/web` from the repository root. Open <http://127.0.0.1:8080/> and register as the configured administrator. For email registration, open the verification link in [Mailpit](http://127.0.0.1:8025), then sign in. Google registration signs in immediately.
 
 First sign-in opens **Site Profile**. Add your name and bio, then save. To add About or Projects, create them through **Pages**. Stop with Ctrl+C. Restart after changing configuration. Keep registration enabled until the administrator is set up. You can then disable it unless you need invitations.
 
@@ -37,7 +39,7 @@ Set `multiUser: true` in the blog configuration and restart to enable invitation
 
 Edits and restores preserve post ownership. Posters cannot manage other authors' posts, pages, profile settings, the shared media library, or users.
 
-Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. A valid link proves email ownership during registration. If the link expires or is not used, the recipient can still register at the invited address and complete required verification. Resending replaces the link. Canceling removes the invitation and access.
+Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. A valid invitation link proves email ownership. Without a valid link, the recipient must verify the invited address by email or through Google. Resending replaces the link. Canceling removes the invitation and access.
 
 Role changes and access removal invalidate sessions. Removal preserves credentials, posts, and uploads so an Admin can invite the address again. Admins cannot remove themselves or demote the last active Admin. Changing `adminEmail` after setup grants no new access or ownership.
 
