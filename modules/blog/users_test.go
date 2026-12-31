@@ -258,20 +258,54 @@ func TestInvitedExternalRegistration(t *testing.T) {
 	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusOK)
 }
 
+func TestInvitationFormReplacesPendingInvitation(t *testing.T) {
+	h := usersHarness(t)
+	const email = "writer@example.test"
+	original := inviteUserForTest(t, h, email, "poster")
+	for _, hx := range []bool{false, true} {
+		page := h.request("GET", "/users/add", nil, hx)
+		requireStatus(t, page, http.StatusOK)
+		if !strings.Contains(page.Body.String(), "Inviting the same address again invalidates the previous link") {
+			t.Errorf("missing replacement warning before submission (HTMX=%t)", hx)
+		}
+	}
+
+	h.mail.err = errors.New("mail unavailable")
+	values := url.Values{"email": {email}, "role": {"poster"}}
+	requireStatus(t, h.request("POST", "/users", values, false), http.StatusBadGateway)
+	h.cookies = make(map[string]*http.Cookie)
+	requireStatus(t, h.request("GET", original, nil, false), http.StatusBadRequest)
+}
+
 func TestInvitationDeliveryFailureAndResend(t *testing.T) {
 	h := usersHarness(t)
 	h.mail.err = errors.New("mail unavailable")
-	w := h.request("POST", "/users", url.Values{"email": {"writer@example.test"}, "role": {"poster"}}, false)
-	requireStatus(t, w, http.StatusBadGateway)
-	if !strings.Contains(w.Body.String(), "could not be sent") || !strings.Contains(w.Body.String(), "Resend invitation") {
-		t.Fatal("failed delivery lacks recovery", w.Body.String())
+	checkUnconfirmed := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		requireStatus(t, w, http.StatusBadGateway)
+		body := w.Body.String()
+		for _, want := range []string{"Invitation saved", "could not confirm", "Check with the recipient before resending", "Resend invitation", "Resending invalidates the previous link"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing invitation guidance %q", want)
+			}
+		}
+		if strings.Contains(body, "mail unavailable") || strings.Contains(body, "could not be sent") {
+			t.Fatal("response disclosed a private error or claimed rejection")
+		}
 	}
+	checkUnconfirmed(h.request("POST", "/users", url.Values{"email": {"writer@example.test"}, "role": {"poster"}}, false))
 	u, err := h.app.Accounts.GetByEmail(t.Context(), "writer@example.test")
 	if err != nil || !u.Invited {
 		t.Fatalf("pending invitation missing: %+v %v", u, err)
 	}
-	h.mail.err = nil
 	values := url.Values{"version": {strconv.FormatInt(u.SessionVersion, 10)}}
+	checkUnconfirmed(h.request("POST", "/users/"+u.ID+"/invite", values, true))
+	u, err = h.app.Accounts.GetByID(t.Context(), u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.mail.err = nil
+	values.Set("version", strconv.FormatInt(u.SessionVersion, 10))
 	requireStatus(t, h.request("POST", "/users/"+u.ID+"/invite", values, false), http.StatusSeeOther)
 	requireStatus(t, h.request("POST", "/users/"+u.ID+"/invite", values, false), http.StatusConflict)
 	u, _ = h.app.Accounts.GetByID(t.Context(), u.ID)

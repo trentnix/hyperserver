@@ -41,11 +41,17 @@
     <input type="hidden" name="version" value="{{ .Data.SessionVersion }}">
     {{ if not .Data.ID }}<label for="user-email">Email</label><input id="user-email" name="email" type="email" value="{{ .Data.Email }}" required{{ if eq .Data.ErrorFields "email" }} aria-invalid="true"{{ end }}>{{ end }}
     {{ template "blog.userRoles" .Data }}
-    {{ if not .Data.ID }}<p class="form-hint">The invitation link expires after {{ .Data.InvitationLifetime }}. You can resend or cancel it from Users.</p>{{ end }}
+    {{ if not .Data.ID }}<p class="form-hint">The link expires after {{ .Data.InvitationLifetime }}. Inviting the same address again invalidates the previous link, even if the new email never arrives. You can resend or cancel invitations from Users.</p>{{ end }}
     <div class="form-actions"><button type="submit"{{ if .Data.LastAdmin }} disabled aria-describedby="last-admin-help"{{ end }}>{{ if .Data.ID }}Save changes{{ else }}Send invitation{{ end }}</button><a class="button-secondary" href="/users">Cancel</a></div>
   </form>
   {{ if and .Data.ID (ne .Data.ID .Data.CurrentID) (not .Data.LastAdmin) }}<div class="user-access-actions">
-    {{ if and .Data.Invited .Data.AllowInvitations }}<form method="post" action="/users/{{ .Data.ID }}/invite"><input type="hidden" name="version" value="{{ .Data.SessionVersion }}"><button class="button-secondary">Resend invitation</button></form>{{ end }}
+    {{ if and .Data.Invited .Data.AllowInvitations }}
+    <form method="post" action="/users/{{ .Data.ID }}/invite">
+      <input type="hidden" name="version" value="{{ .Data.SessionVersion }}">
+      <button class="button-secondary" aria-describedby="resend-help">Resend invitation</button>
+      <p class="form-hint" id="resend-help">Resending invalidates the previous link, even if the new email never arrives.</p>
+    </form>
+    {{ end }}
     <a class="user-remove-link" href="/users/{{ .Data.ID }}/remove">{{ if .Data.Invited }}Cancel invitation{{ else }}Remove user{{ end }}</a><p class="form-hint">Removing access keeps their posts on the site.</p>
   </div>{{ end }}
 </section>

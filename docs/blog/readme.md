@@ -39,7 +39,9 @@ Set `multiUser: true` in the blog configuration and restart to enable invitation
 
 Edits and restores preserve post ownership. Posters cannot manage other authors' posts, pages, profile settings, the shared media library, or users.
 
-Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. A valid invitation link proves email ownership. Without a valid link, the recipient must verify the invited address by email or through Google. Resending replaces the link. Canceling removes the invitation and access.
+Invitations require mail and `auth.registrationEnabled: true`. `inviteExpiration` defaults to `168h`. A valid invitation link proves email ownership. Without a valid link, the recipient must verify the invited address by email or through Google. Canceling removes the invitation and access.
+
+If the mail server’s acceptance is uncertain, check with the recipient before resending. Both **Resend invitation** and **Invite user** with the same address invalidate the previous link when the replacement is saved, even if the new email never arrives.
 
 Role changes and access removal invalidate sessions. Removal preserves credentials, posts, and uploads so an Admin can invite the address again. Admins cannot remove themselves or demote the last active Admin. Changing `adminEmail` after setup grants no new access or ownership.
 

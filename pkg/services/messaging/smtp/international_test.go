@@ -143,7 +143,7 @@ func TestSMTPInternationalDelivery(t *testing.T) {
 	}
 }
 
-func TestSMTPInternationalDeliveryRejections(t *testing.T) {
+func TestSMTPInternationalDeliveryResponses(t *testing.T) {
 	for _, stage := range []string{"mail", "recipient", "data", "body", "quit"} {
 		t.Run(stage, func(t *testing.T) {
 			exchange := &smtpTestExchange{
@@ -153,6 +153,12 @@ func TestSMTPInternationalDeliveryRejections(t *testing.T) {
 			client, done := smtpTestClient(t, exchange.serve)
 			err := client.Compose().To(exchange.to).Body("<p>歡迎！</p>").Send(t.Context())
 			<-done
+			if stage == "quit" {
+				if err != nil {
+					t.Fatalf("QUIT changed accepted delivery: %v", err)
+				}
+				return
+			}
 			var smtpError *textproto.Error
 			if !errors.As(err, &smtpError) || smtpError.Code != 550 {
 				t.Fatalf("error=%v, want SMTP 550", err)

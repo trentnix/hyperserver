@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"mime"
 	"mime/quotedprintable"
@@ -210,16 +209,14 @@ func (m *Sender) Send(ctx context.Context, email messaging.MailMessage) (err err
 		return err
 	}
 
-	// A later error does not prove the message was rejected. Do not retry here.
+	// Closing DATA confirmed acceptance. QUIT only closes the connection.
+	l := logger.Get(ctx)
+	if l == nil {
+		l = slog.Default()
+	}
 	if err := client.Quit(); err != nil {
-		return err
+		l.WarnContext(ctx, "SMTP QUIT failed after message acceptance", "error", err)
 	}
-
-	if ctxLogger := logger.Get(ctx); ctxLogger != nil {
-		ctxLogger.InfoContext(ctx, "Sent email", slog.Any("to", email.To))
-	} else {
-		log.Printf("Sent email to=%s", email.To)
-	}
-
+	l.InfoContext(ctx, "SMTP server accepted email", "to", email.To)
 	return nil
 }

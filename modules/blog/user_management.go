@@ -179,7 +179,7 @@ func (m *module) inviteUser(w http.ResponseWriter, r *http.Request, data userPag
 	body := "<p>You've been invited to " + html.EscapeString(m.profile.Current().Name) + ".</p><p><a href=\"" + html.EscapeString(link.String()) + "\">Accept invitation</a></p><p>Use " + html.EscapeString(data.Email) + " to register or sign in. This link expires " + token.ExpiresAt.UTC().Format("January 2, 2006 at 15:04 UTC") + ".</p>"
 	if err := m.mail.Compose().To(data.Email).Subject("Invitation to " + m.profile.Current().Name).Body(body).Send(r.Context()); err != nil {
 		logger.LogRequestError(r, err)
-		data.Error = "The invitation was saved, but its email could not be sent. Use Resend invitation to try again."
+		data.Error = "Invitation saved. We could not confirm that the mail server accepted it. Check with the recipient before resending."
 		m.renderUsers(w, r, "userEditor", data, http.StatusBadGateway)
 		return
 	}

@@ -140,7 +140,7 @@ Startup contexts must not be retained for request I/O. Cancellation cannot inter
 
 SMTP construction performs no I/O. Consumers requiring mail must call `ValidateConfig`. Add `health.Check{Name: "mail", Run: app.Mail.CheckHealth}` if SMTP connectivity must affect readiness. This probe checks a TCP connection, not TLS, authentication, or delivery.
 
-Internationalized domains use IDNA. Non-ASCII mailboxes require SMTPUTF8 and 8BITMIME. Successful sending means server acceptance, not inbox delivery.
+Internationalized domains use IDNA. Non-ASCII mailboxes require SMTPUTF8 and 8BITMIME. A successful send confirms server acceptance. Inbox delivery can still fail. Once the SMTP server accepts the message, a failed `QUIT` produces a warning and the send succeeds. If the connection drops before confirmation, the server may already have accepted the message. Avoid automatic retries.
 
 ## Explicit setup
 

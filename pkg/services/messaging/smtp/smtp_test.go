@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/big"
 	"mime"
 	"mime/quotedprintable"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 )
 
@@ -217,7 +219,7 @@ func TestSMTPDeliveryAndRejections(t *testing.T) {
 		stage string
 		code  int
 	}{
-		{"", 0}, {"auth", 535}, {"mail", 550}, {"recipient", 550}, {"data", 554}, {"body", 554}, {"quit", 421},
+		{"", 0}, {"auth", 535}, {"mail", 550}, {"recipient", 550}, {"data", 554}, {"body", 554},
 	} {
 		t.Run("reject="+tc.stage, func(t *testing.T) {
 			exchange := &smtpTestExchange{failStage: tc.stage, failCode: tc.code}
@@ -253,6 +255,21 @@ func TestSMTPDeliveryAndRejections(t *testing.T) {
 				t.Fatalf("body=%q, error=%v", body, err)
 			}
 		})
+	}
+}
+
+func TestSMTPQuitFailureAfterAcceptance(t *testing.T) {
+	exchange := &smtpTestExchange{failStage: "quit", failCode: 421}
+	client, done := smtpTestClient(t, exchange.serve)
+	var logs strings.Builder
+	ctx := logger.Set(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+	err := client.Compose().To("to@example.invalid").Body("Hello").Send(ctx)
+	<-done
+	if err != nil || exchange.message == "" {
+		t.Fatalf("accepted message reported as failed: %v", err)
+	}
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "QUIT") {
+		t.Fatalf("missing cleanup warning: %s", logs.String())
 	}
 }
 
@@ -332,6 +349,9 @@ func TestSMTPInterruptsBlockedOperations(t *testing.T) {
 					defer deadlineCancel()
 				case "cancellation":
 					want = context.Canceled
+				}
+				if stage == "quit" {
+					want = nil // The server has already accepted DATA.
 				}
 				start := time.Now()
 				err := client.Compose().To("to@example.invalid").Body("Hello").Send(ctx)
