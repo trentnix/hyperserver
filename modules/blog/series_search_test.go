@@ -174,6 +174,45 @@ func TestSeriesSelectionCapacity(t *testing.T) {
 	requireStatus(t, h.request("GET", "/post/series/"+last.ID, nil, false), http.StatusOK)
 }
 
+func readSeriesSelection(t *testing.T, body string) (string, int64, string) {
+	t.Helper()
+	nodes := xhtml.NewTokenizer(strings.NewReader(body))
+	if nodes.Next() != xhtml.StartTagToken {
+		t.Fatal("missing series selection template")
+	}
+	root := nodes.Token()
+	if root.Data != "template" {
+		t.Fatalf("expected series selection template, got %s", root.Data)
+	}
+	attrs := make(map[string]string)
+	for _, attr := range root.Attr {
+		attrs[attr.Key] = attr.Val
+	}
+	for _, key := range []string{"data-series-selection-response", "data-id", "data-version", "data-baseline"} {
+		if _, ok := attrs[key]; !ok {
+			t.Fatalf("series selection template missing %s", key)
+		}
+	}
+	version, err := strconv.ParseInt(attrs["data-version"], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind := nodes.Next(); kind != xhtml.ErrorToken; kind = nodes.Next() {
+		if kind == xhtml.EndTagToken && nodes.Token().Data == "template" {
+			break
+		}
+		if kind == xhtml.StartTagToken && nodes.Token().Data == "textarea" {
+			var source string
+			if nodes.Next() == xhtml.TextToken {
+				source = string(nodes.Text())
+			}
+			return attrs["data-id"], version, source
+		}
+	}
+	t.Fatal("series selection template missing its source")
+	return "", 0, ""
+}
+
 func TestSeriesReloadCurrentMembership(t *testing.T) {
 	h := registeredBrowserHarness(t)
 	h.login(t)
@@ -189,36 +228,7 @@ func TestSeriesReloadCurrentMembership(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.app.Handler.ServeHTTP(w, r)
 		requireStatus(t, w, http.StatusOK)
-		nodes := xhtml.NewTokenizer(w.Body)
-		kind := nodes.Next()
-		markup := nodes.Token()
-		if kind != xhtml.StartTagToken || markup.Data != "template" {
-			t.Fatal("series reload did not return a scoped template")
-		}
-		var id, source string
-		var version int64
-		for _, attr := range markup.Attr {
-			switch attr.Key {
-			case "data-id":
-				id = attr.Val
-			case "data-version":
-				var err error
-				version, err = strconv.ParseInt(attr.Val, 10, 64)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		for kind := nodes.Next(); kind != xhtml.ErrorToken; kind = nodes.Next() {
-			if kind == xhtml.StartTagToken && nodes.Token().Data == "textarea" {
-				if nodes.Next() == xhtml.TextToken {
-					source = string(nodes.Text())
-				}
-				return id, version, source
-			}
-		}
-		t.Fatal("series reload did not return its source")
-		return "", 0, ""
+		return readSeriesSelection(t, w.Body.String())
 	}
 	if id, version, source := read(); id != "" || version != 0 || source != "" {
 		t.Fatal("an unassigned post did not return empty series state")

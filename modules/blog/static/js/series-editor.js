@@ -1,6 +1,6 @@
 import {createPostPicker, pickerFeedback} from './post-picker.js';
 import {jsonComponentValue, registerSourceComparison} from './post-components.js';
-import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
+import {guardPicker, isHTML} from './editor-fragment.js';
 
 const initialized = new WeakSet();
 function initialize(root) {
@@ -194,7 +194,7 @@ function initialize(root) {
     }
 
     const seriesParameters = value => new URLSearchParams(value ? {collection: value} : {});
-    const isSelectionFragment = (type, html) => type?.startsWith('text/html') && html.trimStart().startsWith('<template data-series-selection-response ');
+    const selectionMarker = 'template[data-series-selection-response][data-id][data-version][data-baseline]';
 
     function startLoad(active, reloading) {
       request = active;
@@ -244,13 +244,11 @@ function initialize(root) {
       try {
         const response = await fetch(url, {headers: {Accept: 'text/html'}, signal: active.signal, redirect: 'error'});
         signedOut = response.status === 401;
-        if (response.status === 200) {
-          const html = await response.text();
-          if (!active.signal.aborted && isSelectionFragment(response.headers.get('Content-Type'), html)) {
-            const template = document.createElement('template');
-            template.innerHTML = html;
-            fragment = template.content.firstElementChild;
-          }
+        if (response.status === 200 && isHTML(response)) {
+          const template = document.createElement('template');
+          template.innerHTML = await response.text();
+          const root = template.content.firstElementChild;
+          if (!active.signal.aborted && root?.matches(selectionMarker)) fragment = root;
         }
       } catch { /* Show the same retry message as an unsuccessful HTMX request. */ }
       finally { clearTimeout(timeout); }
@@ -264,15 +262,10 @@ function initialize(root) {
       loaded.replaceChildren();
       startLoad(ctx.request, ctx.sourceEvent.detail.reloading);
     });
-    guardEditorFragment(loader, event => {
-      const {ctx} = event.detail;
-      allowEditorFragment(event, ctx.request === request, (html, code) =>
-        code === 200 && isSelectionFragment(ctx.response.headers.get('Content-Type'), html));
-    });
-    loader.addEventListener('htmx:error', event => event.stopPropagation());
+    guardPicker(loader, loaded, selectionMarker, ctx => ctx.request === request);
     loader.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
       if (ctx.request !== request) return;
-      const fragment = loaded.querySelector('template[data-series-selection-response]');
+      const fragment = loaded.querySelector(selectionMarker);
       fragment?.remove();
       finishLoad(ctx.request, ctx.sourceEvent.detail.reloading, fragment, ctx.response?.status === 401);
     });
@@ -287,16 +280,13 @@ function initialize(root) {
       results.setAttribute('aria-busy', 'true');
       searchStatus.textContent = 'Finding series…';
     });
-    guardEditorFragment(search, event => {
-      allowEditorFragment(event, event.detail.ctx === searchRequest && !searchPanel.hidden,
-        (html, code) => code === 200 && html.startsWith('<template data-series-search-response>'));
-    });
-    search.addEventListener('htmx:error', event => event.stopPropagation());
+    const searchMarker = 'template[data-series-search-response]';
+    guardPicker(search, results, searchMarker, ctx => ctx === searchRequest && !searchPanel.hidden);
     search.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
       if (ctx !== searchRequest) return;
       searchRequest = undefined;
       results.removeAttribute('aria-busy');
-      const marker = results.querySelector('template[data-series-search-response]');
+      const marker = results.querySelector(searchMarker);
       retry.hidden = Boolean(marker);
       marker?.remove();
       const count = results.children.length;

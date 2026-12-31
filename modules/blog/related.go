@@ -79,7 +79,6 @@ type relatedChoice struct {
 
 // Choices expose private content only to writers who can edit it.
 func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	ids := strings.FieldsFunc(r.URL.Query().Get("ids"), func(r rune) bool { return r == ',' })
 	exclude := r.URL.Query().Get("exclude")
@@ -163,7 +162,7 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		result.Choices = append(exact, result.Choices...)
 	}
 	result.Choices = result.Choices[:min(len(result.Choices), 30)]
-	m.renderPostPickerChoices(w, r, result)
+	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, result)
 }
 
 func (m *module) relatedPageChoices(ctx context.Context, admin bool) ([]relatedChoice, error) {

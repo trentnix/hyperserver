@@ -51,6 +51,26 @@ func TestEditorHTMLResponses(t *testing.T) {
 	}
 }
 
+func TestPickerRenderFailure(t *testing.T) {
+	h := registeredBrowserHarness(t)
+	h.login(t)
+	for _, tc := range []struct{ view, path string }{
+		{"postPickerChoices", "/post/related?q=post"},
+		{"seriesSearchResults", "/post/series?q=series"},
+		{"seriesSelection", "/post/series?collection=new"},
+	} {
+		view := h.blog.views[tc.view]
+		delete(h.blog.views, tc.view)
+		w := h.request(http.MethodGet, tc.path, nil, true)
+		h.blog.views[tc.view] = view
+		requireStatus(t, w, http.StatusInternalServerError)
+		if w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") ||
+			strings.TrimSpace(w.Body.String()) != "Unable to check the editor. Try again." {
+			t.Errorf("%s: expected a private plain-text error, got %v %s", tc.path, w.Header(), w.Body)
+		}
+	}
+}
+
 func TestBrowserStaleEditorNavigation(t *testing.T) {
 	browser := os.Getenv("HS_TEST_FIREFOX")
 	if browser == "" {

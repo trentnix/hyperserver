@@ -434,15 +434,17 @@ func TestSeriesJoinAndLeave(t *testing.T) {
 	posts := &countedSeriesPosts{repository: h.blog.posts}
 	h.blog.posts = posts
 	w := h.request("GET", path+"?collection="+value.ID, nil, true)
-	requireStatus(t, w, http.StatusOK)
+	members := readPostPickerChoices(t, w).Selected
+	id, version, _ := readSeriesSelection(t, w.Body.String())
+	if id != value.ID || version != value.Version {
+		t.Fatalf("got series %q version %d, want %q version %d", id, version, value.ID, value.Version)
+	}
 	if posts.reads != 1 {
 		t.Fatalf("series selection read the joining post %d times, want 1", posts.reads)
 	}
-	body := w.Body.String()
-	if !strings.HasPrefix(body, `<template data-series-selection-response data-id="`+value.ID+`"`) ||
-		!strings.Contains(body, `title="First &#34; &amp; &lt;draft&gt;" data-choice-id="`+first.ID+`"`) ||
-		!strings.Contains(body, `title="Second" data-choice-id="`+second.ID+`"`) || w.Header().Get("Cache-Control") != "no-store" {
-		t.Fatal("selection must return the saved members and joining post as escaped, uncached metadata", body)
+	if len(members) != 2 || members[0].ID != first.ID || members[0].Title != first.Title ||
+		members[1].ID != second.ID || members[1].Title != second.Title {
+		t.Fatal("selection must include the saved member and the joining post with their original titles", w.Body)
 	}
 	for _, ids := range [][]string{{first.ID, second.ID}, {second.ID}, {}} {
 		fields := postFields(second, true)

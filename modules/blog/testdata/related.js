@@ -10,6 +10,36 @@
     }
   };
   const set = (input, value) => { input.value = value; input.dispatchEvent(new Event('input', {bubbles: true})); };
+  async function checkPickerSwaps(search, status, source) {
+    const before = source.value;
+    const outside = document.createElement('div');
+    outside.id = 'outside-picker';
+    outside.textContent = 'Keep this';
+    document.body.append(outside);
+    const marker = '<template data-post-picker-metadata></template>';
+    async function reply(html, target) {
+      search.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+        if (target) ctx.target = target;
+        ctx.fetch = async () => new Response(html, {headers: {'Content-Type': 'text/html'}});
+      }, {once: true});
+      let finished = false;
+      search.addEventListener('htmx:finally:request', () => { finished = true; }, {once: true});
+      set(search, 'check response');
+      search.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+      await wait(() => finished);
+      assert(outside.textContent === 'Keep this' && source.value === before, 'Picker response changed another target or the selection.');
+    }
+    await reply(marker + '<div hx-swap-oob="innerHTML:#outside-picker">Unexpected</div>');
+    assert(status.querySelector('button'), 'An out-of-band task must reject the entire picker response.');
+    await reply(marker, outside);
+    assert(status.querySelector('button'), 'A picker must reject swaps aimed at a different target.');
+    const title = document.title;
+    await reply(marker + '<title>Unexpected</title>');
+    assert(status.querySelector('button') && document.title === title, 'Picker results must not change the page title.');
+    await reply('<template class="choices" aria-label="Choices" data-post-picker-metadata></template>');
+    assert(status.textContent === 'No matching posts or pages.', 'Extra attributes before the metadata marker must be accepted.');
+    outside.remove();
+  }
   window.addEventListener('error', event => report('Browser error: ' + event.message));
   try {
     const stage = sessionStorage.getItem('related-stage');
@@ -28,18 +58,21 @@
         const form = restored.closest('form');
         componentRowIn(form, 'related-posts').querySelector('[data-component-edit]').click();
         const search = restored.querySelector('[data-post-picker-search]');
-        const nativeFetch = window.fetch;
-        let signal;
-        window.fetch = (url, options) => new URL(url, location.href).searchParams.get('q') === 'search before leaving' ? new Promise((_, reject) => {
-          signal = options.signal;
-          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once: true});
-        }) : nativeFetch(url, options);
+        let pending, release, finished, triggered;
+        search.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+          pending = ctx;
+          ctx.fetch = () => new Promise(resolve => { release = resolve; });
+        }, {once: true});
+        document.addEventListener('htmx:finally:request', ({detail: {ctx}}) => { if (ctx === pending) finished = true; });
+        document.addEventListener('unexpected-picker-event', () => { triggered = true; });
         search.focus();
         set(search, 'search before leaving');
-        await wait(() => signal);
+        await wait(() => release);
         await htmx.ajax('GET', location.pathname, {target: '#article-content', swap: 'innerHTML'});
-        window.fetch = nativeFetch;
-        assert(!search.isConnected && signal.aborted, 'Removing the editor must cancel its pending picker request.');
+        assert(!search.isConnected && pending.request.signal.aborted, 'Removing the editor must cancel its pending picker request.');
+        release(new Response('', {headers: {'HX-Redirect': '/login', 'HX-Trigger': 'unexpected-picker-event'}}));
+        await wait(() => finished);
+        assert(!triggered && !pending.keepIndicators, 'A late response must not redirect or trigger events.');
       }
       sessionStorage.removeItem('related-stage');
       await report('PASS');
@@ -141,6 +174,7 @@
     assert(rows().length === 3, 'Searching must preserve selected posts.');
     const savedSource = source.value;
     if (innerWidth === 320) {
+      await checkPickerSwaps(search, status, source);
       const nativeFetch = window.fetch;
       let configuredTimeout, attempts = 0, abortReason;
       search.addEventListener('htmx:config:request', event => {

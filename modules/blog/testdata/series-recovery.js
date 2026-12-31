@@ -10,6 +10,23 @@
     }
   };
   const report = message => nativeFetch('/test/result', {method: 'POST', body: message});
+  async function checkIncompleteSelection(form, panel, action) {
+    const fields = ['series', 'seriesID', 'seriesVersion', 'seriesBaseline'];
+    const before = fields.map(name => form.elements[name].value);
+    const metadata = ['data-id="other"', 'data-version="2"', 'data-baseline="other"'];
+    for (const missing of metadata) {
+      const attrs = metadata.filter(attr => attr !== missing).join(' ');
+      const html = `<template data-series-selection-response ${attrs}><textarea>{"title":"Unexpected","posts":[]}</textarea></template>`;
+      window.fetch = async (url, options) => String(url).includes('/post/series/') ?
+        new Response(html, {headers: {'Content-Type': 'text/html'}}) : nativeFetch(url, options);
+      action.click();
+      await wait(() => panel.getAttribute('aria-busy') === 'false');
+      assertStatus(panel, true);
+      assert(action.isConnected && !action.disabled && fields.every((name, i) => form.elements[name].value === before[i]),
+        `A response missing ${missing} must preserve the series draft and allow retry.`);
+    }
+    window.fetch = nativeFetch;
+  }
   const assertStatus = (panel, failed) => {
     const status = panel.querySelector('[data-series-status]');
     const style = getComputedStyle(status);
@@ -42,6 +59,7 @@
       }
       const action = form.querySelector('[data-series-reload-summary]');
       assert(action && title.value === 'Stale series edit', 'A native save must preserve submitted values on the conflict screen.');
+      await checkIncompleteSelection(form, panel, action);
       const before = form.elements.series.value;
       window.fetch = () => Promise.resolve(new Response('<h1>Sign in</h1>', {headers: {'Content-Type': 'text/html'}}));
       action.click();
@@ -215,6 +233,7 @@
         assert(explanation.textContent === 'to replace your unsaved series edits with the current version of the series. Your post edits will be kept.', 'The error action must explain which edits it replaces.');
         assert(action.parentElement === explanation.parentElement && getComputedStyle(explanation).display === 'inline', 'The link, explanation, and reassurance must share one paragraph.');
         assert(action.getBoundingClientRect().height >= 44 && document.documentElement.scrollWidth <= innerWidth + 1, 'The error action must fit a mobile viewport and have a usable touch target.');
+        if ('TEST_MODE' === 'stale') await checkIncompleteSelection(form, panel, action);
       }
       if ('TEST_MODE' === 'stale' || 'TEST_MODE' === 'removed') {
         // A failed reload must preserve both sets of edits and allow retry.

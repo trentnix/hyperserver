@@ -1,5 +1,5 @@
 import {markField} from './forms.js';
-import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
+import {guardPicker} from './editor-fragment.js';
 
 const validID = id => typeof id === 'string' && /^[A-Z2-7]{26}$/.test(id);
 
@@ -201,11 +201,8 @@ export function createPostPicker(section, {
     results.setAttribute('aria-busy', 'true');
     if (suggesting) revealSearchFeedback(status);
   });
-  guardEditorFragment(search, event => {
-    allowEditorFragment(event, event.detail.ctx === request && !section.hidden,
-      (html, code) => code === 200 && html.startsWith('<template data-post-picker-metadata>'));
-  });
-  search.addEventListener('htmx:error', event => event.stopPropagation());
+  const metadataMarker = 'template[data-post-picker-metadata]';
+  guardPicker(search, results, metadataMarker, ctx => ctx === request && !section.hidden);
   search.addEventListener('htmx:finally:request', event => {
     if (event.detail.ctx !== request) return;
     const signedOut = request.response?.status === 401;
@@ -214,7 +211,7 @@ export function createPostPicker(section, {
     results.removeAttribute('aria-busy');
     status.textContent = '';
     if (section.hidden) return;
-    const metadata = results.querySelector('[data-post-picker-metadata]');
+    const metadata = results.querySelector(metadataMarker);
     if (!metadata) {
       if (hadQuery && !suggesting && !signedOut) return;
       const retry = retryTemplate.content.firstElementChild.cloneNode(true);

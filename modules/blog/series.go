@@ -174,7 +174,7 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request, current Po
 			members = append(members, seriesPostChoice(current, now))
 		}
 	}
-	m.writeSeriesPartial(w, r, "seriesSelection", struct {
+	m.writeEditorPartial(w, r, "seriesSelection", http.StatusOK, struct {
 		*seriesEditorData
 		Members []relatedChoice
 	}{data, members})
@@ -201,17 +201,7 @@ func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	m.writeSeriesPartial(w, r, "seriesSearchResults", choices)
-}
-
-func (m *module) writeSeriesPartial(w http.ResponseWriter, r *http.Request, view string, data any) {
-	body, err := m.views[view].RenderFragment(r, data)
-	if err != nil {
-		m.app.ContentManager.HandleError(w, r, "Unable to load the series.", err, http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(body))
+	m.writeEditorPartial(w, r, "seriesSearchResults", http.StatusOK, choices)
 }
 
 func readSeriesUpdate(r *http.Request) (*seriesUpdate, error) {
@@ -331,7 +321,7 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 			result.Choices = append(result.Choices, choice)
 		}
 	}
-	m.renderPostPickerChoices(w, r, result)
+	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, result)
 }
 
 func seriesPostChoice(post Post, now time.Time) relatedChoice {
