@@ -33,7 +33,7 @@ func AddSystemErrorMessage(w http.ResponseWriter, r *http.Request, message strin
 	return addSystemMessage(w, r, messages.NewSystemMessage(message, messages.SystemMessageTypeError))
 }
 
-// GetSystemMessages retrieves console messages and persists their removal, ending an empty session.
+// GetSystemMessages retrieves console messages and persists their removal.
 // A failed removal returns no messages and leaves the request-local category intact.
 func GetSystemMessages(w http.ResponseWriter, r *http.Request) ([]messages.SystemMessage, error) {
 	msgs, err := getMessages(w, r, categorySystemMessage)

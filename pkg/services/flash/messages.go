@@ -2,11 +2,16 @@
 // console messages in sessions. Its HTTP helpers require session management in
 // the request context. Get helpers remove messages immediately. LoadNotifications
 // defers removal until rendering succeeds. HEAD requests do not retrieve messages.
+// SQLite retains empty message sessions until expiration so overlapping requests
+// can keep using the same cookie. Cookie-only stores expire empty sessions.
 package flash
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -38,12 +43,60 @@ func ValidateSessionManager(manager *session.SessionManager) error {
 	return nil
 }
 
-// newMessage creates a new instance of a Message
-func newMessage(message string, messageType string) messages.SessionMessage {
-	return messages.SessionMessage{
-		Message: message,
-		Type:    messageType,
+// All categories share one session, so every writer must use the same
+// atomic update when available.
+type storedMessageUpdater interface {
+	UpdateExisting(context.Context, *session.Session, func(*session.Session) (bool, error)) error
+}
+
+type queuedMessage struct {
+	messages.SessionMessage
+	// Distinguish a later identical notification from one already consumed.
+	ID string `json:"id,omitempty"`
+}
+
+// updateCategory applies a change to the latest queue. New sessions and
+// cookie stores have only the request's copy.
+func updateCategory(w http.ResponseWriter, r *http.Request, s *session.Session, category string, change func([]queuedMessage) []queuedMessage) error {
+	edit := func(current *session.Session) (bool, error) {
+		var queue []queuedMessage
+		if err := current.DecodeValue(category, &queue); err != nil {
+			return false, hs_errors.WithCause(ErrRetrievingContentMessages, err)
+		}
+		next := change(queue)
+		// Flash operations only append or remove entries.
+		if len(next) == len(queue) {
+			return false, nil
+		}
+		if len(next) == 0 {
+			delete(current.Data, category)
+		} else {
+			current.Data[category] = next
+		}
+		return true, nil
 	}
+	if store, ok := s.Store.(storedMessageUpdater); ok && !s.IsNew {
+		return store.UpdateExisting(r.Context(), s, edit)
+	}
+
+	stored, exists := s.Data[category]
+	if changed, err := edit(s); err != nil || !changed {
+		return err
+	}
+	var err error
+	if len(s.Data) == 0 {
+		err = s.End(w, r)
+	} else {
+		err = s.Save(w, r)
+	}
+	if err != nil {
+		if exists {
+			s.Data[category] = stored
+		} else {
+			delete(s.Data, category)
+		}
+	}
+	return err
 }
 
 // addMessage creates a Message (using the message and messageType values) and adds it to the
@@ -57,16 +110,13 @@ func addMessage(w http.ResponseWriter, r *http.Request, message string, messageT
 		return hs_errors.WithCause(ErrRetrievingContentMessages, err)
 	}
 
-	m := newMessage(message, messageType)
-
-	var msgs []messages.SessionMessage
-	if err := s.DecodeValue(category, &msgs); err != nil {
-		return hs_errors.WithCause(ErrRetrievingContentMessages, err)
+	m := queuedMessage{SessionMessage: messages.SessionMessage{Message: message, Type: messageType}}
+	if _, ok := s.Store.(storedMessageUpdater); ok {
+		m.ID = rand.Text()
 	}
-	msgs = append(msgs, m)
-	s.Data[category] = msgs
-
-	err = s.Save(w, r)
+	err = updateCategory(w, r, s, category, func(queue []queuedMessage) []queuedMessage {
+		return append(queue, m)
+	})
 	if err != nil {
 		return hs_errors.WithCause(ErrSavingContentMessages, err)
 	}
@@ -125,19 +175,12 @@ func loadMessagesOfType(r *http.Request, category, messageType string) ([]messag
 	if _, exists := s.Data[category]; !exists {
 		return nil, nil, nil
 	}
-	var contentMessages []messages.SessionMessage
+	var contentMessages []queuedMessage
 	if err := s.DecodeValue(category, &contentMessages); err != nil {
 		return nil, nil, hs_errors.WithCause(ErrRetrievingContentMessages, err)
 	}
 
-	var selected, retained []messages.SessionMessage
-	for _, msg := range contentMessages {
-		if messageType == "" || msg.Type == messageType {
-			selected = append(selected, msg)
-		} else {
-			retained = append(retained, msg)
-		}
-	}
+	selected, removals := selectMessages(contentMessages, messageType)
 	if len(selected) == 0 {
 		return nil, nil, nil
 	}
@@ -147,32 +190,73 @@ func loadMessagesOfType(r *http.Request, category, messageType string) ([]messag
 		if acknowledged {
 			return nil
 		}
-		var current []messages.SessionMessage
-		if err := s.DecodeValue(category, &current); err != nil {
+		if err := validateLocalQueue(s, category, contentMessages); err != nil {
 			return hs_errors.WithCause(ErrDeletingContentMessages, err)
 		}
-		if len(current) < len(contentMessages) || !slices.Equal(current[:len(contentMessages)], contentMessages) {
-			return hs_errors.WithCause(ErrDeletingContentMessages, errors.New("messages changed before acknowledgment"))
-		}
-		stored := s.Data[category]
-		remaining := append(slices.Clone(retained), current[len(contentMessages):]...)
-		delete(s.Data, category)
-		if len(remaining) > 0 {
-			s.Data[category] = remaining
-		}
-
-		var err error
-		if len(s.Data) == 0 {
-			err = s.End(w, r)
-		} else {
-			err = s.Save(w, r)
+		err := updateCategory(w, r, s, category, removals.apply)
+		if errors.Is(err, session.ErrSessionGone) {
+			_, err = session.New(r, s.Name)
 		}
 		if err != nil {
-			s.Data[category] = stored
 			return hs_errors.WithCause(ErrDeletingContentMessages, err)
 		}
 		acknowledged = true
 		return nil
 	}
 	return selected, acknowledge, nil
+}
+
+// Counts distinguish repeated cookie and legacy messages. New SQLite entries
+// include a unique ID, so an identical later notification has a different key.
+type messageRemovals map[queuedMessage]int
+
+func selectMessages(queue []queuedMessage, messageType string) ([]messages.SessionMessage, messageRemovals) {
+	var selected []messages.SessionMessage
+	remove := make(messageRemovals)
+	for _, msg := range queue {
+		if messageType == "" || msg.Type == messageType {
+			selected = append(selected, msg.SessionMessage)
+			remove[msg]++
+		}
+	}
+	return selected, remove
+}
+
+func (removals messageRemovals) apply(queue []queuedMessage) []queuedMessage {
+	remaining := maps.Clone(removals) // A failed write can be retried.
+	return slices.DeleteFunc(queue, func(msg queuedMessage) bool {
+		if remaining[msg] == 0 {
+			return false
+		}
+		remaining[msg]--
+		return true
+	})
+}
+
+func validateLocalQueue(s *session.Session, category string, loaded []queuedMessage) error {
+	var local []queuedMessage
+	if err := s.DecodeValue(category, &local); err != nil {
+		return err
+	}
+	if _, atomic := s.Store.(storedMessageUpdater); !atomic {
+		// Cookie updates can only append to the loaded snapshot.
+		if len(local) < len(loaded) || !slices.Equal(local[:len(loaded)], loaded) {
+			return errors.New("messages changed before acknowledgment")
+		}
+		return nil
+	}
+
+	// A stored update can refresh the local queue after another request
+	// consumed messages. Only legacy entries must come from the snapshot.
+	for _, msg := range local {
+		if msg.ID != "" {
+			continue
+		}
+		i := slices.Index(loaded, msg)
+		if i < 0 {
+			return errors.New("unexpected legacy message before acknowledgment")
+		}
+		loaded = loaded[i+1:]
+	}
+	return nil
 }

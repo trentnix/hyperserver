@@ -9,6 +9,8 @@ var (
 	ErrSessionStoreNotFound = errors.New("session store not configured for the specified session")
 	// ErrStoreDisabled reports a disabled session provider.
 	ErrStoreDisabled = errors.New("the specified session store is disabled")
+	// ErrSessionGone indicates a previously loaded session expired or was removed.
+	ErrSessionGone = errors.New("the stored session no longer exists")
 	// ErrSessionInvalid reports invalid session data.
 	ErrSessionInvalid = errors.New("the session is invalid")
 	// ErrSessionCouldNotBeCreated reports failure to create a session.

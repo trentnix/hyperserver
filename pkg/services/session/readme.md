@@ -24,6 +24,10 @@ These limits apply to each session, not the total size of an HTTP request. Incom
 
 Providers serve concurrent requests, but each request owns its mutable session data. SQLite saves replace the entire stored payload. If two requests load the same session and save changes, the later write replaces the earlier data. There is no merge or stale-write check. Do not use session read-modify-write for reliable counters or balances. Cookie-only saves likewise depend on which response the browser applies last.
 
+The [flash service](../flash/messages.go) uses `SQLiteStore.UpdateExisting` to append or acknowledge messages in an existing session. Each operation reads the latest queue in an immediate transaction. Acknowledgment removes the rendered entries by identity and refreshes the request’s copy, even if another request already removed them. Older entries without IDs remain readable. Empty SQLite message sessions keep their original expiration. Updates leave the browser cookie alone so a delayed response cannot clear a newer notification.
+
+Overlapping renders can still display the same message. The SQLite guarantee requires a shared, live session ID. Requests that independently create a session can issue competing cookies. Cookie-only stores and providers without atomic updates rely on the request’s copy and can lose messages when responses overlap.
+
 SQLite creates use unique IDs and reject collisions without replacing existing data. Saving a deleted session fails. Reads reject expired sessions even before cleanup. Saves preserve the original expiration and cannot revive an expired session. Rotation creates a new lifetime and revokes the previous ID atomically. Only one concurrent rotation of a stored session can succeed.
 
 SQLite issues cookies only after successful writes. Persistent database files survive normal close and reopen. Crash durability depends on SQLite settings and the filesystem. In-memory databases do not survive closing their connections.

@@ -89,6 +89,19 @@ func messageStoreRequests(t *testing.T, provider string) func([]*http.Cookie) *h
 	}
 }
 
+// A response can leave the existing cookie alone or replace it several times.
+func messageCookies(previous []*http.Cookie, w *httptest.ResponseRecorder) []*http.Cookie {
+	cookies := w.Result().Cookies()
+	if len(cookies) == 0 {
+		return previous
+	}
+	last := cookies[len(cookies)-1:]
+	if last[0].MaxAge < 0 {
+		return nil
+	}
+	return last
+}
+
 func TestMessageCategoriesAreConsumedAcrossRequests(t *testing.T) {
 	for _, provider := range []string{"cookieStore", "sqliteStore"} {
 		t.Run(provider, func(t *testing.T) {
@@ -154,7 +167,11 @@ func TestMessageCategoriesAreConsumedAcrossRequests(t *testing.T) {
 					}
 				})
 				cookies := w.Result().Cookies()
-				if len(cookies) != 1 || (cookies[0].MaxAge == -1) != (i == len(getters)-1) {
+				if provider == "sqliteStore" {
+					if len(cookies) != 0 {
+						t.Fatal("SQLite acknowledgment changed the cookie")
+					}
+				} else if len(cookies) != 1 || (cookies[0].MaxAge == -1) != (i == len(getters)-1) {
 					t.Fatalf("wrong save/end cookie: %v", cookies)
 				}
 				// A fresh request must not see any already-consumed category again.
@@ -174,6 +191,7 @@ func TestMessageCategoriesAreConsumedAcrossRequests(t *testing.T) {
 	}
 }
 
+// This wrapper hides optional store methods to exercise the Save/End fallback.
 type failingMessageStore struct {
 	session.SessionStore
 	err         error
@@ -196,7 +214,7 @@ func (s *failingMessageStore) End(w http.ResponseWriter, r *http.Request, value 
 	return s.SessionStore.End(w, r, value)
 }
 
-func TestMessageRemovalFailurePreservesCategoryForRetry(t *testing.T) {
+func TestFallbackMessageRemovalFailurePreservesCategoryForRetry(t *testing.T) {
 	for _, provider := range []string{"cookieStore", "sqliteStore"} {
 		for _, operation := range []string{"save", "end"} {
 			t.Run(provider+"/"+operation, func(t *testing.T) {
@@ -206,12 +224,11 @@ func TestMessageRemovalFailurePreservesCategoryForRetry(t *testing.T) {
 					t.Fatal(err)
 				}
 				if operation == "save" {
-					r, w = request(w.Result().Cookies()), httptest.NewRecorder()
 					if err := AddMessage(w, r, "other", AuthMessages); err != nil {
 						t.Fatal(err)
 					}
 				}
-				cookies := w.Result().Cookies()
+				cookies := messageCookies(nil, w)
 				r, w = request(cookies), httptest.NewRecorder()
 				value, err := session.Get(r, messagesSession.String())
 				if err != nil {
@@ -242,6 +259,75 @@ func TestMessageRemovalFailurePreservesCategoryForRetry(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type rejectEmptyMessages struct {
+	session.JSONSerializer
+	err error
+}
+
+func (s rejectEmptyMessages) Encode(data map[string]any) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, s.err
+	}
+	return s.JSONSerializer.Encode(data)
+}
+
+func TestSQLiteAcknowledgmentRetryAfterEncodeFailure(t *testing.T) {
+	request := messageStoreRequests(t, "sqliteStore")
+	store, err := session.GetSessionManager(request(nil)).Store(messagesSession.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Fail after the transaction removes the only notification, before commit.
+	failure := errors.New("cannot encode empty queue")
+	store.(*sqlite.SQLiteStore).Serializer = rejectEmptyMessages{err: failure}
+	seed := httptest.NewRecorder()
+	if err := AddErrorNotification(seed, request(nil), "same"); err != nil {
+		t.Fatal(err)
+	}
+	cookies := seed.Result().Cookies()
+	reader := request(cookies)
+	queue := func(r *http.Request) []queuedMessage {
+		t.Helper()
+		s, err := session.Get(r, messagesSession.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var entries []queuedMessage
+		if err := s.DecodeValue(categoryNotification, &entries); err != nil {
+			t.Fatal(err)
+		}
+		return entries
+	}
+	before := queue(reader)
+	got, ack, err := LoadErrorNotifications(reader)
+	if err != nil || len(got) != 1 || ack == nil {
+		t.Fatalf("load = %v, %v", got, err)
+	}
+	w := httptest.NewRecorder()
+	if err := ack(w); !errors.Is(err, failure) || !errors.Is(err, ErrDeletingContentMessages) || len(w.Header()) != 0 {
+		t.Fatalf("failed acknowledgment = %v, headers = %v", err, w.Header())
+	}
+	if !reflect.DeepEqual(queue(reader), before) || !reflect.DeepEqual(queue(request(cookies)), before) {
+		t.Fatal("failed acknowledgment changed local or stored messages")
+	}
+
+	// The retry now has a nonempty result. Only the newer ID should survive.
+	writer := request(cookies)
+	if err := AddErrorNotification(httptest.NewRecorder(), writer, "same"); err != nil {
+		t.Fatal(err)
+	}
+	both := queue(writer)
+	if len(both) != 2 || both[0].ID == both[1].ID {
+		t.Fatalf("expected two distinct notifications, got %v", both)
+	}
+	if err := ack(w); err != nil || len(w.Header()) != 0 {
+		t.Fatalf("retry = %v, headers = %v", err, w.Header())
+	}
+	if !reflect.DeepEqual(queue(reader), both[1:]) || !reflect.DeepEqual(queue(request(cookies)), both[1:]) {
+		t.Fatal("retry did not preserve exactly the later notification")
 	}
 }
 
@@ -291,5 +377,67 @@ func TestMessagesRejectInvalidStoredValues(t *testing.T) {
 		if len(s.Data) != 1 || len(w.Result().Cookies()) != 0 {
 			t.Fatal("failed retrieval changed session")
 		}
+	}
+}
+
+func TestSQLiteConcurrentMessageAppends(t *testing.T) {
+	request := messageStoreRequests(t, "sqliteStore")
+	seed := httptest.NewRecorder()
+	if err := AddMessage(seed, request(nil), "keep", AuthMessages); err != nil {
+		t.Fatal(err)
+	}
+	cookies := seed.Result().Cookies()
+	// Both writers have cached the same session before either append.
+	writers := []*http.Request{request(cookies), request(cookies)}
+	for _, r := range writers {
+		if _, err := session.Get(r, messagesSession.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results := make(chan error, len(writers))
+	for _, r := range writers {
+		go func() {
+			results <- AddSuccessNotification(httptest.NewRecorder(), r, "saved")
+		}()
+	}
+	for range writers {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	got, err := GetNotifications(httptest.NewRecorder(), request(cookies))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("concurrent notifications = %v, %v", got, err)
+	}
+	other, err := GetMessages(httptest.NewRecorder(), request(cookies), AuthMessages)
+	if err != nil || len(other) != 1 || other[0].Message != "keep" {
+		t.Fatalf("other category = %v, %v", other, err)
+	}
+}
+
+func TestSQLiteAppendAfterLastAcknowledgment(t *testing.T) {
+	request := messageStoreRequests(t, "sqliteStore")
+	seed := httptest.NewRecorder()
+	if err := AddSuccessNotification(seed, request(nil), "first"); err != nil {
+		t.Fatal(err)
+	}
+	cookies := seed.Result().Cookies()
+	writer := request(cookies)
+	if _, err := session.Get(writer, messagesSession.String()); err != nil {
+		t.Fatal(err)
+	}
+	delayed := httptest.NewRecorder()
+	if got, err := GetNotifications(delayed, request(cookies)); err != nil || len(got) != 1 {
+		t.Fatalf("first acknowledgment: %v, %v", got, err)
+	}
+	added := httptest.NewRecorder()
+	if err := AddSuccessNotification(added, writer, "later"); err != nil {
+		t.Fatal(err)
+	}
+	// The acknowledgment reaches the browser after the append.
+	cookies = messageCookies(messageCookies(cookies, added), delayed)
+	got, _, err := LoadNotifications(request(cookies))
+	if err != nil || len(got) != 1 || got[0].Message != "later" {
+		t.Fatalf("after delayed response: %v, %v", got, err)
 	}
 }

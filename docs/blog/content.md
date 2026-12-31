@@ -96,4 +96,6 @@ Set `cachePublicResponses: true` in `modules/blog/config.yaml` and restart to ca
 
 The cache covers the home page, published posts and pages, and All Posts. It keeps full documents separate from HTMX article updates. Requests with cookies, credentials, or browser cache directives bypass it, as do setup, admin, search, album, and HTMX history requests. The cache does not store responses with notifications or incomplete navigation. Responses still use `Cache-Control: no-store` for browsers and proxies.
 
+[SQLite flash messages](../../pkg/services/session/readme.md#storage-guarantees) keep their session cookie after the last notification is displayed so overlapping requests can share the same queue. An anonymous reader who still sends that cookie bypasses the cache until the cookie expires or is cleared.
+
 The cache keeps up to 128 responses and 16 MiB of body buffers. It skips responses larger than 512 KiB. Entries last up to 30 seconds and expire when the next scheduled post goes live. Changes to current posts, pages, or the site profile clear the cache because other pages can display the changed content. See [performance checks](../performance.md#blog-response-cache) to compare cold and warm reads.

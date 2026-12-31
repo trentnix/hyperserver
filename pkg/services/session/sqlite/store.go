@@ -215,6 +215,47 @@ func (s *SQLiteStore) sessionCookie(session *sessions.Session, secure bool) (*ht
 	return cookie, nil
 }
 
+// UpdateExisting edits stored data under an immediate write transaction.
+// edit must only modify Data, report whether it changed, and avoid storage I/O.
+// Success refreshes local data even for a no-op. The cookie and expiry are unchanged.
+func (s *SQLiteStore) UpdateExisting(ctx context.Context, local *sessions.Session, edit func(*sessions.Session) (bool, error)) error {
+	if s.db == nil {
+		return ErrDatabaseNotConfigured
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	current, err := s.readSession(ctx, tx, local.ID, local.Name)
+	if err != nil {
+		return err
+	}
+	if current == nil {
+		return sessions.ErrSessionGone
+	}
+	changed, err := edit(current)
+	if err != nil {
+		return err
+	}
+	if changed {
+		encoded, err := current.EncodedData(s.Serializer)
+		if err != nil {
+			return err
+		}
+		row := SQLiteSession{ID: sessionKey(local.ID, local.Name), Session: encoded}
+		if err := s.update(ctx, tx, &row); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	local.Data = current.Data
+	return nil
+}
+
 // Rotate replaces the old row and inserts a fresh session in one transaction.
 // A revoked or expired session cannot be rotated back into an active session.
 func (s *SQLiteStore) Rotate(w http.ResponseWriter, r *http.Request, previous *sessions.Session, data map[string]any) (*sessions.Session, error) {
@@ -404,12 +445,21 @@ func (s *SQLiteStore) getSessionFromDatabase(ctx context.Context, sessionID stri
 		return nil, ErrSQLiteStoreNotConfigured
 	}
 
+	return s.readSession(ctx, s.db, sessionID, name)
+}
+
+type sessionDB interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *SQLiteStore) readSession(ctx context.Context, db sessionDB, sessionID, name string) (*sessions.Session, error) {
 	var dbSession SQLiteSession
 
 	// Read only a bounded prefix so corrupt oversized rows cannot allocate their
 	// entire payload in Go. loadSession rejects the extra byte before decoding.
 	query := fmt.Sprintf("SELECT id, substr(CAST(session AS BLOB), 1, ?) AS session, expires_at, created_at, updated_at FROM %s WHERE id = ?", quoteIdentifier(s.tableName))
-	err := s.db.QueryRowContext(ctx, query, sessions.MaxEncodedSessionSize+1, sessionKey(sessionID, name)).
+	err := db.QueryRowContext(ctx, query, sessions.MaxEncodedSessionSize+1, sessionKey(sessionID, name)).
 		Scan(&dbSession.ID, &dbSession.Session, &dbSession.Expires_at, &dbSession.Created_at, &dbSession.Updated_at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -445,7 +495,7 @@ func (s *SQLiteStore) save(ctx context.Context, session *sessions.Session) error
 	if session.IsNew {
 		dbErr = s.create(ctx, dbSession)
 	} else {
-		dbErr = s.update(ctx, dbSession)
+		dbErr = s.update(ctx, s.db, dbSession)
 	}
 
 	if dbErr != nil {
@@ -472,7 +522,7 @@ func (s *SQLiteStore) create(ctx context.Context, session *SQLiteSession) error 
 }
 
 // update updates the specified session in the sessions table
-func (s *SQLiteStore) update(ctx context.Context, session *SQLiteSession) error {
+func (s *SQLiteStore) update(ctx context.Context, db sessionDB, session *SQLiteSession) error {
 	if session.ID == "" {
 		return sessions.ErrSessionInvalid
 	}
@@ -481,7 +531,7 @@ func (s *SQLiteStore) update(ctx context.Context, session *SQLiteSession) error 
 
 	// Saving data must not extend stored expiry or recreate a revoked session.
 	query := fmt.Sprintf("UPDATE %s SET session = ?, updated_at = ? WHERE id = ?", quoteIdentifier(s.tableName))
-	result, err := s.db.ExecContext(ctx, query, session.Session, session.Updated_at, session.ID)
+	result, err := db.ExecContext(ctx, query, session.Session, session.Updated_at, session.ID)
 	if err != nil {
 		return err
 	}

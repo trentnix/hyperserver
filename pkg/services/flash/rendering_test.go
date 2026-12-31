@@ -61,13 +61,13 @@ func TestRenderingAcknowledgesNotifications(t *testing.T) {
 					}
 					consumed := outcome == "success" || (outcome == "out-of-band failure" || outcome == "refresh") && !hx
 					if consumed {
-						if !strings.Contains(w.Body.String(), "retained &lt;notice&gt;") || len(w.Result().Cookies()) != 1 {
-							t.Fatal("successful rendering did not display and acknowledge notifications")
+						if !strings.Contains(w.Body.String(), "retained &lt;notice&gt;") {
+							t.Fatal("successful rendering did not display notifications")
 						}
-						if w.Result().Cookies()[0].MaxAge != -1 {
-							t.Fatal("empty message session did not expire its cookie")
+						cookies = messageCookies(cookies, w)
+						if (cookies == nil) != (provider == "cookieStore") {
+							t.Fatal("unexpected cookie lifetime after acknowledgment")
 						}
-						cookies = nil // Browsers discard expired cookies.
 					} else if len(w.Header().Values("Set-Cookie")) != 0 || w.Body.Len() != 0 {
 						t.Fatalf("undisplayed notifications changed response: %v %q", w.Header(), w.Body.String())
 					}
@@ -115,7 +115,7 @@ func TestNotificationAcknowledgmentPreservesLaterMessages(t *testing.T) {
 			if err := ack(repeated); err != nil || len(repeated.Header().Values("Set-Cookie")) != 0 {
 				t.Fatal("repeated acknowledgment was not a no-op")
 			}
-			got, _, err = LoadNotifications(request(w.Result().Cookies()))
+			got, _, err = LoadNotifications(request(messageCookies(seed.Result().Cookies(), w)))
 			if err != nil || len(got) != 1 || got[0].Message != "later" {
 				t.Fatalf("acknowledgment removed later messages: %v, %v", got, err)
 			}
@@ -148,12 +148,12 @@ func TestLoadErrorNotificationsPreservesUnselectedMessages(t *testing.T) {
 				r := request(nil)
 				seed := httptest.NewRecorder()
 				for _, notice := range tc.initial {
-					seed = httptest.NewRecorder()
 					if err := addNotification(seed, r, notice); err != nil {
 						t.Fatal(err)
 					}
 				}
-				r = request(seed.Result().Cookies())
+				cookies := messageCookies(nil, seed)
+				r = request(cookies)
 				got, ack, err := LoadErrorNotifications(r)
 				if err != nil || len(got) != tc.selected || (ack == nil) != (tc.selected == 0) {
 					t.Fatalf("selected errors = %v, %v", got, err)
@@ -163,15 +163,15 @@ func TestLoadErrorNotificationsPreservesUnselectedMessages(t *testing.T) {
 						t.Fatalf("selected a non-error: %v", notice)
 					}
 				}
-				if all, _, err := LoadNotifications(request(seed.Result().Cookies())); err != nil || !reflect.DeepEqual(all, tc.initial) {
+				if all, _, err := LoadNotifications(request(cookies)); err != nil || !reflect.DeepEqual(all, tc.initial) {
 					t.Fatalf("loading changed storage: %v, %v", all, err)
 				}
 				if ack == nil {
 					return
 				}
 
+				seed = httptest.NewRecorder()
 				for _, notice := range tc.later {
-					seed = httptest.NewRecorder()
 					if err := addNotification(seed, r, notice); err != nil {
 						t.Fatal(err)
 					}
@@ -188,22 +188,17 @@ func TestLoadErrorNotificationsPreservesUnselectedMessages(t *testing.T) {
 					t.Fatalf("failed acknowledgment = %v, headers=%v", err, w.Header())
 				}
 				wantAll := append(append([]messages.Notification(nil), tc.initial...), tc.later...)
-				for _, check := range []*http.Request{r, request(seed.Result().Cookies())} {
+				cookies = messageCookies(cookies, seed)
+				for _, check := range []*http.Request{r, request(cookies)} {
 					if all, _, err := LoadNotifications(check); err != nil || !reflect.DeepEqual(all, wantAll) {
 						t.Fatalf("failed acknowledgment changed messages: %v, %v", all, err)
 					}
 				}
-				store.err = nil
+				s.Store = store.SessionStore
 				if err := ack(w); err != nil {
 					t.Fatalf("acknowledgment retry: %v", err)
 				}
-				cookies := w.Result().Cookies()
-				if len(cookies) != 1 {
-					t.Fatal("successful acknowledgment did not update the cookie")
-				}
-				if cookies[0].MaxAge == -1 {
-					cookies = nil
-				}
+				cookies = messageCookies(cookies, w)
 				if all, _, err := LoadNotifications(request(cookies)); err != nil || !reflect.DeepEqual(all, tc.retained) {
 					t.Fatalf("retained messages = %v, %v, want %v", all, err, tc.retained)
 				}
@@ -279,12 +274,12 @@ func TestRenderingReportsNotificationAcknowledgmentFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 				if operation == "save" {
-					seed = httptest.NewRecorder()
 					if err := AddMessage(seed, r, "other category", AuthMessages); err != nil {
 						t.Fatal(err)
 					}
 				}
-				r = request(seed.Result().Cookies())
+				cookies := messageCookies(nil, seed)
+				r = request(cookies)
 				s, err := session.Get(r, messagesSession.String())
 				if err != nil {
 					t.Fatal(err)
@@ -303,21 +298,15 @@ func TestRenderingReportsNotificationAcknowledgmentFailure(t *testing.T) {
 				if w.Body.Len() != 0 || len(w.Header()) != 0 {
 					t.Fatal("failed acknowledgment committed a response")
 				}
-				got, _, err := LoadNotifications(request(seed.Result().Cookies()))
+				got, _, err := LoadNotifications(request(cookies))
 				if err != nil || len(got) != 1 || got[0].Message != "retained" {
 					t.Fatalf("failed acknowledgment removed notifications: %v, %v", got, err)
 				}
-				store.err = nil
+				s.Store = store.SessionStore
 				if err := page.Render(w, r); err != nil || w.Body.String() != "retained" {
 					t.Fatalf("render retry = %q, %v", w.Body.String(), err)
 				}
-				cookies := w.Result().Cookies()
-				if operation == "end" {
-					if len(cookies) != 1 || cookies[0].MaxAge != -1 {
-						t.Fatal("successful retry did not expire the cookie")
-					}
-					cookies = nil
-				}
+				cookies = messageCookies(cookies, w)
 				if got, _, err := LoadNotifications(request(cookies)); err != nil || len(got) != 0 {
 					t.Fatalf("retry did not remove notifications: %v, %v", got, err)
 				}
@@ -333,4 +322,150 @@ func prepareContent(t testing.TB, page *content.Content, files ...content.Templa
 		t.Fatal(err)
 	}
 	page.Templates = templates
+}
+
+func TestSQLiteOverlappingNotificationRequests(t *testing.T) {
+	for _, filtered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("errorsOnly=%t", filtered), func(t *testing.T) {
+			request := messageStoreRequests(t, "sqliteStore")
+			seed := httptest.NewRecorder()
+			r := request(nil)
+			if filtered {
+				if err := AddSuccessNotification(seed, r, "keep"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := AddErrorNotification(seed, r, "original"); err != nil {
+				t.Fatal(err)
+			}
+			cookies := seed.Result().Cookies()
+			reader, writer := request(cookies), request(cookies)
+			load := LoadNotifications
+			if filtered {
+				load = LoadErrorNotifications
+			}
+			got, ack, err := load(reader)
+			if err != nil || len(got) != 1 || ack == nil {
+				t.Fatalf("load = %v, %v", got, err)
+			}
+			if err := AddErrorNotification(httptest.NewRecorder(), writer, "later"); err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			if err := ack(w); err != nil {
+				t.Fatal(err)
+			}
+			want := []messages.Notification{messages.NewNotification("later", messages.NotificationTypeError)}
+			if filtered {
+				want = append([]messages.Notification{messages.NewNotification("keep", messages.NotificationTypeSuccess)}, want...)
+			}
+			for _, check := range []*http.Request{request(cookies), reader} {
+				got, _, err := LoadNotifications(check)
+				if err != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("after acknowledgment = %v, %v, want %v", got, err, want)
+				}
+			}
+			if len(w.Result().Cookies()) != 0 {
+				t.Fatal("acknowledgment replaced the SQLite cookie")
+			}
+		})
+	}
+}
+
+func TestSQLiteOverlappingAcknowledgments(t *testing.T) {
+	for _, scenario := range []string{"duplicate", "partial overlap", "identical replacement", "append on reader"} {
+		t.Run(scenario, func(t *testing.T) {
+			request := messageStoreRequests(t, "sqliteStore")
+			seed := httptest.NewRecorder()
+			if err := AddSuccessNotification(seed, request(nil), "saved"); err != nil {
+				t.Fatal(err)
+			}
+			cookies := seed.Result().Cookies()
+			_, first, err := LoadNotifications(request(cookies))
+			if err != nil || first == nil {
+				t.Fatalf("first load: %v", err)
+			}
+			add := func(r *http.Request) {
+				t.Helper()
+				if err := AddSuccessNotification(httptest.NewRecorder(), r, "saved"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			loaded := 1
+			if scenario == "partial overlap" {
+				loaded++
+				add(request(cookies))
+			}
+			reader := request(cookies)
+			got, second, err := LoadNotifications(reader)
+			if err != nil || second == nil || len(got) != loaded {
+				t.Fatalf("second load: %v, %v", got, err)
+			}
+			if err := first(httptest.NewRecorder()); err != nil {
+				t.Fatal(err)
+			}
+			want := 0
+			switch scenario {
+			case "identical replacement":
+				add(request(cookies))
+				want = 1
+			case "append on reader":
+				// Appending refreshes the local queue after the first render consumed it.
+				add(reader)
+				want = 1
+			}
+			w := httptest.NewRecorder()
+			if err := second(w); err != nil || len(w.Header()) != 0 {
+				t.Fatalf("second acknowledgment: %v, headers %v", err, w.Header())
+			}
+			for _, check := range []*http.Request{reader, request(cookies)} {
+				got, _, err := LoadNotifications(check)
+				if err != nil || len(got) != want {
+					t.Fatalf("remaining notifications = %v, %v, want %d", got, err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestSQLiteLegacyNotifications(t *testing.T) {
+	request := messageStoreRequests(t, "sqliteStore")
+	r := request(nil)
+	s, err := session.Get(r, messagesSession.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Older queues stored only text and type, including repeated messages.
+	notice := messages.NewNotification("saved", messages.NotificationTypeSuccess)
+	failure := messages.NewNotification("failed", messages.NotificationTypeError)
+	s.Data[categoryNotification] = []messages.SessionMessage{failure.SessionMessage, notice.SessionMessage, notice.SessionMessage}
+	seed := httptest.NewRecorder()
+	if err := s.Save(seed, r); err != nil {
+		t.Fatal(err)
+	}
+	cookies := seed.Result().Cookies()
+	reader := request(cookies)
+	got, ack, err := LoadNotifications(reader)
+	if err != nil || ack == nil || !reflect.DeepEqual(got, []messages.Notification{failure, notice, notice}) {
+		t.Fatalf("legacy notifications = %v, %v", got, err)
+	}
+	// A concurrent render consumes only the legacy error. Appending on
+	// the reader refreshes its copy with the remaining legacy entries.
+	_, errorsOnly, err := LoadErrorNotifications(request(cookies))
+	if err != nil || errorsOnly == nil {
+		t.Fatalf("legacy error load: %v", err)
+	}
+	if err := errorsOnly(httptest.NewRecorder()); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddSuccessNotification(httptest.NewRecorder(), reader, "saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ack(httptest.NewRecorder()); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = LoadNotifications(request(cookies))
+	if err != nil || !reflect.DeepEqual(got, []messages.Notification{notice}) {
+		t.Fatalf("remaining notification = %v, %v", got, err)
+	}
 }

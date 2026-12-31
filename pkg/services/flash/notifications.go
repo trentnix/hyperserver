@@ -18,7 +18,7 @@ func AddSuccessNotification(w http.ResponseWriter, r *http.Request, message stri
 	return addNotification(w, r, messages.NewNotification(message, messages.NotificationTypeSuccess))
 }
 
-// GetNotifications retrieves notifications and persists their removal, ending an empty session.
+// GetNotifications retrieves notifications and persists their removal.
 // A failed removal returns no notifications and leaves the request-local category intact.
 // HEAD returns no notifications and leaves storage unchanged. For rendering, use LoadNotifications.
 func GetNotifications(w http.ResponseWriter, r *http.Request) ([]messages.Notification, error) {
@@ -38,6 +38,8 @@ func GetNotifications(w http.ResponseWriter, r *http.Request) ([]messages.Notifi
 // acknowledgment after rendering succeeds, before writing response headers.
 // It removes only the loaded messages, preserves later additions, and can be
 // retried after failure. Successful acknowledgment is a no-op on subsequent calls.
+// SQLite checks the stored queue atomically. With cookie-only sessions,
+// overlapping responses can overwrite each other's changes.
 // Both loading and acknowledgment belong to one request, not concurrent goroutines.
 // HEAD and missing categories return no notifications or acknowledgment.
 // Invalid cookies return no notifications and an acknowledgment that expires the

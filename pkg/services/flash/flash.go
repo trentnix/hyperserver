@@ -27,7 +27,7 @@ func AddSuccessMessage(w http.ResponseWriter, r *http.Request, message string, c
 	return addFlashMessage(w, r, messages.NewMessage(message, messages.MessageTypeSuccess), category)
 }
 
-// GetMessages retrieves a category and persists its removal, ending an empty session.
+// GetMessages retrieves a category and persists its removal.
 // A failed removal returns no messages and leaves the request-local category intact.
 func GetMessages(w http.ResponseWriter, r *http.Request, category string) ([]messages.Message, error) {
 	if category == "" {

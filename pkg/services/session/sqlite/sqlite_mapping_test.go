@@ -71,7 +71,7 @@ func TestSQLiteSessionFieldMappings(t *testing.T) {
 	update.Expires_at = row.Expires_at.Add(time.Hour)
 	update.Created_at = time.Now()
 	started = time.Now()
-	if err := store.update(t.Context(), &update); err != nil {
+	if err := store.update(t.Context(), store.db, &update); err != nil {
 		t.Fatal(err)
 	}
 	if update.Updated_at.Before(started) || update.Updated_at.After(time.Now()) {
@@ -97,7 +97,7 @@ func TestSQLiteSessionScanFailure(t *testing.T) {
 }
 
 func TestSQLiteSessionCancellationWhileWaiting(t *testing.T) {
-	for _, operation := range []string{"read", "create", "update", "rotate", "end", "cleanup"} {
+	for _, operation := range []string{"read", "create", "update", "update existing", "rotate", "end", "cleanup"} {
 		t.Run(operation, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				store := revocationStore(t)
@@ -131,6 +131,10 @@ func TestSQLiteSessionCancellationWhileWaiting(t *testing.T) {
 					case "update":
 						value.Data["identity"] = "replacement"
 						err = store.Save(writer, request, value)
+					case "update existing":
+						err = store.UpdateExisting(ctx, value, func(*sessions.Session) (bool, error) {
+							return false, errors.New("unexpected edit after cancellation")
+						})
 					case "rotate":
 						got, err = store.Rotate(writer, request, value, map[string]any{"identity": "replacement"})
 					case "end":

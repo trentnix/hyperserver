@@ -51,21 +51,21 @@ func TestHTTPRefreshPreservesNotifications(t *testing.T) {
 }
 
 func TestHTTPNotificationRemovalStorageFailure(t *testing.T) {
-	for _, operation := range []string{"UPDATE", "DELETE"} {
-		t.Run(operation, func(t *testing.T) {
+	for _, remaining := range []bool{false, true} {
+		t.Run(fmt.Sprintf("otherCategory=%t", remaining), func(t *testing.T) {
 			runSiteScenario(t, func(h *httpHarness) {
 				h.app.Web.HandleFunc("GET /test/seed-notification", func(w http.ResponseWriter, r *http.Request) {
 					if err := flash.AddSuccessNotification(w, r, "Retained notification"); err != nil {
 						t.Fatal(err)
 					}
-					if operation == "UPDATE" {
+					if remaining {
 						if err := flash.AddMessage(w, r, "Other category", flash.AuthMessages); err != nil {
 							t.Fatal(err)
 						}
 					}
 				})
 				h.request(http.MethodGet, "/test/seed-notification", nil, false)
-				if _, err := h.db.Exec("CREATE TRIGGER reject_message_removal BEFORE " + operation + " ON session BEGIN SELECT RAISE(ABORT, 'private message storage failure'); END"); err != nil {
+				if _, err := h.db.Exec("CREATE TRIGGER reject_message_removal BEFORE UPDATE ON session BEGIN SELECT RAISE(ABORT, 'private message storage failure'); END"); err != nil {
 					t.Fatal(err)
 				}
 				for _, htmx := range []bool{false, true} {
