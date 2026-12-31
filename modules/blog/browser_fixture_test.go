@@ -19,7 +19,7 @@ import (
 )
 
 // A nil setup uses a registered, verified administrator. Optional hooks prepare
-// scenario data and endpoints before the server starts. The runner owns Firefox,
+// scenario data and endpoints before the server starts. The runner owns browser startup,
 // reporting, framing, and cleanup.
 type browserScenario struct {
 	scriptFile, startPath        string
@@ -41,6 +41,14 @@ func browserFontAsset(r *http.Request) bool {
 // testBrowser serves the real blog with isolated data and browser checks.
 func testBrowser(t *testing.T, browser, width string, scenario browserScenario) {
 	t.Helper()
+	// Firefox-only scenarios skip before calling this runner.
+	chromium := browser == ""
+	if chromium {
+		browser = os.Getenv("HS_TEST_CHROMIUM")
+		if browser == "" {
+			t.Skip("set HS_TEST_FIREFOX or HS_TEST_CHROMIUM to run browser checks")
+		}
+	}
 	setup := scenario.setup
 	if setup == nil {
 		setup = registeredBrowserHarness
@@ -209,28 +217,34 @@ func testBrowser(t *testing.T, browser, width string, scenario browserScenario) 
 	defer s.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	log, err := os.CreateTemp(t.TempDir(), "firefox-*.log")
+	log, err := os.CreateTemp(t.TempDir(), "browser-*.log")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer log.Close()
 	profile := t.TempDir()
-	// Exercise reduced-motion dismissal in the mobile run, with normal fades elsewhere.
-	var prefs []string
-	if width == "390" {
-		prefs = append(prefs, `user_pref("ui.prefersReducedMotion", 1);`)
-	}
-	if scenario.allowFullscreen {
-		// Let the headless test drive the fullscreen button without a trusted click.
-		prefs = append(prefs, `user_pref("full-screen-api.allow-trusted-requests-only", false);`)
-	}
-	if len(prefs) > 0 {
+	pageURL := s.URL + "/test/viewport"
+	var command *exec.Cmd
+	if chromium {
+		command = exec.CommandContext(ctx, browser, "--headless", "--no-first-run", "--no-default-browser-check",
+			"--disable-background-networking", "--user-data-dir="+profile, "--window-size="+width+",1000", pageURL)
+		// Let child processes finish writing the profile before test cleanup.
+		command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
+		command.WaitDelay = 2 * time.Second
+	} else {
+		// Firefox's first-run modal takes focus from the test page in fresh profiles.
+		prefs := []string{`user_pref("termsofuse.bypassNotification", true);`}
+		if width == "390" {
+			prefs = append(prefs, `user_pref("ui.prefersReducedMotion", 1);`)
+		}
+		if scenario.allowFullscreen {
+			prefs = append(prefs, `user_pref("full-screen-api.allow-trusted-requests-only", false);`)
+		}
 		if err := os.WriteFile(profile+"/user.js", []byte(strings.Join(prefs, "\n")), 0600); err != nil {
 			t.Fatal(err)
 		}
+		command = exec.CommandContext(ctx, browser, "--headless", "--no-remote", "--profile", profile, "--width", width, "--height", "1000", pageURL)
 	}
-	pageURL := s.URL + "/test/viewport"
-	command := exec.CommandContext(ctx, browser, "--headless", "--no-remote", "--profile", profile, "--width", width, "--height", "1000", pageURL)
 	command.Stdout, command.Stderr = log, log
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
@@ -247,6 +261,6 @@ func testBrowser(t *testing.T, browser, width string, scenario browserScenario) 
 	}
 	if err != nil {
 		data, _ := os.ReadFile(log.Name())
-		t.Fatalf("%v\nFirefox output:\n%s", err, data)
+		t.Fatalf("%v\nBrowser output:\n%s", err, data)
 	}
 }

@@ -41,7 +41,11 @@ An independent Chromium job runs the shared error, form, response, navigation, a
 HS_TEST_CHROMIUM=google-chrome go test -count=1 -timeout=5m ./internal/test/web -run '^TestBrowser(SiteErrors|ResponseDispatch|History)$'
 ```
 
-If both browser settings are present, the shared runner uses Firefox. Clear `HS_TEST_FIREFOX` before selecting Chromium. Blog browser scenarios remain Firefox-only.
+The blog's keyboard accessibility and component placement checks also run in Chromium. Other blog scenarios require Firefox. If both browser settings are present, Firefox takes precedence.
+
+```sh
+HS_TEST_CHROMIUM=google-chrome go test -count=1 ./modules/blog -run '^TestBrowser(Accessibility|ComponentPlacement)$'
+```
 
 Blog scenarios use isolated data, not the running blog. Define new scenarios near the feature under test. [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) owns browser startup, reporting, and cleanup.
 

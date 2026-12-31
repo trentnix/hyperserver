@@ -15,7 +15,7 @@ See the [blog guide](../../docs/blog/readme.md) for local setup and the [reposit
 
 ## Testing
 
-Run `go test ./modules/blog` from the repository root. [Browser scenarios](../../docs/testing.md#browser-tests) use isolated data and require Firefox. For example, run the [reader appearance and theme preview tests](theme_browser_test.go) with the following command.
+Run `go test ./modules/blog` from the repository root. [Browser scenarios](../../docs/testing.md#browser-tests) use isolated data. Firefox runs the full suite. Chromium also runs the keyboard accessibility and component placement checks. To check [reader appearance and theme previews](theme_browser_test.go), run
 
 ```sh
 HS_TEST_FIREFOX=firefox go test -v ./modules/blog -run '^TestBrowser(ReaderAppearance|ThemePreview)$' -count=1

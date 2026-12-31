@@ -27,9 +27,6 @@ func TestBrowserEditor(t *testing.T) {
 // control labels, and dialog focus at mobile, medium, and ultrawide widths.
 func TestBrowserAccessibility(t *testing.T) {
 	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check keyboard accessibility")
-	}
 	for _, width := range []string{"320", "768", "1100", "3440"} {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{

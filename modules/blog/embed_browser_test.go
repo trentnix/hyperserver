@@ -26,9 +26,6 @@ func TestBrowserEmbed(t *testing.T) {
 
 func TestBrowserComponentPlacement(t *testing.T) {
 	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check component placement")
-	}
 	for _, width := range []string{"240", "320", "1100"} {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{

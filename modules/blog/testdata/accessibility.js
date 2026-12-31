@@ -30,7 +30,9 @@
     const skip = document.querySelector('.skip-link');
     assert(skip && document.querySelector('body > a') === skip, 'Skip link must precede navigation.');
     skip.focus();
-    assert(skip.getBoundingClientRect().top >= 0, 'Focused skip link is not visible.');
+    const top = skip.getBoundingClientRect().top;
+    assert(document.hasFocus() && skip.matches(':focus') && top >= 0,
+      `Skip link focus failed: document=${document.hasFocus()}, active=${document.activeElement.tagName}, focus=${skip.matches(':focus')}, visible=${skip.matches(':focus-visible')}, top=${top}`);
     if (window.testPressKey) await window.testPressKey('Enter');
     else skip.click();
     await wait(() => document.activeElement.id === 'article-content');

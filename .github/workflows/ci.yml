@@ -152,6 +152,8 @@ jobs:
           mkdir -p "$HS_TEST_BROWSER_ARTIFACTS"
           go test -v -count=1 -timeout=5m ./internal/test/web \
             -run '^TestBrowser(SiteErrors|ResponseDispatch|History)$' 2>&1 | tee "$HS_TEST_BROWSER_ARTIFACTS/tests.log"
+      - name: Check blog keyboard focus and component placement
+        run: go test -v -count=1 -timeout=3m ./modules/blog -run '^TestBrowser(Accessibility|ComponentPlacement)$'
       - name: Upload browser diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

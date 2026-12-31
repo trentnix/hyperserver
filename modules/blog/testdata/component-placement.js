@@ -94,6 +94,7 @@
     cm.setValue(initial);
     cm.focus();
     cm.setCursor({line: 3, ch: 4});
+    assert(document.hasFocus() && cm.hasFocus(), 'The list insertion test requires a focused editor.');
     await addTestComponent(picker.querySelector('[data-component-add=embed]'));
     assert(document.activeElement === form.querySelector('#embed-url'), 'Adding must open the component settings.');
     assert(settings.matches('.component-panel-active'), 'Adding after an undone addition must reuse the inactive settings panel.');
@@ -103,7 +104,7 @@
     set(form.querySelector('#embed-title'), 'Interactive chart');
     await closeComponentSettings(form);
     await wait(widget);
-    assert(cm.getValue() === initial.replace('Conclusion.', marker + '\nConclusion.'), 'Insertion inside a list must place the component after the full list.');
+    assert(cm.getValue() === initial.replace('Conclusion.', marker + '\nConclusion.'), 'Insertion inside a list must place the component after the full list. Got: ' + cm.getValue());
     assert(!dialog.open && document.activeElement === widget().querySelector('[data-component-edit]'), 'Done must return focus to the inline component.');
     widget().querySelector('[data-component-edit]').click();
     assert(document.activeElement === form.querySelector('#embed-url'), 'Edit must focus the existing settings.');
