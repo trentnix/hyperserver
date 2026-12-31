@@ -4,7 +4,7 @@
 
 HyperServer is an experimental Go framework for server-rendered applications with first-class HTMX support. High performance, low overhead, and readable code are design goals. Public interfaces are unstable during `v0`. Change an interface when real usage demonstrates a better boundary.
 
-Check the code before claiming a capability exists.
+For changes to the included blog application, see the [blog contributor guidance](modules/blog/AGENTS.md).
 
 ## Building an application with HyperServer
 
@@ -43,8 +43,6 @@ Use HTMX for server-rendered navigation, forms, and fragments when it fits. Keep
 
 Prefer the standard library when it meets requirements. Before adding a dependency, assess maintenance, transitive dependencies, and replacement cost. Use maintained implementations for cryptography and password hashing. Add abstractions only for demonstrated needs.
 
-Use blank lines between logical phases, not every statement or completed `if` block. Keep an operation and its error check together. Keep short expressions on one line. Split long call chains when that improves readability.
-
 Propagate `context.Context` through I/O. Set explicit upload body limits. Validate requests and authorization before changing data. Preserve submitted non-secret values on validation errors. Report failures accurately, including required operations that were skipped.
 
 Use `html/template` and escape values by default. Restrict `template.HTML` to reviewed trust boundaries. Reuse parsed templates rather than parsing on each request.
@@ -53,7 +51,7 @@ Keep diagnostics and sample routes in fixtures or development modules that produ
 
 ## Verification
 
-Format changed Go files with `gofmt`, then run:
+Format changed Go files with `gofmt`. Run both checks from the repository root.
 
 - `go test ./...`
 - `go vet ./...`
@@ -64,4 +62,4 @@ Add regression tests for corrected defects. Test fresh installation, full-page a
 
 Do not claim performance improvements without a repeatable benchmark or profile. Record the workload and environment. See [testing](docs/testing.md) and [performance checks](docs/performance.md).
 
-For documentation-only changes, check edited content and links. Go tests are not required. Report checks that passed, failed, or were skipped.
+For documentation-only changes, check the edited content and links. Go tests are optional.
