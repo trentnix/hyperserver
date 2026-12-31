@@ -35,7 +35,7 @@ func (m *module) renderUsers(w http.ResponseWriter, r *http.Request, view string
 		var adminID string
 		admins := 0
 		for _, account := range users {
-			if account.Role == string(roleAdmin) && !account.Invited && account.Verified && account.RegistrationAuthType != "" {
+			if account.Role == string(roleAdmin) && account.EligibleForRole() {
 				admins++
 				adminID = account.ID
 			}
@@ -70,7 +70,7 @@ func (m *module) users(w http.ResponseWriter, r *http.Request) {
 	for _, u := range users {
 		if u.Invited {
 			data.Pending++
-		} else {
+		} else if u.EligibleForRole() {
 			data.Active++
 		}
 	}

@@ -18,14 +18,15 @@ func TestWritingAuthorization(t *testing.T) {
 		admin   bool
 	}{
 		{name: "anonymous"},
-		{name: "missing ID", account: &user.User{Role: "admin", Verified: true}},
-		{name: "unverified", account: &user.User{ID: "actor", Role: "admin", VerificationRequired: true}},
-		{name: "verification skipped", account: &user.User{ID: "actor", Role: "poster"}},
-		{name: "invited", account: &user.User{ID: "actor", Role: "admin", Verified: true, Invited: true}},
-		{name: "removed", account: &user.User{ID: "actor", Verified: true}},
-		{name: "unknown role", account: &user.User{ID: "actor", Role: "editor", Verified: true}},
-		{name: "Poster", account: &user.User{ID: "actor", Role: "poster", Verified: true}, writer: true},
-		{name: "Admin", account: &user.User{ID: "actor", Role: "admin", Verified: true}, writer: true, admin: true},
+		{name: "missing ID", account: &user.User{Role: "admin", RegistrationAuthType: "email", Verified: true}},
+		{name: "unverified", account: &user.User{ID: "actor", Role: "admin", RegistrationAuthType: "email", VerificationRequired: true}},
+		{name: "verification skipped", account: &user.User{ID: "actor", Role: "poster", RegistrationAuthType: "email"}},
+		{name: "unregistered", account: &user.User{ID: "actor", Role: "admin", Verified: true}},
+		{name: "invited", account: &user.User{ID: "actor", Role: "admin", RegistrationAuthType: "email", Verified: true, Invited: true}},
+		{name: "removed", account: &user.User{ID: "actor", RegistrationAuthType: "email", Verified: true}},
+		{name: "unknown role", account: &user.User{ID: "actor", Role: "editor", RegistrationAuthType: "email", Verified: true}},
+		{name: "Poster", account: &user.User{ID: "actor", Role: "poster", RegistrationAuthType: "email", Verified: true}, writer: true},
+		{name: "Admin", account: &user.User{ID: "actor", Role: "admin", RegistrationAuthType: "email", Verified: true}, writer: true, admin: true},
 	}
 	for _, actor := range actors {
 		t.Run(actor.name, func(t *testing.T) {
@@ -195,7 +196,7 @@ func (s failedWritingRole) InitializeRole(context.Context, string, string) error
 func TestWritingAuthorizationFailure(t *testing.T) {
 	failure := errors.New("role assignment failed")
 	m := &module{access: &Access{emailKey: user.EmailKey("admin@example.test"), administration: failedWritingRole{err: failure}}}
-	ctx := context.WithValue(t.Context(), user.UserContextKey, &user.User{ID: "actor", Email: "admin@example.test", Verified: true})
+	ctx := context.WithValue(t.Context(), user.UserContextKey, &user.User{ID: "actor", Email: "admin@example.test", RegistrationAuthType: "email", Verified: true})
 	for _, operation := range []struct {
 		name string
 		call func() error

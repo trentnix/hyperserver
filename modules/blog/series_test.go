@@ -215,14 +215,14 @@ func TestSeriesAtomicityAndAuthorization(t *testing.T) {
 		}
 	}
 	for _, role := range []string{"", "poster", "admin"} {
-		actor := &user.User{ID: "other", Role: role, Verified: true}
+		actor := &user.User{ID: "other", Role: role, RegistrationAuthType: "email", Verified: true}
 		ctx := context.WithValue(t.Context(), user.UserContextKey, actor)
 		_, err := h.blog.writeSeries(ctx, *updated, []string{first.ID})
 		if role == "admin" && err != nil || role != "admin" && !errors.Is(err, errAccessDenied) {
 			t.Fatalf("role %q: unexpected series access: %v", role, err)
 		}
 	}
-	poster := &user.User{ID: "poster", Role: "poster", Verified: true}
+	poster := &user.User{ID: "poster", Role: "poster", RegistrationAuthType: "email", Verified: true}
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
 	own, err := h.blog.persistPost(t.Context(), Post{Title: "Own", Markdown: "Body", AuthorID: poster.ID})
 	if err != nil {

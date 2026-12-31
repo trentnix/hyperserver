@@ -348,16 +348,17 @@ func TestLastAdminControlsAndSubmissions(t *testing.T) {
 	path := "/users/" + admin.ID
 	posterInput := regexp.MustCompile(`<input[^>]*id="user-role-poster"[^>]*>`)
 	saveButton := regexp.MustCompile(`<button[^>]*type="submit"[^>]*>Save changes</button>`)
-	for _, state := range []string{"only user", "pending admin", "second active admin"} {
+	for _, state := range []string{"only user", "pending admin", "unverified admin", "second active admin"} {
 		if state == "pending admin" {
 			inviteUserForTest(t, h, "another@example.test", "admin")
 		}
-		if state == "second active admin" {
+		if state == "unverified admin" || state == "second active admin" {
 			u, err := h.app.Accounts.GetByEmail(t.Context(), "another@example.test")
 			if err != nil {
 				t.Fatal(err)
 			}
-			u.Invited, u.Verified, u.RegistrationAuthType, u.Password = false, true, "email", "hash"
+			u.Invited, u.VerificationRequired = false, false
+			u.Verified, u.RegistrationAuthType, u.Password = state == "second active admin", "email", "hash"
 			if err := h.app.Accounts.Update(t.Context(), u); err != nil {
 				t.Fatal(err)
 			}
@@ -365,6 +366,9 @@ func TestLastAdminControlsAndSubmissions(t *testing.T) {
 		for _, hx := range []bool{false, true} {
 			listing := h.request("GET", "/users", nil, hx)
 			requireStatus(t, listing, http.StatusOK)
+			if state == "unverified admin" && (!strings.Contains(listing.Body.String(), "1 active user") || !strings.Contains(listing.Body.String(), ">Inactive<")) {
+				t.Fatal("unverified administrator shown as active")
+			}
 			if strings.Contains(listing.Body.String(), `href="`+path+`"`) != (state != "only user") {
 				t.Fatalf("incorrect Edit access visibility for %s", state)
 			}
@@ -536,7 +540,7 @@ func TestManagementAccessFeedback(t *testing.T) {
 func TestRoleUsesAuthenticatedRequestAccount(t *testing.T) {
 	// No repository is supplied. An established request must not load the account again.
 	access := &Access{}
-	account := &user.User{ID: "poster", Role: "poster", Verified: true}
+	account := &user.User{ID: "poster", Role: "poster", RegistrationAuthType: "email", Verified: true}
 	for range 3 {
 		permission, err := access.Role(t.Context(), account)
 		if err != nil || permission != rolePoster {

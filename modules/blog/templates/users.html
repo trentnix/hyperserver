@@ -13,7 +13,7 @@
       <li class="user-row">
         <div><strong>{{ .Email }}</strong>{{ if eq .ID $.Data.CurrentID }} <span class="user-self">You</span>{{ end }}</div>
         <span class="user-role">{{ if eq .Role "admin" }}Admin{{ else }}Poster{{ end }}</span>
-        <span class="user-status">{{ if .Invited }}Invited{{ else }}Active{{ end }}</span>
+        <span class="user-status">{{ if .Invited }}Invited{{ else if .EligibleForRole }}Active{{ else }}Inactive{{ end }}</span>
         {{ if gt (len $.Data.Users) 1 }}<a href="/users/{{ .ID }}" hx-get="/users/{{ .ID }}" hx-target="#article-content" hx-sync="#article-content:replace" hx-push-url="true" aria-label="Edit access for {{ .Email }}">Edit access</a>{{ end }}
       </li>
     {{ end }}

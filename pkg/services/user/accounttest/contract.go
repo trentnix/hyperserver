@@ -12,7 +12,7 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-// Run checks core accounts and supported password, token, reset, and verification capabilities.
+// Run checks core accounts and optional account capabilities.
 // Unsupported capability checks are skipped. Each factory call must provide isolated
 // storage and register cleanup with t. Backend-specific I/O failures, locking,
 // schema mappings, clock boundaries, timestamp precision, and durability tests
@@ -55,6 +55,44 @@ func Run(t *testing.T, open func(*testing.T) user.AccountRepository) {
 		if !verified.Verified || verified.VerificationRequired || verified.RegistrationAuthType != "another provider" {
 			t.Fatal("create changed supplied account fields")
 		}
+	})
+
+	t.Run("initial role requires verified email even when login does not", func(t *testing.T) {
+		repo := open(t)
+		admins := capability[user.AdministrationRepository](t, repo)
+		account := newAccount("owner@example.invalid")
+		account.VerificationRequired = false
+		must(t, repo.Create(t.Context(), &account))
+		must(t, admins.InitializeRole(t.Context(), account.Email, "admin"))
+		assertAccount(t, load(t, repo, account.ID), account)
+
+		account.Verified = true
+		must(t, repo.Update(t.Context(), &account))
+		must(t, admins.InitializeRole(t.Context(), account.Email, "admin"))
+		if got := load(t, repo, account.ID).Role; got != "admin" {
+			t.Fatalf("verified account role = %q, want admin", got)
+		}
+	})
+
+	t.Run("only verified administrators can act or count toward the minimum", func(t *testing.T) {
+		repo := open(t)
+		admins := capability[user.AdministrationRepository](t, repo)
+		admin := newAccount("admin@example.invalid")
+		admin.Role, admin.Verified = "admin", true
+		must(t, repo.Create(t.Context(), &admin))
+		other := newAccount("other@example.invalid")
+		other.Role, other.VerificationRequired = "admin", false
+		must(t, repo.Create(t.Context(), &other))
+
+		demoted := admin
+		demoted.Role = "poster"
+		if err := admins.ChangeUserRole(t.Context(), other.ID, "admin", &demoted); !errors.Is(err, user.ErrAccessDenied) {
+			t.Fatalf("unverified actor: %v", err)
+		}
+		if err := admins.ChangeUserRole(t.Context(), admin.ID, "admin", &demoted); !errors.Is(err, user.ErrLastAdministrator) {
+			t.Fatalf("demoting the only verified administrator: %v", err)
+		}
+		assertAccount(t, load(t, repo, admin.ID), admin)
 	})
 
 	for _, by := range []string{"ID", "email"} {

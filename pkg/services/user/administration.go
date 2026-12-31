@@ -12,15 +12,22 @@ var (
 	ErrRemoveSelf        = errors.New("You can't remove your own access.")
 )
 
+// EligibleForRole reports whether a registered account has verified its email
+// and accepted access. Optional login verification does not waive this check.
+func (u *User) EligibleForRole() bool {
+	return u != nil && u.ID != "" && u.RegistrationAuthType != "" && u.Verified && !u.Invited
+}
+
 // AdministrationRepository is optional account administration. The application
 // defines role names and supplies its administrator role. Mutations must recheck
 // the actor's current, verified, accepted access inside the write transaction.
 // Role changes use SessionVersion and revoke sessions. Empty roles remove access
-// without deleting accounts or content. The last accepted administrator is protected.
+// without deleting accounts or content. The last administrator who satisfies
+// EligibleForRole is protected.
 type AdministrationRepository interface {
 	ListUsers(context.Context) ([]User, error)
-	// InitializeRole assigns the initial role only when no account has any role.
-	// It never creates an account or replaces an assigned role.
+	// InitializeRole assigns the initial role only if the account satisfies
+	// EligibleForRole and no account has a role. Otherwise it leaves accounts unchanged.
 	InitializeRole(ctx context.Context, email, role string) error
 	// InviteUser inserts a credential-free account or reinvites a removed/pending
 	// account. Existing credentials and verification requirements stay unchanged.

@@ -29,12 +29,15 @@ func (s *AccountRepository) ListUsers(ctx context.Context) ([]user.User, error) 
 	return users, rows.Err()
 }
 
+// Keep transactional checks in sync with user.User.EligibleForRole.
+const eligibleForRole = `id<>'' AND registration_auth_type<>'' AND verified=1 AND invited=0`
+
 func (s *AccountRepository) InitializeRole(ctx context.Context, email, role string) error {
 	if role == "" || user.EmailKey(email) == "" {
 		return user.ErrAccessDenied
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE user SET role=?, updated_at=?
- WHERE email_key=? AND role='' AND invited=0
+ WHERE email_key=? AND role='' AND `+eligibleForRole+`
  AND NOT EXISTS(SELECT 1 FROM user WHERE role<>'')`, role, time.Now(), user.EmailKey(email))
 	// This one-time assignment does not change credentials or revoke the first
 	// login. Subsequent role changes always use ChangeUserRole.
@@ -46,8 +49,7 @@ func authorizeAdministrator(ctx context.Context, tx *sql.Tx, id, role string) er
 	if role == "" || id == "" {
 		return user.ErrAccessDenied
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE user SET id=id WHERE id=? AND role=? AND invited=0
- AND (verified=1 OR verification_required=0) AND registration_auth_type<>''`, id, role)
+	result, err := tx.ExecContext(ctx, `UPDATE user SET id=id WHERE id=? AND role=? AND `+eligibleForRole, id, role)
 	if err != nil {
 		return err
 	}
@@ -151,10 +153,9 @@ func (s *AccountRepository) ChangeUserRole(ctx context.Context, actorID, adminis
 	if current.SessionVersion != u.SessionVersion {
 		return user.ErrUserChanged
 	}
-	if current.Role == administratorRole && u.Role != administratorRole && !current.Invited && !current.NeedsVerification() {
+	if current.Role == administratorRole && u.Role != administratorRole && current.EligibleForRole() {
 		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user WHERE role=? AND invited=0
- AND (verified=1 OR verification_required=0) AND registration_auth_type<>''`, administratorRole).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user WHERE role=? AND `+eligibleForRole, administratorRole).Scan(&count); err != nil {
 			return err
 		}
 		if count <= 1 {
