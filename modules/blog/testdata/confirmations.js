@@ -81,13 +81,20 @@
     const copyKey = Object.keys(localStorage).find(key => key.startsWith('hyperserver.blog.draft.v1:' + form.dataset.draftOwner + ':/post:'));
     const originalCopy = JSON.parse(localStorage.getItem(copyKey));
     const olderKey = copyKey + '-older';
-    const olderCopy = JSON.stringify({...originalCopy, saved: originalCopy.saved - 1000, fields: {...originalCopy.fields, content: 'An older copy.'}});
+    const olderCopy = JSON.stringify({...originalCopy, saved: originalCopy.saved - 1000, fields: {...originalCopy.fields, title: 'A'.repeat(240), content: 'An older copy.'}});
     localStorage.setItem(olderKey, olderCopy);
     form = await edit();
     assert(!form.querySelector('[data-draft-recovery]').hidden, 'Leaving must preserve a recoverable copy.');
+    const choice = form.querySelector('[data-draft-choice]');
+    choice.value = olderKey;
+    choice.dispatchEvent(new Event('change', {bubbles: true}));
     form.querySelector('[data-draft-discard]').click();
-    answer(prompt('Discard this browser copy?'), false);
+    const discard = prompt('Discard this browser copy?');
+    assert(discard.querySelector('p').textContent.includes('A'.repeat(240)), 'Confirm the full title of the selected draft.');
+    answer(discard, false);
     assert(!form.querySelector('[data-draft-recovery]').hidden, 'Canceling discard must keep the copy.');
+    choice.value = copyKey;
+    choice.dispatchEvent(new Event('change', {bubbles: true}));
     form.querySelector('.CodeMirror').CodeMirror.setValue('Current edits.');
     form.querySelector('[data-draft-restore]').click();
     answer(prompt('Replace your current edits?'), false);
@@ -106,7 +113,7 @@
     assert(!form.querySelector('[data-draft-recovery]').hidden && localStorage.getItem(olderKey) === olderCopy, 'Reopening must keep the remaining copies available.');
     form.querySelector('[data-draft-discard]').click();
     answer(prompt('Discard this browser copy?'), true);
-    assert(form.querySelector('[data-draft-recovery]').hidden && form.elements.content.value === '', 'Discard must dismiss recovery without changing the current editor.');
+    assert(!form.querySelector('[data-draft-recovery]').hidden && localStorage.getItem(olderKey) === olderCopy && form.elements.content.value === '', 'Discard must preserve the other copies and the current editor.');
     form.querySelector('.form-actions a').click();
     await wait(() => !form.isConnected && !document.querySelector('#article-content').classList.contains('htmx-settling'));
 

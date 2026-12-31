@@ -47,56 +47,36 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
 
   // Only remove the exact copy we read. Another tab might still be editing it.
   function removeCopy(copy) {
-    const current = localStorage.getItem(copy.key);
-    if (current !== null && current !== copy.raw) return false;
+    if (localStorage.getItem(copy.key) !== copy.raw) return false;
     localStorage.removeItem(copy.key);
     return true;
-  }
-
-  function dismissRecovery(state) {
-    state.recovery = null;
-    state.recoveryCopies = [];
-    state.form.querySelector('[data-draft-recovery]').hidden = true;
-  }
-
-  function copiesBeforeSave(state) {
-    // The create editor can hold recovery copies for several new items.
-    if (!state.existing) return [...state.sources];
-    return Object.keys(localStorage)
-      .filter(key => key !== state.key && key.startsWith(state.scope))
-      .map(key => ({key, raw: localStorage.getItem(key)}))
-      .filter(copy => copy.raw !== null);
-  }
-
-  function clearSavedCopies(state, copies) {
-    copies.forEach(removeCopy);
-    state.sources = [];
-    dismissRecovery(state);
   }
 
   function persist(state) {
     clearTimeout(state.timer);
     try {
-      if (!dirty(state)) {
-        localStorage.removeItem(state.key);
+      const fields = dirty(state) ? snapshot(state) : null;
+      const matches = copy => copy && copy.baseline === state.baseline && JSON.stringify(copy.fields) === JSON.stringify(fields);
+      // Reuse the restored copy until this editor or its source changes.
+      // A deliberate discard must not be undone by passive saves.
+      const source = matches(state.restored?.data) ? state.restored : null;
+      const stored = source && localStorage.getItem(source.key);
+      let message = 'Saved locally. Use Save to apply changes.';
+      if (!fields || (source && (stored === null || stored === source.raw))) {
+        if (state.lastCopy) localStorage.removeItem(state.key);
         state.lastCopy = null;
-        setStatus(state, 'No unsaved changes.');
-        return;
+        if (!fields) message = 'No unsaved changes.';
+        else if (stored === null) message = 'Unsaved changes.';
+      } else if (matches(state.lastCopy)) {
+        if (localStorage.getItem(state.key) === null) message = 'Unsaved changes.';
+      } else {
+        const copy = {saved: Date.now(), baseline: state.baseline, fields};
+        const raw = JSON.stringify(copy);
+        if (raw.length > maxLength) throw new Error('Recovery copy too large');
+        localStorage.setItem(state.key, raw);
+        state.lastCopy = copy;
       }
-      const copy = {saved: Date.now(), baseline: state.baseline, fields: snapshot(state)};
-      const previous = state.lastCopy;
-      // A save or discard in another editor may have cleared this copy. A
-      // passive save on navigation must not put the same copy back.
-      if (previous && previous.baseline === copy.baseline && localStorage.getItem(state.key) === null &&
-          JSON.stringify(previous.fields) === JSON.stringify(copy.fields)) {
-        setStatus(state, 'Unsaved changes.');
-        return;
-      }
-      const raw = JSON.stringify(copy);
-      if (raw.length > maxLength) throw new Error('Recovery copy too large');
-      localStorage.setItem(state.key, raw);
-      state.lastCopy = copy;
-      setStatus(state, 'Saved locally. Use Save to apply changes.');
+      setStatus(state, message);
     } catch {
       storageFailure(state);
     }
@@ -108,8 +88,47 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
       ![...state.form.querySelectorAll('[name="published"]')].some(field => field.value === copy.data.fields.published);
   }
 
+  function recoveryOptions(copies) {
+    const labels = copies.map(({data}) => `${new Date(data.saved).toLocaleString()} — ${data.fields.title.trim() || 'Untitled'}`);
+    const counts = new Map();
+    for (const label of labels) counts.set(label, (counts.get(label) || 0) + 1);
+    return labels.map((label, index) => {
+      if (counts.get(label) > 1) {
+        const excerpt = copies[index].data.fields.content.trim().replace(/\s+/g, ' ').slice(0, 60);
+        label = `#${index + 1} · ${label}${excerpt ? ' — ' + excerpt : ''}`;
+      }
+      return new Option(label, copies[index].key);
+    });
+  }
+
+  const selectedCopy = state => state.recoveryCopies[state.choice.selectedIndex];
+
+  function recoveryMessage(state, message, failed = false) {
+    const description = state.panel.querySelector('[data-draft-description]');
+    description.textContent = message;
+    description.classList.toggle('draft-status--error', failed);
+    state.panel.hidden = !message;
+  }
+
+  function describeRecovery(state, message = '', failed = false) {
+    const copy = selectedCopy(state);
+    state.form.querySelector('[data-draft-restore]').disabled = !copy;
+    state.form.querySelector('[data-draft-discard]').disabled = !copy;
+    if (copy) {
+      if (message) message += ' ';
+      message += 'An unsaved copy from ' + new Date(copy.data.saved).toLocaleString() + ' is available.';
+      if (copy.data.baseline !== state.baseline) {
+        message += ' The server version or initial settings have changed. Restoring replaces the fields in this editor only.';
+      }
+      if (unavailablePublication(state, copy)) {
+        message += ' The saved publication choice is no longer available. Your current publication setting will be kept.';
+      }
+    }
+    recoveryMessage(state, message, failed);
+  }
+
   // Read only this account's copies. Expired or malformed copies are not restored.
-  function offerRecovery(state) {
+  function offerRecovery(state, {selectedKey, message = ''} = {}) {
     try {
       const copies = [];
       for (const key of Object.keys(localStorage)) {
@@ -121,7 +140,7 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
           localStorage.removeItem(key);
           continue;
         }
-        if (!key.startsWith(state.scope) || key === state.key || state.sources.some(copy => copy.key === key)) continue;
+        if (!key.startsWith(state.scope) || key === state.key) continue;
         // Preserve copies from the former publication checkboxes.
         if (typeof data.fields?.published === 'boolean' || data.fields?.schedule === true) {
           data.fields.published = data.fields.schedule ? 'scheduled' : data.fields.published ? 'on' : '';
@@ -136,19 +155,19 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
         copies.push({key, raw, data});
       }
       copies.sort((a, b) => b.data.saved - a.data.saved);
-      state.recovery = copies[0];
-      state.recoveryCopies = state.existing ? copies : copies.slice(0, 1);
-      state.form.querySelector('[data-draft-discard]').textContent = state.recoveryCopies.length > 1 ? 'Discard copies' : 'Discard copy';
-      state.form.querySelector('[data-draft-recovery]').hidden = !state.recovery;
-      if (state.recovery) {
-        const data = state.recovery.data;
-        state.form.querySelector('[data-draft-description]').textContent =
-          'An unsaved copy from ' + new Date(data.saved).toLocaleString() + ' is available.' +
-          (data.baseline !== state.baseline ? ' The server version or initial settings have changed. Restoring replaces the fields in this editor only.' : '') +
-          (unavailablePublication(state, state.recovery) ? ' The saved publication choice is no longer available. Your current publication setting will be kept.' : '');
+      state.recoveryCopies = copies;
+      state.choice.replaceChildren(...recoveryOptions(copies));
+      // Never redirect a retry to a different copy when another editor changed the list.
+      if (selectedKey) {
+        state.choice.value = selectedKey;
+        message = selectedCopy(state) ? 'This copy changed in another tab.' : 'The selected copy is no longer available.';
+        if (!selectedCopy(state) && copies.length) message += ' Choose another copy to continue.';
       }
+      state.choice.closest('div').hidden = copies.length === 1 && state.choice.selectedIndex === 0;
+      state.form.querySelector('[data-draft-recovery]').hidden = !copies.length;
+      describeRecovery(state, message);
     } catch {
-      storageFailure(state);
+      recoveryMessage(state, 'Could not load recovery copies from this browser.', true);
     }
   }
 
@@ -159,8 +178,9 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
       // New subpages have different initial parents, but share the new-page editor.
       const scope = ownerPrefix + new URL(form.action).pathname + ':';
       const state = {
-        form, ownerPrefix, scope, key: scope + crypto.randomUUID(), sources: [],
-        existing: Number(form.elements.version.value) > 0,
+        form, ownerPrefix, scope, key: scope + crypto.randomUUID(), restored: null,
+        panel: form.querySelector('.draft-recovery'),
+        choice: form.querySelector('[data-draft-choice]'), recoveryCopies: [],
         fields: [...form.querySelectorAll('input[name], textarea[name], select[name]')].filter(field => field.type !== 'file' && field.name !== 'version' && !field.closest('[data-component-id]')),
         componentSources: [...form.querySelectorAll('[data-post-component] textarea[name], [data-post-picker-source]')].filter(field => !field.closest('[data-component-id]')),
         status: form.querySelector('[data-draft-status]')
@@ -182,9 +202,11 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
       states.set(form, state);
       publishBaseline(state);
       state.status.hidden = false;
+      state.choice.addEventListener('change', () => describeRecovery(state));
       offerRecovery(state);
       if (dirty(state)) persist(state);
-      const changed = () => {
+      const changed = event => {
+        if (event?.target === state.choice) return;
         state.approved = null;
         clearTimeout(state.timer);
         if (!state.status.classList.contains('draft-status--error')) {
@@ -208,10 +230,10 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
         persist(state);
       });
       function restoreCopy(copy) {
-        if (!active(state) || state.recovery !== copy) return;
+        if (!active(state) || selectedCopy(state) !== copy) return;
         try {
           if (localStorage.getItem(copy.key) !== copy.raw) {
-            offerRecovery(state);
+            offerRecovery(state, {selectedKey: copy.key});
             return;
           }
         } catch { /* A cached copy can still be restored if storage is unavailable. */ }
@@ -235,44 +257,38 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
         state.componentSources.forEach(field => field.dispatchEvent(new Event('change', {bubbles: true})));
         form.elements.componentOrder?.dispatchEvent(new Event('change', {bubbles: true}));
         form.querySelectorAll('[data-image-value]').forEach(field => field.dispatchEvent(new Event('change', {bubbles: true})));
-        state.sources.push(copy);
+        state.restored = copy;
         form.dispatchEvent(new Event('input', {bubbles: true}));
         persist(state);
-        dismissRecovery(state);
+        state.recoveryCopies = [];
+        state.choice.replaceChildren();
+        state.form.querySelector('[data-draft-recovery]').hidden = true;
+        state.panel.hidden = true;
         if (!state.status.classList.contains('draft-status--error')) {
           setStatus(state, 'Copy restored. Save to apply changes.');
         }
       }
       form.querySelector('[data-draft-restore]').addEventListener('click', () => {
-        const copy = state.recovery;
+        const copy = selectedCopy(state);
         if (!copy) return;
         if (dirty(state)) {
           window.blogConfirm({title: 'Replace your current edits?', message: 'Restoring this browser copy replaces the fields in this editor. Saved content stays unchanged until you save.', action: 'Restore copy', cancel: 'Keep editing'}, () => restoreCopy(copy));
         } else restoreCopy(copy);
       });
       form.querySelector('[data-draft-discard]').addEventListener('click', () => {
-        const copy = state.recovery;
+        const copy = selectedCopy(state);
         if (!copy) return;
-        const copies = state.recoveryCopies;
-        const many = copies.length > 1;
-        const confirmation = many
-          ? {title: 'Discard recovery copies?', message: 'Remove the available recovery copies for this item from this browser.', action: 'Discard copies', cancel: 'Keep copies'}
-          : {title: 'Discard this browser copy?', message: 'Remove this recovery copy from this browser.', action: 'Discard copy', cancel: 'Keep copy'};
+        const label = state.choice.selectedOptions[0].text;
+        const confirmation = {title: 'Discard this browser copy?', message: `Remove “${label}” from this browser?`, action: 'Discard copy', cancel: 'Keep copy'};
         window.blogConfirm(confirmation, () => {
-          if (!active(state) || state.recovery !== copy) return;
+          if (!active(state) || selectedCopy(state) !== copy) return;
           try {
-            const changed = copies.filter(candidate => !removeCopy(candidate));
-            if (changed.length) {
-              offerRecovery(state);
-              setStatus(state, many ? 'Some copies changed in another tab and are still available.' : 'This copy changed in another tab and is still available.', true);
-              return;
-            }
-            dismissRecovery(state);
-            setStatus(state, many ? 'Browser copies discarded.' : 'Browser copy discarded.');
+            if (!removeCopy(copy)) return offerRecovery(state, {selectedKey: copy.key});
           } catch {
-            offerRecovery(state);
-            setStatus(state, many ? 'Some browser copies could not be discarded. Try again.' : 'Browser copy could not be discarded. Try again.', true);
+            describeRecovery(state, 'Browser copy could not be discarded. Try again.', true);
+            return;
           }
+          offerRecovery(state, {message: 'Browser copy discarded.'});
         });
       });
     });
@@ -363,10 +379,8 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
     const {ctx} = event.detail;
     const state = states.get(ctx.sourceElement);
     if (state) {
-      const submission = {baseline: encoded(state)};
-      try { submission.copies = copiesBeforeSave(state); }
-      catch { /* Saving can proceed when browser storage is unavailable. */ }
-      submissions.set(ctx, submission);
+      // Only the copy explicitly restored into this submission belongs to it.
+      submissions.set(ctx, {baseline: encoded(state), restored: state.restored});
       persist(state);
     }
   });
@@ -381,10 +395,12 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
     state.baseline = submitted.baseline;
     publishBaseline(state);
     persist(state);
-    try {
-      if (!submitted.copies) throw new Error('Recovery storage is unavailable');
-      clearSavedCopies(state, submitted.copies);
-    } catch { setStatus(state, 'Older recovery copies could not be cleared.', true); }
+    if (submitted.restored) {
+      try {
+        removeCopy(submitted.restored);
+        state.restored = null;
+      } catch { setStatus(state, 'The restored recovery copy could not be cleared.', true); }
+    }
   });
   document.addEventListener('htmx:finally:request', () => states.forEach(state => { state.approved = null; }));
   document.addEventListener('DOMContentLoaded', initialize);

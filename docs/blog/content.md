@@ -70,7 +70,9 @@ Historical images do not become public merely because history references them. I
 
 Components show **Unsaved changes** when their settings or position differ from the saved post or page. Saving or returning a component to its saved values clears the indicator.
 
-With JavaScript enabled, post and page editors save recovery copies in the browser. Reopen the editor to recover unsaved work. **Discard copies** clears available browser copies of an existing post or page. Saving clears the copies it used without clearing newer edits.
+With JavaScript enabled, post and page editors save recovery copies in the browser. Reopen the editor to recover unsaved work. Choose a copy by time and title. Copies with the same time and title also show a number and a short excerpt when available. **Restore copy** loads the selection into the editor. **Discard copy** removes only the selected copy.
+
+Saving clears this editor’s copy and the copy you restored. Other copies and newer edits stay available.
 
 Copies are separate by account, editor, and tab. They remain after logout, expire after seven days, and are cleaned up when an editor next opens. They are not encrypted, synced, or included in backups. Use a private browser profile on shared devices. Profile and authentication forms do not have recovery copies.
 

@@ -587,7 +587,7 @@ form :is(.CodeMirror, .post-time-field):has([aria-invalid=true]):focus-within,
 form .post-time-field:has(:user-invalid):focus-within { outline: 2px solid var(--error-ink, #a12626); outline-offset: 0; }
 .draft-recovery { margin: 16px 0; padding: 12px 16px; background: var(--surface); border-left: 3px solid #cbd1da; }
 .draft-recovery p { margin: 0; }
-.draft-recovery .form-actions { margin-top: 12px; }
+.draft-recovery .form-actions { margin: 12px 0; }
 /* Keep short recovery messages from shrinking the editor at its scroll limit. */
 .draft-status { min-height: 2lh; margin: 12px 0 0; color: var(--muted); font-size: .85em; }
 .draft-status--error { color: var(--error-ink, #a12626); }
@@ -1229,7 +1229,7 @@ html:has(.album-viewer-single[open]) { scrollbar-gutter: auto; }
 }
 .editor-confirmation { width: 440px; font-size: 16px; line-height: 1.5; }
 .editor-confirmation h2 { font-size: 1.25em; }
-.editor-confirmation p { margin: 12px 0 0; }
+.editor-confirmation p { margin: 12px 0 0; overflow-wrap: anywhere; }
 .editor-confirmation .form-actions { justify-content: flex-end; gap: 12px; }
 @media (max-width: 767px) {
   .editor-confirmation .form-actions { flex-direction: column-reverse; align-items: stretch; }

@@ -263,7 +263,22 @@
       await wait(() => !form.isConnected && !document.querySelector('#article-content').classList.contains('htmx-settling'));
       form = await edit(path);
       assert(!form.querySelector('[data-draft-recovery]').hidden, 'The old scheduled copy must remain recoverable.');
-      assert(form.querySelector('[data-draft-description]').textContent.includes('Your current publication setting will be kept.'), 'Recovery must explain why it cannot restore the schedule.');
+      const description = form.querySelector('[data-draft-description]');
+      const warning = 'Your current publication setting will be kept.';
+      assert(description.textContent.includes(warning), 'Recovery must explain why it cannot restore the schedule.');
+      const removeItem = Storage.prototype.removeItem;
+      try {
+        Storage.prototype.removeItem = function(name) {
+          if (name === key) throw new Error('Storage unavailable');
+          return removeItem.call(this, name);
+        };
+        form.querySelector('[data-draft-discard]').click();
+        document.querySelector('.editor-confirmation[open] [data-confirm-accept]').click();
+      } finally {
+        Storage.prototype.removeItem = removeItem;
+      }
+      assert(description.textContent.includes('could not be discarded') && description.textContent.includes(warning),
+        'A failed discard must keep the publication warning visible before restore.');
       form.querySelector('[data-draft-restore]').click();
       assert(form.elements.published.value === 'on', 'Restoring an unavailable schedule changed the current publication setting.');
       assert(form.querySelector('.CodeMirror').CodeMirror.getValue() === 'Recovered scheduled writing.', 'Keeping publication must not discard recovered content.');

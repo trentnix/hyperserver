@@ -47,10 +47,13 @@
 {{ end }}
 
 {{ define "blog.draftRecovery" }}
-<aside class="draft-recovery" data-draft-recovery hidden>
-  <p><strong>Restore unsaved changes?</strong></p>
-  <p data-draft-description></p>
-  <div class="form-actions"><button type="button" data-draft-restore>Restore copy</button><button type="button" class="button-secondary" data-draft-discard>Discard copy</button></div>
+<aside class="draft-recovery" hidden>
+  <div data-draft-recovery hidden>
+    <p><strong>Restore unsaved changes?</strong></p>
+    <div hidden><label>Choose a browser copy<select data-draft-choice></select></label></div>
+    <div class="form-actions"><button type="button" data-draft-restore>Restore copy</button><button type="button" class="button-secondary" data-draft-discard>Discard copy</button></div>
+  </div>
+  <p data-draft-description role="status"></p>
 </aside>
 {{ end }}
 
