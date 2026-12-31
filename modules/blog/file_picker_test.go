@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,7 +61,7 @@ func TestFilePicker(t *testing.T) {
 			t.Fatal("query and extension filters must both apply")
 		}
 	}
-	for _, query := range []string{"extension=png", "extension=pdf&extension=mp3", "q=a&q=b", "q=%ff", "q=" + url.QueryEscape(strings.Repeat("a", 241))} {
+	for _, query := range []string{"page=", "page=0", "page=-1", "page=x", "page=1&page=2", "page=9223372036854775807", "extension=png", "extension=pdf&extension=mp3", "q=a&q=b", "q=%ff", "q=" + url.QueryEscape(strings.Repeat("a", 241))} {
 		requireStatus(t, h.request("GET", path+"?"+query, nil, true), http.StatusBadRequest)
 	}
 	h.blog.media = failedMediaList{h.blog.media}
@@ -132,8 +134,13 @@ func TestFilePickerLimitsResultsAndSkipsRemovedFiles(t *testing.T) {
 	list := h.request(http.MethodGet, "/post/files/pick", nil, true)
 	requireStatus(t, list, http.StatusOK)
 	if body := list.Body.String(); strings.Count(body, "data-file-label=") != filePickerLimit || strings.Contains(body, removed.ID) ||
-		strings.Contains(body, older.ID) || !strings.Contains(body, "Refine your search") {
-		t.Fatal("expected a capped list of live files", body)
+		strings.Contains(body, older.ID) || !strings.Contains(body, `name="page" value="2">Next`) {
+		t.Fatal("expected a first page of live files", body)
+	}
+	last := h.request(http.MethodGet, "/post/files/pick?page=2", nil, true)
+	requireStatus(t, last, http.StatusOK)
+	if body := last.Body.String(); strings.Count(body, "data-file-label=") != 1 || !strings.Contains(body, older.ID) || !strings.Contains(body, `name="page" value="1">Previous`) || strings.Contains(body, ">Next<") {
+		t.Fatal("expected the remaining live file on the last page", body)
 	}
 	search := h.request(http.MethodGet, "/post/files/pick?q="+url.QueryEscape("RÉSUMÉ"), nil, true)
 	requireStatus(t, search, http.StatusOK)
@@ -148,5 +155,41 @@ func TestFilePickerLimitsResultsAndSkipsRemovedFiles(t *testing.T) {
 	requireStatus(t, failure, http.StatusServiceUnavailable)
 	if !strings.Contains(failure.Body.String(), "data-file-picker-error") {
 		t.Fatal("expected scoped error feedback", failure.Body)
+	}
+}
+
+func TestFilePickerPagesRepeatedNames(t *testing.T) {
+	h := usersHarness(t)
+	adminCookies := h.cookies
+	registeredPoster(t, h)
+	posterCookies := h.cookies
+	// Upload oldest first. The private report would occupy the last slot on page one.
+	ids := make([]string, filePickerLimit+1)
+	for i := filePickerLimit; i >= 0; i-- {
+		ids[i] = testDownload(t, h, "Report.txt", fmt.Sprintf("Report %02d", i)).ID
+		if i == filePickerLimit-1 {
+			h.cookies = adminCookies
+			testDownload(t, h, "Report.txt", "Admin report")
+			h.cookies = posterCookies
+		}
+	}
+	testDownload(t, h, "Other.txt", "Unrelated")
+	choices := regexp.MustCompile(`name="download-library-choice" value="([^"]+)"`)
+	for i, want := range [][]string{ids[:filePickerLimit], ids[filePickerLimit:]} {
+		response := h.request("GET", fmt.Sprintf("/post/files/pick?q=report&page=%d", i+1), nil, true)
+		requireStatus(t, response, http.StatusOK)
+		body := response.Body.String()
+		var got []string
+		for _, match := range choices.FindAllStringSubmatch(body, -1) {
+			got = append(got, match[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("page %d: got %v, want %v", i+1, got, want)
+		}
+		for _, id := range want {
+			if !strings.Contains(body, "ID "+id[:8]) {
+				t.Fatal("missing visible identifier for matching filenames")
+			}
+		}
 	}
 }

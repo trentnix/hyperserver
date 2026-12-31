@@ -61,6 +61,15 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   const requests = new Set();
   let request;
 
+  // The previous results stay visible during a search and on failure.
+  function syncPagination() {
+    const current = results.querySelector('[data-file-results]')?.dataset.fileQuery === search.value.trim();
+    for (const button of results.querySelectorAll('button[name=page]')) button.disabled = !current;
+    if (!current) retry.value = '1';
+    return current;
+  }
+  search.addEventListener('input', syncPagination);
+
   function updateChoices() {
     confirm.disabled = !selected.size;
     confirm.textContent = single ? singleAction : selected.size ? `Add ${selected.size} ${selected.size === 1 ? 'file' : 'files'}` : 'Add files';
@@ -118,9 +127,6 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
   document.addEventListener('htmx:error', event => {
     if (requests.has(event.detail.ctx)) event.stopImmediatePropagation();
   }, {capture: true, signal: events.signal});
-  dialog.addEventListener('htmx:after:swap', event => {
-    if (event.detail.ctx === request && event.detail.ctx.target === results) updateChoices();
-  });
   document.addEventListener('htmx:finally:request', event => {
     const {ctx} = event.detail;
     if (!requests.delete(ctx)) return;
@@ -128,12 +134,23 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
     if (ctx !== request || !dialog.open) return;
     request = undefined;
     results.removeAttribute('aria-busy');
-    if (ctx.status === 'swapped' && ctx.target === feedback) {
-      retry.hidden = false;
-      return;
+    const loaded = ctx.status === 'swapped' && ctx.target === results;
+    if (loaded) {
+      updateChoices();
+      setMediaStatus(feedback, '');
+    } else if (ctx.status !== 'swapped' || ctx.target !== feedback) {
+      showRequestFailure(ctx);
     }
-    setMediaStatus(feedback, '');
-    if (ctx.status === 'swapped' && ctx.target === results) return;
+    const submitter = ctx.sourceEvent?.submitter;
+    retry.hidden = loaded;
+    retry.value = loaded ? '1' : submitter?.value || '1';
+    if (syncPagination() && submitter?.name === 'page') {
+      dialog.querySelector('.download-library-body').scrollTop = 0;
+      (loaded ? search : retry).focus();
+    }
+  }, {signal: events.signal});
+
+  function showRequestFailure(ctx) {
     const error = new Error('Unable to load files. Try again.');
     if (ctx.response?.status === 401) {
       error.message = 'Sign in again to choose files.';
@@ -147,8 +164,8 @@ export function openFileLibrary(existing, add, status, form, {maxFiles, extensio
       } catch { /* Keep the safe fallback for non-JSON failures. */ }
     }
     showUploadFailure(feedback, error, null, 'Your edits and selections are unchanged.');
-    retry.hidden = false;
-  }, {signal: events.signal});
+  }
+
   document.addEventListener('htmx:before:swap', event => {
     const candidate = event.detail.ctx.target;
     const target = typeof candidate === 'string' ? document.querySelector(candidate) : candidate;

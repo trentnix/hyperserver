@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -15,12 +17,12 @@ import (
 const filePickerLimit = 24
 
 type filePickerResults struct {
-	Files     []postDownload
-	Query     string
-	Extension string
-	More      bool
-	Feedback  editorFeedback
-	Verify    bool
+	Files                []postDownload
+	Query                string
+	Extension            string
+	Page, Previous, Next int
+	Feedback             editorFeedback
+	Verify               bool
 }
 
 // Browsing never saves a component or grants access to a file. Saving the
@@ -38,7 +40,15 @@ func (m *module) filePicker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	view := filePickerResults{Query: strings.TrimSpace(query.Get("q")), Extension: query.Get("extension")}
+	view := filePickerResults{Query: strings.TrimSpace(query.Get("q")), Extension: query.Get("extension"), Page: 1}
+	if query.Has("page") {
+		page, err := strconv.Atoi(query.Get("page"))
+		if err != nil || len(query["page"]) != 1 || page < 1 || page > math.MaxInt/filePickerLimit {
+			fail(http.StatusBadRequest, "", "Invalid file page.")
+			return
+		}
+		view.Page, view.Previous = page, page-1
+	}
 	if len(query["q"]) > 1 || len(query["extension"]) > 1 || !utf8.ValidString(view.Query) || utf8.RuneCountInString(view.Query) > 240 ||
 		view.Extension != "" && view.Extension != "pdf" && view.Extension != "mp3" {
 		fail(http.StatusBadRequest, "", "Invalid file search.")
@@ -74,6 +84,7 @@ func (m *module) findPickerFiles(ctx context.Context, actor string, permission r
 		}
 	}
 	query := strings.ToLower(view.Query)
+	skip := (view.Page - 1) * filePickerLimit
 	return m.mediaMetadata.visitDownloads(ctx, actor, permission, view.Extension, prefixes, profileFiles, func(entry postDownload) (bool, error) {
 		if !validDownloadID(entry.ID) || !strings.Contains(strings.ToLower(entry.Label+" "+entry.TypeLabel()), query) {
 			return true, nil
@@ -85,8 +96,13 @@ func (m *module) findPickerFiles(ctx context.Context, actor string, permission r
 		if err != nil {
 			return false, err
 		}
+		// Count only accessible matches that still exist on disk.
+		if skip > 0 {
+			skip--
+			return true, nil
+		}
 		if len(view.Files) == filePickerLimit {
-			view.More = true
+			view.Next = view.Page + 1
 			return false, nil
 		}
 		entry.Size = info.Size()

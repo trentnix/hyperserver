@@ -7,13 +7,13 @@
     </header>
     <div class="download-library-body">
       <div class="download-library-fields">
-        <form id="file-library-search" action="/post/files/pick" method="get" hx-get="/post/files/pick" hx-trigger="load, submit, input changed delay:250ms" hx-target="#file-library-results" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace">
+        <form id="file-library-search" action="/post/files/pick" method="get" hx-get="/post/files/pick" hx-trigger="load, submit, input delay:250ms" hx-target="#file-library-results" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace">
           <label for="file-library-query" data-file-search-label>Search files</label>
           <input id="file-library-query" type="search" name="q" maxlength="240" autocomplete="off">
           <input type="hidden" name="extension">
         </form>
         <div class="form-hint" role="status" data-file-status></div>
-        <button type="submit" form="file-library-search" class="button-secondary" data-upload-retry hidden>Retry loading files</button>
+        <button type="submit" form="file-library-search" name="page" value="1" class="button-secondary" data-upload-retry hidden>Retry loading files</button>
         <div id="file-library-results"></div>
       </div>
     </div>
@@ -29,14 +29,28 @@
 {{ if .Data.Feedback.Error -}}
 <div data-file-picker-error class="upload-error" role="alert">{{ if .Data.Verify }}<a href="/auth/request/verify" target="_blank" rel="noopener" hx-boost="false">Verify your email</a> in a new tab, then return here and retry.{{ else }}{{ template "blog.editorFeedbackText" .Data.Feedback }}{{ end }} Your edits and selections are unchanged.</div>
 {{- else -}}
-<div data-file-results data-file-query="{{ .Data.Query }}">
-  <p class="form-hint" role="status">{{ if .Data.More }}Showing the first {{ len .Data.Files }} files. Refine your search to see other matches.{{ else if .Data.Files }}{{ len .Data.Files }} {{ if eq (len .Data.Files) 1 }}file{{ else }}files{{ end }}{{ if .Data.Query }} found{{ end }}{{ else if .Data.Query }}No matching files.{{ else if eq .Data.Extension "pdf" }}No PDF files in the library.{{ else if eq .Data.Extension "mp3" }}No MP3 files in the library.{{ else }}No files in the library.{{ end }}</p>
+<div data-file-results data-file-query="{{ .Data.Query }}" data-file-page="{{ .Data.Page }}">
+  <p class="form-hint" role="status">
+    {{- if or .Data.Next .Data.Previous }}Page {{ .Data.Page }} · {{ end -}}
+    {{ if .Data.Files }}{{ len .Data.Files }} {{ if eq (len .Data.Files) 1 }}file{{ else }}files{{ end }}
+    {{- else if .Data.Previous }}No files left on this page.
+    {{- else if .Data.Query }}No matching files.
+    {{- else if eq .Data.Extension "pdf" }}No PDF files in the library.
+    {{- else if eq .Data.Extension "mp3" }}No MP3 files in the library.
+    {{- else }}No files in the library.{{ end -}}
+  </p>
   <ul class="download-library-list">
     {{ range .Data.Files }}<li><label>
       <input type="{{ if $.Data.Extension }}radio{{ else }}checkbox{{ end }}" name="download-library-choice" value="{{ .ID }}" data-file-label="{{ .Label }}" data-file-size="{{ .Size }}">
-      <span>{{ .Label }}<small>{{ .TypeLabel }} · {{ .SizeLabel }}</small></span>
+      <span>{{ .Label }}<small>{{ .TypeLabel }} · {{ .SizeLabel }} · ID {{ printf "%.8s" .ID }}</small></span>
     </label></li>{{ end }}
   </ul>
+  {{ if or .Data.Previous .Data.Next }}
+  <nav class="media-pagination" aria-label="File pages">
+    {{ if .Data.Previous }}<button type="submit" form="file-library-search" name="page" value="{{ .Data.Previous }}">Previous</button>{{ end }}
+    {{ if .Data.Next }}<button type="submit" form="file-library-search" name="page" value="{{ .Data.Next }}">Next</button>{{ end }}
+  </nav>
+  {{ end }}
 </div>
 {{- end }}
 {{- end }}

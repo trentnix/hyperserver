@@ -35,7 +35,9 @@ Fields that support Markdown have a formatting toolbar for headings, lists, link
 
 ## File downloads
 
-Use **Upload** to add files or **Library** to reuse uploads. Edit display names and optional descriptions, then arrange the files with the arrow buttons. Downloads keep their original filenames. Upload batches block Save until they finish. Retry attempts only failed or unprocessed files.
+Use **Upload** to add files or **Library** to reuse uploads. The library shows 24 matches per page. Selections stay checked as you search or change pages. Use the short ID to distinguish files with the same name and size.
+
+Edit display names and optional descriptions, then arrange the files with the arrow buttons. Downloads keep their original filenames. Upload batches block Save until they finish. Retry attempts only failed or unprocessed files.
 
 Files must use `.pdf`, `.zip`, `.txt`, or `.mp3` extensions. Each file can be at most 32 MiB. A reverse proxy must allow at least 34 MiB for `/post/files/upload`, for example Nginx `client_max_body_size 34m;`.
 

@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"testing"
@@ -629,6 +630,9 @@ func TestBrowserDownloads(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{scriptFile: "testdata/downloads.js", startPath: "/post/create", authenticated: true, setup: func(t *testing.T) *harness {
 				h := registeredBrowserHarness(t)
 				h.login(t)
+				for i := 0; i <= filePickerLimit; i++ {
+					testDownload(t, h, "Report.txt", fmt.Sprintf("Report %02d", i))
+				}
 				testDownload(t, h, "Library guide.txt", "Choose an existing file")
 				mediaUpload(t, h.blog, "Photo alongside downloads")
 				return h
