@@ -249,11 +249,11 @@ func TestManagementSearch(t *testing.T) {
 			}
 		}
 	}
-	h.blog.posts = failedContentSearch{h.blog.posts}
+	h.blog.posts = failedManagementRead{h.blog.posts}
 	h.blog.pageStore = unavailablePages{}
-	for _, path := range []string{"/post/manage", "/pages"} {
+	for _, path := range []string{"/post/manage", "/post/manage?q=needle", "/pages?q=needle"} {
 		for _, hx := range []bool{false, true} {
-			w := h.request("GET", path+"?q=needle", nil, hx)
+			w := h.request("GET", path, nil, hx)
 			requireStatus(t, w, http.StatusInternalServerError)
 			if strings.Contains(w.Body.String(), "private storage") || strings.Contains(w.Body.String(), "match your search") {
 				t.Fatal("storage failure was leaked or treated as an empty search")
@@ -380,9 +380,9 @@ func TestPostSearchGroups(t *testing.T) {
 	}
 }
 
-// failedContentSearch keeps the normal repository available for layout rendering.
-type failedContentSearch struct{ repository }
+// failedManagementRead keeps the normal repository available for layout rendering.
+type failedManagementRead struct{ repository }
 
-func (failedContentSearch) SearchPosts(context.Context, string, string) ([]Post, error) {
+func (failedManagementRead) SearchPosts(context.Context, string, string) ([]managedPost, error) {
 	return nil, errors.New("private storage failure")
 }

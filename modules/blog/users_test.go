@@ -51,13 +51,13 @@ func TestReinvitePendingPoster(t *testing.T) {
 	requireStatus(t, h.request("GET", "/post/create", nil, false), http.StatusOK)
 }
 
-func TestPosterSearchDoesNotLoadOtherAuthors(t *testing.T) {
+func TestPosterManagementDoesNotLoadOtherAuthors(t *testing.T) {
 	h := usersHarness(t)
 	admin, err := h.app.Accounts.GetByEmail(t.Context(), "trentnix@gmail.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := h.blog.persistPost(t.Context(), Post{Title: "Private", Draft: true, AuthorID: admin.ID, Markdown: "Other author's private body"})
+	foreign, err := h.blog.persistPost(t.Context(), Post{Title: "Private", Draft: true, AuthorID: admin.ID, Markdown: "Other author's private body with the unique phrase"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,12 +66,32 @@ func TestPosterSearchDoesNotLoadOtherAuthors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response := h.request("GET", "/post/manage?q=unique+phrase", nil, false)
-	requireStatus(t, response, http.StatusOK)
-	if !strings.Contains(response.Body.String(), own.Title) || strings.Contains(response.Body.String(), foreign.Title) {
-		t.Fatal("search did not restrict matches to the author")
+	own.Title = "Revised writing"
+	own, err = h.blog.persistPost(t.Context(), own)
+	if err != nil {
+		t.Fatal(err)
 	}
 	repo := h.blog.posts.(*sqliteRepository)
+	for _, query := range []string{"", "unique phrase"} {
+		for _, hx := range []bool{false, true} {
+			var authorID string
+			var posts []managedPost
+			h.blog.posts = postSearchObserver{repo, func(id string, rows []managedPost) {
+				authorID, posts = id, rows
+			}}
+			response := h.request("GET", "/post/manage?q="+url.QueryEscape(query), nil, hx)
+			requireStatus(t, response, http.StatusOK)
+			if authorID != poster.ID {
+				t.Fatalf("management query %q, HTMX=%t used author %q, want %q", query, hx, authorID, poster.ID)
+			}
+			if len(posts) != 1 || posts[0].ID != own.ID || !posts[0].HasHistory {
+				t.Fatalf("scoped metadata for %q = %+v", query, posts)
+			}
+			if !strings.Contains(response.Body.String(), own.Title) || strings.Contains(response.Body.String(), foreign.Title) {
+				t.Fatalf("incorrect author scope for %q, HTMX=%t", query, hx)
+			}
+		}
+	}
 	if _, loaded := repo.searchBodies.get(searchBodyKey{kind: "post", id: foreign.ID}, foreign.Version); loaded {
 		t.Fatal("Poster search loaded another author's private body")
 	}
@@ -428,14 +448,14 @@ func registeredPoster(t *testing.T, h *harness) *user.User {
 	return u
 }
 
-type revokingPostRepository struct {
+type postSearchObserver struct {
 	repository
-	revoke func()
+	afterSearch func(string, []managedPost)
 }
 
-func (p revokingPostRepository) ListMetadata(ctx context.Context) ([]Post, error) {
-	posts, err := p.repository.ListMetadata(ctx)
-	p.revoke()
+func (p postSearchObserver) SearchPosts(ctx context.Context, query, authorID string) ([]managedPost, error) {
+	posts, err := p.repository.SearchPosts(ctx, query, authorID)
+	p.afterSearch(authorID, posts)
 	return posts, err
 }
 
@@ -450,7 +470,7 @@ func TestRevocationDuringPostList(t *testing.T) {
 		t.Fatal(err)
 	}
 	poster := registeredPoster(t, h)
-	h.blog.posts = revokingPostRepository{h.blog.posts, func() {
+	h.blog.posts = postSearchObserver{h.blog.posts, func(string, []managedPost) {
 		poster.Role = ""
 		if err := h.blog.administration.ChangeUserRole(t.Context(), admin.ID, "admin", poster); err != nil {
 			t.Fatal(err)

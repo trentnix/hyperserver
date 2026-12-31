@@ -508,7 +508,11 @@ func TestHistoryAvailabilityFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.blog.history = failedHistoryAvailability{h.blog.history}
-	for _, path := range []string{"/post/manage", "/pages", "/post/s/history", "/projects", "/"} {
+	// Post management gets history availability with the post metadata.
+	for _, path := range []string{"/post/manage", "/post/manage?q=Post"} {
+		requireStatus(t, h.request("GET", path, nil, false), http.StatusOK)
+	}
+	for _, path := range []string{"/pages", "/post/s/history", "/projects", "/"} {
 		for _, hx := range []bool{false, true} {
 			response := h.request("GET", path, nil, hx)
 			requireStatus(t, response, http.StatusInternalServerError)

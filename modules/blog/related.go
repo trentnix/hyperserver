@@ -71,10 +71,10 @@ func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, err
 }
 
 type relatedChoice struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state,omitempty"`
-	Kind  string `json:"kind,omitempty"`
+	ID    string
+	Title string
+	State string
+	Kind  string
 }
 
 // Choices expose private content only to writers who can edit it.
@@ -163,10 +163,6 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		result.Choices = append(exact, result.Choices...)
 	}
 	result.Choices = result.Choices[:min(len(result.Choices), 30)]
-	if legacyEditorJSON(w, r) {
-		writeLegacyPostChoices(w, r, "choices", result)
-		return
-	}
 	m.renderPostPickerChoices(w, r, result)
 }
 

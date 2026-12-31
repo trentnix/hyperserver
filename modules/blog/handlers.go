@@ -420,10 +420,6 @@ func (m *module) requireEditorFeedback(next http.HandlerFunc, view string) http.
 
 func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Request) {
 	fail := func(message string, status int) {
-		if legacyEditorJSON(w, r) {
-			writeJSON(w, r, status, map[string]string{"error": message})
-			return
-		}
 		m.writeEditorPartial(w, r, "componentSettingsError", status, editorFeedback{Error: message})
 	}
 	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {

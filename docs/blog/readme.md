@@ -64,7 +64,7 @@ The blog counts anonymous views of the home page, post archive, published posts,
 
 Set `geoIP` to a local [GeoLite2 Country](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) or GeoIP2 Country `.mmdb` file to show approximate countries. Without the file, country is **Unknown**. Stop the app before replacing the database file. Behind a proxy, configure [trusted forwarding](../http.md#addresses-tls-and-proxies) to classify the client address.
 
-Analytics counts up to 200 external referring domains per UTC day. Each batch fills the remaining slots by view count, then alphabetically for ties. Once the list fills, new domains count toward **Other domains**. The report lists **Other domains** and **Unknown** countries separately from the top 10. It omits missing and same-site referrers.
+Analytics tracks up to 200 distinct external referring domains per UTC day. Each batch fills the remaining slots by view count, then alphabetically for ties. **Beyond daily domain limit** counts views from new domains after that day’s slots fill. Domains tracked individually but ranked below the top 10 do not contribute to this row. The report also lists **Unknown** countries separately and omits missing and same-site referrers.
 
 Analytics uses no tracking cookies or JavaScript. The module keeps daily counts for up to 90 UTC days in a separate SQLite file. It does not store raw IP addresses, user agents, full referrer URLs, query strings, or visitor identifiers. Traffic can be undercounted if the queue fills, storage fails, or the process stops unexpectedly. Proxy and application access logs have their own settings. The standard blog backup does not include the analytics database or GeoIP file.
 

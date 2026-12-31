@@ -5,10 +5,8 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"net/http"
-	"net/url"
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
@@ -46,61 +44,4 @@ func (m *module) currentEditor(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-// Keep the old JSON contracts during rollout so open editor tabs can finish.
-// New requests use HTMX or explicitly request HTML for native series recovery.
-func legacyEditorJSON(w http.ResponseWriter, r *http.Request) bool {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Add("Vary", "Accept, HX-Request")
-	return !htmx.IsHtmxRequest(r) && r.Header.Get("Accept") != "text/html"
-}
-
-func writeLegacyPostChoices(w http.ResponseWriter, r *http.Request, field string, choices postPickerChoices) {
-	if choices.Choices == nil {
-		choices.Choices = []relatedChoice{}
-	}
-	if choices.Selected == nil {
-		choices.Selected = []relatedChoice{}
-	}
-	writeJSON(w, r, http.StatusOK, map[string][]relatedChoice{field: choices.Choices, "selected": choices.Selected})
-}
-
-func writeLegacySeriesSelection(w http.ResponseWriter, r *http.Request, data *seriesEditorData) {
-	writeJSON(w, r, http.StatusOK, struct {
-		ID       string `json:"id"`
-		Version  int64  `json:"version"`
-		Source   string `json:"source"`
-		Baseline string `json:"baseline"`
-	}{data.Selection, data.Version, data.Picker.Source, data.Baseline})
-}
-
-func (m *module) legacyDownloadLibrary(w http.ResponseWriter, r *http.Request) {
-	account, permission, ok := m.mediaActor(w, r)
-	if !ok {
-		return
-	}
-	entries, err := m.availableDownloads(r.Context(), account.ID, permission, "", "")
-	if err != nil {
-		logger.LogRequestError(r, err)
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "Unable to load files."})
-		return
-	}
-	writeJSON(w, r, http.StatusOK, entries)
-}
-
-func (m *module) legacyEmbedCheck(w http.ResponseWriter, r *http.Request, e postEmbed, destination *url.URL, err error) {
-	if err != nil {
-		feedback := map[string]string{"message": err.Error()}
-		if fields := validationFields(err); len(fields) == 2 {
-			feedback["field"] = fields[1]
-		}
-		writeJSON(w, r, http.StatusBadRequest, feedback)
-		return
-	}
-	_, allowed := m.embedOrigins[destination.Host]
-	writeJSON(w, r, http.StatusOK, struct {
-		URL     string `json:"url"`
-		Allowed bool   `json:"allowed"`
-	}{e.URL, allowed})
 }

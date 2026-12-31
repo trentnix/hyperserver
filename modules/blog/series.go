@@ -164,10 +164,6 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request, current Po
 		http.Error(w, "This series is now managed by another author. Reload the post editor to view it.", http.StatusForbidden)
 		return
 	}
-	if legacyEditorJSON(w, r) {
-		writeLegacySeriesSelection(w, r, data)
-		return
-	}
 	var members []relatedChoice
 	if data.Value != nil {
 		now := m.currentTime()
@@ -203,10 +199,6 @@ func (m *module) searchSeries(w http.ResponseWriter, r *http.Request) {
 		} else {
 			m.storageError(w, r, err)
 		}
-		return
-	}
-	if legacyEditorJSON(w, r) {
-		writeJSON(w, r, http.StatusOK, choices)
 		return
 	}
 	m.writeSeriesPartial(w, r, "seriesSearchResults", choices)
@@ -338,10 +330,6 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 		} else if query != "" && match.rank(post.Title, "", "") >= 0 && len(result.Choices) < 30 {
 			result.Choices = append(result.Choices, choice)
 		}
-	}
-	if legacyEditorJSON(w, r) {
-		writeLegacyPostChoices(w, r, "posts", result)
-		return
 	}
 	m.renderPostPickerChoices(w, r, result)
 }

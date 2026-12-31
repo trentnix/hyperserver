@@ -223,7 +223,6 @@ func (m *module) renderEmbedPreview(w http.ResponseWriter, r *http.Request, stat
 // document policy only needs to allow the same-origin frame.
 func (m *module) embedFrame(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Add("Vary", "Accept")
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	query, err := url.ParseQuery(r.URL.RawQuery)
@@ -233,10 +232,6 @@ func (m *module) embedFrame(w http.ResponseWriter, r *http.Request) {
 		e, u, err = embedTarget(query)
 	} else {
 		err = contentError("Enter an HTTPS embed URL and title to preview it.")
-	}
-	if r.Header.Get("Accept") == "application/json" {
-		m.legacyEmbedCheck(w, r, e, u, err)
-		return
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

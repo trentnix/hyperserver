@@ -96,7 +96,7 @@ func (m *module) requireWriter(next http.HandlerFunc) http.Handler {
 
 func (m *module) requirePicker(next http.HandlerFunc) http.Handler {
 	return m.requireRoleWithFeedback(next, role.valid, func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
-		if user.GetUserFromContext(r.Context()) == nil && !legacyEditorJSON(w, r) {
+		if user.GetUserFromContext(r.Context()) == nil {
 			http.Error(w, message, http.StatusUnauthorized)
 			return
 		}

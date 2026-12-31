@@ -227,12 +227,6 @@ func (failedContentDelete) Delete(context.Context, string, int64) error {
 	return errors.New("private failure")
 }
 
-type failedManagementRead struct{ repository }
-
-func (failedManagementRead) ListMetadata(context.Context) ([]Post, error) {
-	return nil, errors.New("private list failure")
-}
-
 // TestContentDeletedRefreshFailure distinguishes a committed deletion from a failed refresh.
 func TestContentDeletedRefreshFailure(t *testing.T) {
 	h := newHarness(t)
@@ -246,7 +240,7 @@ func TestContentDeletedRefreshFailure(t *testing.T) {
 	h.blog.posts = failedManagementRead{h.blog.posts}
 	w := h.deleteRequest("/post/delete/"+p.ID, "https://blog.example/post/manage", true, false)
 	requireStatus(t, w, http.StatusInternalServerError)
-	if !strings.Contains(w.Body.String(), "Content deleted, but the list could not be refreshed.") || strings.Contains(w.Body.String(), "private list failure") || w.Header().Get("HX-Retarget") != "" {
+	if !strings.Contains(w.Body.String(), "Content deleted, but the list could not be refreshed.") || strings.Contains(w.Body.String(), "private storage failure") || w.Header().Get("HX-Retarget") != "" {
 		t.Fatal("refresh failure must explain the committed deletion and retain the error target", w.Body.String())
 	}
 	if _, err := h.blog.posts.GetByID(t.Context(), p.ID, true); !errors.Is(err, errNotFound) {

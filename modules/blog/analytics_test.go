@@ -13,6 +13,16 @@ import (
 	"github.com/trentnix/hyperserver/modules/analytics"
 )
 
+func TestAnalyticsDomainLimitLabel(t *testing.T) {
+	page := analyticsPage{analytics.Report{OtherDomainViews: 17}}
+	for _, section := range page.Sections() {
+		if section.Title == "Referring domains" && section.Footer == (analytics.Count{Name: "Beyond daily domain limit", Views: 17}) {
+			return
+		}
+	}
+	t.Fatal("missing daily domain limit count in the referrer report")
+}
+
 func TestAnalyticsCountsPublicNavigationAndProtectsReport(t *testing.T) {
 	cfg := harnessConfig(t, 10)
 	directory := filepath.Join(cfg.App.WorkingDirectory, "modules", "analytics")

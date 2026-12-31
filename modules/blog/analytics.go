@@ -30,7 +30,7 @@ func (p analyticsPage) Sections() []analyticsSection {
 	return []analyticsSection{
 		{Title: "Top pages", Label: "Page", Counts: p.Pages},
 		{Title: "Referring domains", Label: "Domain", Counts: p.Referrers,
-			Footer: analytics.Count{Name: "Other domains", Views: p.OtherDomainViews}},
+			Footer: analytics.Count{Name: "Beyond daily domain limit", Views: p.OtherDomainViews}},
 		{Title: "Countries", Label: "Country code", Counts: p.Countries,
 			Footer: analytics.Count{Name: "Unknown", Views: p.UnknownCountryViews}},
 		{Title: "Views by day", Label: "Date", Counts: p.Days},

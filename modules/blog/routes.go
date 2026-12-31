@@ -63,7 +63,6 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleFunc("GET /files/{id}", m.requireSetup(m.download))
 	routes.HandleFunc("GET /social/mastodon", m.requireSetup(m.mastodonEmbed))
 	routes.HandleFunc("GET "+embedFramePath, m.requireSetup(m.embedFrame))
-	routes.HandleFunc("GET /post/files", m.legacyDownloadLibrary)
 	routes.HandleFunc("GET /post/files/pick", m.filePicker)
 	routes.HandleFunc("GET /post/files/{id}/name", m.audioFilename)
 	routes.Handle("GET /post/related", m.requirePicker(m.relatedChoices))

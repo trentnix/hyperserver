@@ -46,10 +46,10 @@ WHERE (?='' OR p.author_id=?) AND (c.collection_id IS NULL OR c.collection_id=?)
 
 // seriesChoice contains only the metadata needed to choose a manageable series.
 type seriesChoice struct {
-	ID    string   `json:"id"`
-	Title string   `json:"title"`
-	Count int      `json:"count"`
-	Posts []string `json:"posts"`
+	ID    string
+	Title string
+	Count int
+	Posts []string
 }
 
 // SearchSeries matches series names and current member writing. Name matches

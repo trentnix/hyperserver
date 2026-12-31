@@ -55,17 +55,18 @@ type repository interface {
 	// ListPublished returns at most limit complete public posts, newest first.
 	// Zero means no limit. Negative limits fail. Drafts and scheduled posts are excluded.
 	ListPublished(context.Context, int) ([]Post, error)
-	// ListMetadata supplies all posts for administration, without summaries or Markdown.
+	// ListMetadata supplies the related-post picker without summaries or Markdown.
 	// Drafts come first, then scheduled and published posts newest first.
 	ListMetadata(context.Context) ([]Post, error)
 	// PostMetadataByIDs resolves selected posts in any publication state, without bodies.
 	PostMetadataByIDs(context.Context, []string) ([]Post, error)
 	// PublicPostLinks resolves selected IDs without loading post bodies.
 	PublicPostLinks(context.Context, []string) ([]Post, error)
-	// SearchPosts searches all publication states, returning metadata only.
+	// SearchPosts returns management metadata and history availability in all publication states.
+	// An empty query lists posts in management order without searching their content.
 	// Literal case-insensitive matches rank title, tags, summary, then Markdown.
 	// A nonempty authorID restricts the scan before loading or matching content.
-	SearchPosts(ctx context.Context, query, authorID string) ([]Post, error)
+	SearchPosts(ctx context.Context, query, authorID string) ([]managedPost, error)
 	// Latest returns errNotFound when no posts have been published.
 	Latest(context.Context) (Post, error)
 	// ListArchive returns link metadata newest first, without post bodies.

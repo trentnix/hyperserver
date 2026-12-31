@@ -9,6 +9,11 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
+type managedPost struct {
+	Post
+	HasHistory bool
+}
+
 // postManagement separates drafts, scheduled posts, and published posts.
 type postManagement struct {
 	Drafts, Scheduled, Published []postPage
@@ -45,31 +50,23 @@ func (m *module) postManagement(ctx context.Context, query string) (postManageme
 	if !permission.valid() {
 		return postManagement{}, errAccessDenied
 	}
-	var posts []Post
-	if query == "" {
-		posts, err = m.posts.ListMetadata(ctx)
-	} else {
-		authorID := ""
-		if permission == rolePoster {
-			authorID = account.ID
-		}
-		posts, err = m.posts.SearchPosts(ctx, query, authorID)
+	authorID := ""
+	if permission == rolePoster {
+		authorID = account.ID
 	}
-	if err != nil {
-		return postManagement{}, err
-	}
-	history, err := m.history.HistoryOwners(ctx, "post")
+	posts, err := m.posts.SearchPosts(ctx, query, authorID)
 	if err != nil {
 		return postManagement{}, err
 	}
 	data := postManagement{Query: query}
 	now := m.currentTime()
-	for _, post := range posts {
+	for _, row := range posts {
+		post := row.Post
 		if permission != roleAdmin && post.AuthorID != account.ID {
 			continue
 		}
 		data.Total++
-		entry := postPage{Post: post, HasHistory: history[post.ID], Scheduled: post.Scheduled(now), CanEdit: true}
+		entry := postPage{Post: post, HasHistory: row.HasHistory, Scheduled: post.Scheduled(now), CanEdit: true}
 		entry.Published = post.Published.In(m.siteTimeZone())
 		if post.Draft {
 			data.Drafts = append(data.Drafts, entry)

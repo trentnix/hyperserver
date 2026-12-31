@@ -15,11 +15,15 @@ const postColumns = "id, slug, title, summary, markdown, published, draft, previ
 const postMetadataColumns = "id, slug, title, '', '', published, draft, '', version, '', author_id"
 const postMetadataOrder = " ORDER BY draft DESC, CASE WHEN draft=0 THEN published END DESC, rowid DESC"
 
-// scanPost decodes a row in postColumns order and maps missing rows to errNotFound.
-func scanPost(row interface{ Scan(...any) error }) (Post, error) {
+// scanPost decodes postColumns followed by any query-specific columns.
+func scanPost(row interface{ Scan(...any) error }, extra ...any) (Post, error) {
 	var p Post
 	var published int64
-	err := row.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Markdown, &published, &p.Draft, &p.PreviewImage, &p.Version, &p.Tags, &p.AuthorID)
+	fields := make([]any, 0, 11+len(extra))
+	fields = append(fields, &p.ID, &p.Slug, &p.Title, &p.Summary, &p.Markdown, &published,
+		&p.Draft, &p.PreviewImage, &p.Version, &p.Tags, &p.AuthorID)
+	fields = append(fields, extra...)
+	err := row.Scan(fields...)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -53,49 +57,67 @@ func (s *sqliteRepository) PostMetadataByIDs(ctx context.Context, ids []string) 
 	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current WHERE id IN "+selection+postMetadataOrder, args...)
 }
 
-// SearchPosts scans current content with Unicode case folding. Only matching
-// metadata is returned. Equal ranks preserve the management list's order.
-func (s *sqliteRepository) SearchPosts(ctx context.Context, query, authorID string) ([]Post, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
+// SearchPosts scopes both management paths before reading content. The second
+// revision, when present, proves history exists without counting every version.
+func (s *sqliteRepository) SearchPosts(ctx context.Context, query, authorID string) ([]managedPost, error) {
+	columns := postMetadataColumns
+	read := s.db.QueryContext
+	var tx *sql.Tx
+	var match *contentMatcher
+	if query != "" {
+		// Keep metadata and subsequent body reads in the same snapshot.
+		var err error
+		tx, err = s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		defer tx.Rollback()
+		read = tx.QueryContext
+		columns = "id, slug, title, summary, '', published, draft, '', version, tags, author_id"
+		match = newContentMatcher(query)
 	}
-	defer tx.Rollback()
-	statement := "SELECT id, slug, title, summary, '', published, draft, '', version, tags, author_id FROM blog_post_current"
+	statement := "SELECT " + columns + `,
+		EXISTS(SELECT 1 FROM blog_posts WHERE owner_id = p.id LIMIT 1 OFFSET 1)
+		FROM blog_post_current AS p`
 	var args []any
 	if authorID != "" {
 		statement += " WHERE author_id=?"
 		args = append(args, authorID)
 	}
-	rows, err := tx.QueryContext(ctx, statement+" ORDER BY draft DESC, CASE WHEN draft=0 THEN published END DESC, rowid DESC", args...)
+	rows, err := read(ctx, statement+postMetadataOrder, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	match := newContentMatcher(query)
-	var matches [4][]Post
+
+	var matches [4][]managedPost
 	for rows.Next() {
-		post, err := scanPost(rows)
+		var history bool
+		post, err := scanPost(rows, &history)
 		if err != nil {
 			return nil, err
 		}
-		rank := match.rank(post.Title, post.Tags, post.Summary)
+		item := managedPost{Post: post, HasHistory: history}
+		if match == nil {
+			matches[0] = append(matches[0], item)
+			continue
+		}
+		rank := match.rank(item.Title, item.Tags, item.Summary)
+		item.Tags, item.Summary = "", ""
 		if rank < 0 {
-			found, err := s.matchBody(ctx, tx, match, "post", post.ID, post.Version)
+			found, err := s.matchBody(ctx, tx, match, "post", item.ID, item.Version)
 			if err != nil {
 				return nil, err
 			}
-			if found {
-				rank = 3
+			if !found {
+				continue
 			}
+			rank = 3
 		}
-		if rank >= 0 {
-			post.Summary, post.Markdown, post.PreviewImage = "", "", ""
-			matches[rank] = append(matches[rank], post)
-		}
+		matches[rank] = append(matches[rank], item)
 	}
-	var result []Post
-	for _, group := range matches {
+	result := matches[0]
+	for _, group := range matches[1:] {
 		result = append(result, group...)
 	}
 	return result, rows.Err()

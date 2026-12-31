@@ -63,7 +63,7 @@ Protect other routes with `auth/middleware.RequireAuthentication(app.Accounts, a
 
 Implement [`auth.AuthService`](../auth/auth_service.go) and register an `auth.Descriptor`, or return the descriptor from `Options.AuthProviders`. Factories create fresh instances without I/O. Provider `Init` validates settings and prepares templates. It must not open connections, query storage, send mail, or start background work. Setup supplies services and owns cleanup. Auth calls no provider close hooks.
 
-Inline login providers implement `LoginFormHandler`. Their forms post to `/login` with a hidden `provider` field. Redirecting providers implement `RedirectLoginHandler`, whose `BeginLogin` receives that POST.
+Login providers implement [`auth.LoginHandler`](../auth/auth_service.go). The login form posts to `/login` with a hidden `provider` field. The auth manager calls the selected provider’s `Login` method. A redirecting provider writes the redirect and returns `auth.LoginResult{}`, as shown in the [Google provider](../auth/modules/google/flow.go). Providers with inline credential forms also implement `auth.LoginFormHandler`.
 
 Registration uses `RegistrationHandler` and optional `RegistrationFormHandler`, with forms posting to `/register`. Return form markup for validation failures. After creating an account or writing a redirect, return an empty result. See the [email provider](../auth/modules/email/email_auth.go) and [provider contracts](../auth/auth_service.go).
 

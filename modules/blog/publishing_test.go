@@ -425,15 +425,11 @@ func TestPostPublicationAuthorization(t *testing.T) {
 	}
 }
 
-// failedPublicationRepository fails publication and management listing without changing content.
+// failedPublicationRepository fails publication without changing content.
 type failedPublicationRepository struct{ repository }
 
 func (failedPublicationRepository) Save(context.Context, Post, []string) (Post, error) {
 	return Post{}, errors.New("private publication failure")
-}
-
-func (failedPublicationRepository) ListMetadata(context.Context) ([]Post, error) {
-	return nil, errors.New("private management listing failure")
 }
 
 // TestPostPublicationFailures keeps failed operations out of storage and public caches.
@@ -459,11 +455,6 @@ func TestPostPublicationFailures(t *testing.T) {
 			if strings.Contains(w.Body.String(), "private publication") || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
 				t.Fatal("publication failure leaked details or redirected")
 			}
-		}
-		w := h.request("GET", "/post/manage", nil, hx)
-		requireStatus(t, w, http.StatusInternalServerError)
-		if strings.Contains(w.Body.String(), "private management") {
-			t.Fatal("post management leaked storage details")
 		}
 	}
 	stored, err := store.GetByID(t.Context(), post.ID, true)
