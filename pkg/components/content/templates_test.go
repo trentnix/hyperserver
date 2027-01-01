@@ -12,7 +12,6 @@ import (
 	"testing/fstest"
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 type countingTemplateFS struct {
@@ -32,7 +31,7 @@ func TestPreparedTemplatesConcurrentRequests(t *testing.T) {
 		"body.html":     {Data: []byte(`{{define "body"}}{{.Data}}{{end}}{{define "notice"}}<aside hx-swap-oob="true">{{.Data}}</aside>{{end}}`)},
 	}
 	files := &countingTemplateFS{FS: source}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(files, "page.html")
 	cm.AddHtmxLayout(files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "body.html"})
@@ -45,7 +44,7 @@ func TestPreparedTemplatesConcurrentRequests(t *testing.T) {
 	}
 	// Prepared sets retain neither the file data nor the manager's template lists.
 	source["body.html"].Data = []byte(`{{invalid`)
-	cm.Layouts[contentservice.PageType] = nil
+	cm.Layouts[PageType] = nil
 	t.Cleanup(func() {
 		if got := files.reads.Load(); got != reads {
 			t.Fatalf("requests reread files: reads=%d, want %d", got, reads)
@@ -86,7 +85,7 @@ func TestPrepareTemplatesFailures(t *testing.T) {
 	files := fstest.MapFS{"valid.html": {Data: []byte("valid")}, "broken.html": {Data: []byte("{{if}}")}}
 	for _, tc := range []struct {
 		name  string
-		cm    *contentservice.ContentManagerService
+		cm    *Manager
 		paths []TemplatePath
 		cause error
 	}{
@@ -97,9 +96,9 @@ func TestPrepareTemplatesFailures(t *testing.T) {
 		{name: "empty path", paths: []TemplatePath{{FS: files}}},
 		{name: "missing file", paths: []TemplatePath{{FS: files, Path: "missing.html"}}, cause: fs.ErrNotExist},
 		{name: "syntax", paths: []TemplatePath{{FS: files, Path: "broken.html"}}},
-		{name: "fragment syntax", cm: &contentservice.ContentManagerService{Layouts: map[string][]TemplatePath{
-			contentservice.PageType: {{FS: files, Path: "valid.html"}},
-			contentservice.HtmxType: {{FS: files, Path: "broken.html"}},
+		{name: "fragment syntax", cm: &Manager{Layouts: map[string][]TemplatePath{
+			PageType: {{FS: files, Path: "valid.html"}},
+			HtmxType: {{FS: files, Path: "broken.html"}},
 		}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,7 +127,7 @@ func TestPrepareTemplatesFailures(t *testing.T) {
 
 func TestRenderRequiresPreparedTemplates(t *testing.T) {
 	files := &countingTemplateFS{FS: fstest.MapFS{"page.html": {Data: []byte("must not parse during a request")}}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(files, "page.html")
 	cm.AddHtmxLayout(files, "page.html")
 	for _, mode := range []string{"page", "fragment", "history", "refresh"} {
@@ -224,8 +223,8 @@ func TestPreparedTemplatesCompositionAndEscaping(t *testing.T) {
 	}
 	// The component uses the same basename in a different filesystem.
 	components := fstest.MapFS{"shared.html": {Data: []byte(`{{define "shared"}}component{{end}}`)}}
-	cm := contentservice.NewContentManager()
-	for _, kind := range []string{contentservice.PageType, contentservice.HtmxType} {
+	cm := NewManager()
+	for _, kind := range []string{PageType, HtmxType} {
 		cm.AddLayout(kind, files, "layout.html")
 		cm.AddContent(kind, files, "shared.html")
 		cm.AddComponent(kind, components, "shared.html")
@@ -260,7 +259,7 @@ func TestPreparedLayoutSelection(t *testing.T) {
 		"fragment.html": {Data: []byte(`{{renderPartial .PartialName .}}{{define "panel"}}<section>{{renderPartial .PartialName .}}</section>{{end}}`)},
 		"body.html":     {Data: []byte(`{{define "body"}}{{.Data}}{{end}}`)},
 	}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(files, "page.html")
 	cm.AddHtmxLayout(files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "body.html"})
@@ -286,7 +285,7 @@ func TestPreparedLayoutSelection(t *testing.T) {
 		if selected.page.template != prepared.page.template || selected.fragment.template != prepared.fragment.template {
 			t.Fatal("layout selection did not share prepared templates")
 		}
-		view, err := selected.View(cm, "body")
+		view, err := selected.View("body")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -305,7 +304,11 @@ func TestPreparedLayoutSelection(t *testing.T) {
 				if mode == "fragment" {
 					want = tc.fragmentWant
 				}
-				if err := view.Content(r, "<value>").Render(w, r); err != nil || w.Body.String() != want {
+				selectedContent := view.Content(r, "<value>")
+				if selectedContent.ContentManager != cm {
+					t.Fatal("layout selection lost the manager")
+				}
+				if err := selectedContent.Render(w, r); err != nil || w.Body.String() != want {
 					t.Fatalf("selected layout: body=%q, error=%v, want %q", w.Body.String(), err, want)
 				}
 				// Selecting another layout must not change the default set.

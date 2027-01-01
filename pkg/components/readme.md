@@ -30,15 +30,15 @@ The view binds the manager, prepared templates, and a named partial. Preparation
 To serve several partials from the same files, call `content.PrepareTemplates` once, then select each view without reparsing:
 
 ```go
-listView, err := templates.View(cm, "notes.list")
+listView, err := templates.View("notes.list")
 if err != nil {
     return err
 }
 ```
 
-Use the same manager that prepared the templates. Nested `{{template "name" .}}` calls do not need view objects. Views share parsed templates, not rendered HTML or request data. `view.Content` returns a request-local `*content.Content` for titles, redirects, and HTMX instructions. Direct `NewManagedContent` construction also accepts prepared templates.
+Use `templates.Views("notes.list", "notes.detail")` to validate several partials together and get a map keyed by name. Nested `{{template "name" .}}` calls need no separate views.
 
-`Content` renders only prepared templates. Restart and prepare new sets after template changes. There is no file watcher.
+Views share parsed templates and the manager that prepared them. Each call to `view.Content` returns a request-local `*content.Content` for titles, redirects, and HTMX instructions. To build a response directly, call `content.NewManagedContent` and assign its `Templates` field. Restart the application to pick up template changes.
 
 Return preparation errors from `Init` to stop startup. Execution errors still occur per request. Rendering buffers all templates before writing content. Use `page.HandleRenderError` to report failures. It avoids writing another response after a delivery failure. Rendering failures do not undo application changes.
 
@@ -90,13 +90,13 @@ Requests can select a set through `Content.Templates` or a view created from tha
 
 ## Shared rendering policy
 
-Configure `ContentManagerService` before serving. It selects shared page and HTMX templates, `HomeURL`, `AuthURL`, and response callbacks. `HandleMessage`, `HandleError`, and `HandleNotFound` render responses when called. Assigning them does not register routes.
+Configure `content.Manager` before serving. It selects shared page and HTMX templates, `HomeURL`, `AuthURL`, and response callbacks. `HandleMessage`, `HandleError`, and `HandleNotFound` render responses when called. Assigning them does not register routes.
 
 The blog's [rendering setup](../../modules/blog/presentation.go) selects application defaults. Apply overrides afterward, before template preparation. `ApplyDefaults` rejects a second defaults policy. Explicit field and template overrides remain available.
 
 `AddPage*` and `AddHtmx*` append template paths. `RegisterLayouts`, `RegisterContents`, and `RegisterComponents` replace the selected response type's paths. Calling a `Register*` method without filenames clears them.
 
-Shared response handlers can install `ContentManagerService.PrepareTemplates`. `handlers.Setup` calls it before module initialization. Applications that bypass `Setup` must call the callback themselves before serving.
+Shared response handlers can install `content.Manager.PrepareTemplates`. `handlers.Setup` calls it before module initialization. Applications that bypass `Setup` must call the callback themselves before serving.
 
 For standard HTML messages, errors, and not-found responses, select named partials:
 

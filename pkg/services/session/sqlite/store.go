@@ -13,7 +13,6 @@ import (
 
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/opaquetoken"
-	"github.com/trentnix/hyperserver/pkg/database"
 	sqlitedb "github.com/trentnix/hyperserver/pkg/database/sqlite"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
 	"github.com/trentnix/hyperserver/pkg/requestinfo"
@@ -21,32 +20,21 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/session/internal/sessioncookie"
 )
 
-type (
-	// SQLiteStore persists session data under hashed, name-bound token identifiers.
-	// Each store owns its pool. Close it after its consumers stop.
-	SQLiteStore struct {
-		// Serializer selects the payload format. Nil uses JSON. Set it before use
-		// and do not change it while requests are active.
-		Serializer sessions.Serializer
-		// lifetime of the stored session
-		TokenLifetime time.Duration
-		// lifetime of the cookie containing the opaque token
-		CookieLifetime time.Duration
-		// table that will store sessions
-		tableName string
-		// database connection
-		db *sql.DB
-	}
-
-	// SQLiteSession is the database representation of an encoded session.
-	SQLiteSession struct {
-		ID         string
-		Session    string
-		Expires_at time.Time
-		Created_at time.Time
-		Updated_at time.Time
-	}
-)
+// SQLiteStore persists session data under hashed, name-bound token identifiers.
+// Each store owns its pool. Close it after its consumers stop.
+type SQLiteStore struct {
+	// Serializer selects the payload format. Nil uses JSON. Set it before use
+	// and do not change it while requests are active.
+	Serializer sessions.Serializer
+	// lifetime of the stored session
+	TokenLifetime time.Duration
+	// lifetime of the cookie containing the opaque token
+	CookieLifetime time.Duration
+	// table that will store sessions
+	tableName string
+	// database connection
+	db *sql.DB
+}
 
 var (
 	// ErrSQLiteStoreNotConfigured indicates that SQLite session settings are missing.
@@ -119,44 +107,31 @@ func (s *SQLiteStore) Get(r *http.Request, name string) (*sessions.Session, erro
 		return nil, ErrDatabaseNotConfigured
 	}
 
-	// get the session ID from the request cookie
-	token := ""
-
-	// check the request for a cookie
-	cookie, errCookie := r.Cookie(name)
-	if errCookie == nil {
-		token = cookie.Value
+	cookie, err := r.Cookie(name)
+	if errors.Is(err, http.ErrNoCookie) {
+		return s.New(r, name)
 	}
-
-	if cookie == nil {
-		// if there is no cookie, return an empty session
-		session := sessions.NewSession(s, name)
-		return session, nil
+	if err != nil {
+		return nil, err
 	}
 	if err := sessioncookie.Validate(cookie); err != nil {
 		return nil, hs_errors.WithCause(sessions.ErrInvalidToken, err)
 	}
-
-	if !opaquetoken.Valid(token) {
+	if !opaquetoken.Valid(cookie.Value) {
 		return nil, sessions.ErrInvalidToken
 	}
 
-	// get the session from the database
-	session, sessionError := s.getSessionFromDatabase(r.Context(), token, name)
-	if sessionError != nil {
-		// return an error
-		return nil, sessionError
+	session, err := s.readSession(r.Context(), s.db, cookie.Value, name)
+	if err != nil {
+		return nil, err
 	}
-
-	// if the session does not exist, return a new session
 	if session == nil {
-		session = sessions.NewSession(s, name)
+		return s.New(r, name)
 	}
-
 	return session, nil
 }
 
-// New creates a new session and returns the newly created Session instance
+// New returns a fresh, unsaved session.
 func (s *SQLiteStore) New(r *http.Request, name string) (*sessions.Session, error) {
 	if s.db == nil {
 		return nil, ErrDatabaseNotConfigured
@@ -301,9 +276,8 @@ func (s *SQLiteStore) Rotate(w http.ResponseWriter, r *http.Request, previous *s
 		}
 	}
 
-	_, err = tx.ExecContext(r.Context(), "INSERT INTO "+quoteIdentifier(s.tableName)+" (id, session, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-		sessionKey(next.ID, next.Name), encoded, next.ExpiresAt, time.Now(), time.Now())
-	if err != nil {
+	row := SQLiteSession{ID: sessionKey(next.ID, next.Name), Session: encoded, Expires_at: next.ExpiresAt}
+	if err := s.create(r.Context(), tx, &row); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -352,204 +326,4 @@ func (s *SQLiteStore) Close() error {
 		return s.db.Close()
 	}
 	return nil
-}
-
-// configureDatabase initializes fresh storage and checks the schema version,
-// column declarations, and session-ID uniqueness without reading stored values.
-func (s *SQLiteStore) configureDatabase(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return hs_errors.WithCause(database.ErrDatabase, err)
-	}
-	defer tx.Rollback()
-	if err := prepareSessionVersion(ctx, tx, s.tableName); err != nil {
-		return err
-	}
-
-	if err := validateSessionSchema(ctx, tx, s.tableName); err != nil {
-		return err
-	}
-
-	return tx.Commit()
-}
-
-func validateSessionSchema(ctx context.Context, tx *sql.Tx, table string) error {
-	for _, column := range []struct{ name, kind string }{
-		{"id", "text"},
-		{"session", "text"},
-		{"expires_at", "timestamp"},
-		{"created_at", "timestamp"},
-		{"updated_at", "timestamp"},
-	} {
-		var declaredType string
-		var hidden int
-		err := tx.QueryRowContext(ctx, `SELECT type, hidden
-			FROM pragma_table_xinfo(?) WHERE name = ? COLLATE NOCASE`, table, column.name).
-			Scan(&declaredType, &hidden)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("check SQLite session schema columns in %q: missing %s", table, column.name)
-		}
-		if err != nil {
-			return fmt.Errorf("check SQLite session schema columns in %q: %w", table, err)
-		}
-		if hidden != 0 {
-			return fmt.Errorf("incompatible SQLite session schema in %q: %s must be an ordinary writable column", table, column.name)
-		}
-		if !compatibleSessionColumnType(declaredType, column.kind) {
-			return fmt.Errorf("incompatible SQLite session schema in %q: %s requires a supported %s type, got %q", table, column.name, column.kind, declaredType)
-		}
-	}
-
-	// Count all key columns before checking their names so composite and
-	// expression indexes cannot satisfy single-column session-ID uniqueness.
-	var uniqueID bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
-		SELECT 1 FROM pragma_index_list(?) AS indexes
-		JOIN pragma_index_xinfo(indexes.name) AS columns
-		WHERE indexes."unique" = 1 AND indexes.partial = 0 AND columns."key" = 1
-		GROUP BY indexes.name
-		HAVING count(*) = 1 AND columns.name = 'id' COLLATE NOCASE AND columns.coll = 'BINARY' COLLATE NOCASE
-	)`, table).Scan(&uniqueID)
-	if err != nil {
-		return fmt.Errorf("check SQLite session unique key in %q: %w", table, err)
-	}
-	if !uniqueID {
-		return fmt.Errorf("incompatible SQLite session schema in %q: id requires a non-partial unique key with BINARY comparison", table)
-	}
-	return nil
-}
-
-// compatibleSessionColumnType follows SQLite's text-affinity rules. Timestamps
-// require an exact declaration the driver decodes into time.Time.
-func compatibleSessionColumnType(declaredType, kind string) bool {
-	name := strings.ToUpper(declaredType)
-	switch kind {
-	case "text":
-		return !strings.Contains(name, "INT") && (strings.Contains(name, "CHAR") || strings.Contains(name, "CLOB") || strings.Contains(name, "TEXT"))
-	case "timestamp":
-		return name == "DATE" || name == "DATETIME" || name == "TIMESTAMP"
-	default:
-		return false
-	}
-}
-
-// getSessionFromDatabase attempts to retrieve the specified session from the database
-func (s *SQLiteStore) getSessionFromDatabase(ctx context.Context, sessionID string, name string) (*sessions.Session, error) {
-	if s.db == nil {
-		return nil, database.ErrDatabaseUnavailable
-	}
-
-	if s.tableName == "" {
-		return nil, ErrSQLiteStoreNotConfigured
-	}
-
-	return s.readSession(ctx, s.db, sessionID, name)
-}
-
-type sessionDB interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
-func (s *SQLiteStore) readSession(ctx context.Context, db sessionDB, sessionID, name string) (*sessions.Session, error) {
-	var dbSession SQLiteSession
-
-	// Read only a bounded prefix so corrupt oversized rows cannot allocate their
-	// entire payload in Go. loadSession rejects the extra byte before decoding.
-	query := fmt.Sprintf("SELECT id, substr(CAST(session AS BLOB), 1, ?) AS session, expires_at, created_at, updated_at FROM %s WHERE id = ?", quoteIdentifier(s.tableName))
-	err := db.QueryRowContext(ctx, query, sessions.MaxEncodedSessionSize+1, sessionKey(sessionID, name)).
-		Scan(&dbSession.ID, &dbSession.Session, &dbSession.Expires_at, &dbSession.Created_at, &dbSession.Updated_at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !dbSession.Expires_at.After(time.Now()) {
-		return nil, nil
-	}
-
-	return sessions.LoadSession(sessionID, name, dbSession.Expires_at, s, dbSession.Session, s.Serializer)
-}
-
-// saveSessionToDatabase creates or updates the specified session in the database
-func (s *SQLiteStore) save(ctx context.Context, session *sessions.Session) error {
-	if s.db == nil {
-		return database.ErrDatabaseUnavailable
-	}
-
-	valueData, err := session.EncodedData(s.Serializer)
-	if err != nil {
-		return err
-	}
-
-	dbSession := &SQLiteSession{
-		ID:         sessionKey(session.ID, session.Name),
-		Session:    valueData,
-		Expires_at: session.ExpiresAt,
-	}
-
-	var dbErr error
-	if session.IsNew {
-		dbErr = s.create(ctx, dbSession)
-	} else {
-		dbErr = s.update(ctx, s.db, dbSession)
-	}
-
-	if dbErr != nil {
-		return dbErr
-	}
-
-	session.IsNew = false
-	return nil
-}
-
-// create creates a new sessions table entry
-func (s *SQLiteStore) create(ctx context.Context, session *SQLiteSession) error {
-	if session.ID == "" {
-		return sessions.ErrSessionInvalid
-	}
-
-	session.Created_at = time.Now()
-	session.Updated_at = session.Created_at
-
-	query := fmt.Sprintf("INSERT INTO %s (id, session, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", quoteIdentifier(s.tableName))
-	_, err := s.db.ExecContext(ctx, query, session.ID, session.Session, session.Expires_at, session.Created_at, session.Updated_at)
-
-	return err
-}
-
-// update updates the specified session in the sessions table
-func (s *SQLiteStore) update(ctx context.Context, db sessionDB, session *SQLiteSession) error {
-	if session.ID == "" {
-		return sessions.ErrSessionInvalid
-	}
-
-	session.Updated_at = time.Now()
-
-	// Saving data must not extend stored expiry or recreate a revoked session.
-	query := fmt.Sprintf("UPDATE %s SET session = ?, updated_at = ? WHERE id = ?", quoteIdentifier(s.tableName))
-	result, err := db.ExecContext(ctx, query, session.Session, session.Updated_at, session.ID)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count == 0 {
-		return sessions.ErrSessionInvalid
-	}
-	return nil
-}
-
-// quoteIdentifier treats configured names as single SQLite identifiers.
-func quoteIdentifier(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
-}
-
-// Bind tokens to their cookie name even when several stores share a table.
-// The prefix also separates hashed identifiers from legacy plaintext row IDs.
-func sessionKey(token, name string) string {
-	return "sha256:" + opaquetoken.Hash(name+"\x00"+token)
 }

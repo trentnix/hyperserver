@@ -11,7 +11,6 @@ import (
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 func TestResponseHTMXMetadata(t *testing.T) {
@@ -64,7 +63,7 @@ func TestResponseOutOfBandAndNotifications(t *testing.T) {
 		t.Run(fmt.Sprintf("htmx=%t", hx), func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, "/", nil)
 			r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
-			cm := contentservice.NewContentManager()
+			cm := NewManager()
 			cm.AddPageLayout(files, "page.html")
 			cm.AddHtmxLayout(files, "fragment.html")
 			calls := 0
@@ -127,7 +126,7 @@ func TestResponseRedirect(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/htmx=%t", destination, hx), func(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
 				r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
-				cm := contentservice.NewContentManager()
+				cm := NewManager()
 				cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 					t.Fatal("redirect consumed notifications")
 					return nil, nil, nil
@@ -162,7 +161,7 @@ func TestResponseNoContent(t *testing.T) {
 		hx := tc.hx
 		r := httptest.NewRequest(http.MethodPost, "/", nil)
 		r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
-		cm := contentservice.NewContentManager()
+		cm := NewManager()
 		calls := 0
 		cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 			calls++
@@ -207,7 +206,7 @@ func TestResponseRejectsInvalidStatus(t *testing.T) {
 
 func TestResponseHead(t *testing.T) {
 	r := httptest.NewRequest(http.MethodHead, "/", nil)
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 		t.Fatal("HEAD loaded notifications")
 		return nil, nil, nil
@@ -233,7 +232,7 @@ func TestResponseRefreshSkipsNotificationLoading(t *testing.T) {
 			if mode == "history restore" {
 				r.Header.Set(htmx.HeaderHistoryRestoreRequest, "true")
 			}
-			cm := contentservice.NewContentManager()
+			cm := NewManager()
 			loads, acknowledgments := 0, 0
 			cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 				loads++
@@ -262,7 +261,7 @@ func TestNotificationAcknowledgmentPrecedesDelivery(t *testing.T) {
 		t.Run(fmt.Sprint(deliveryFailure), func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 			w := &recordingResponse{ResponseRecorder: httptest.NewRecorder()}
-			cm := contentservice.NewContentManager()
+			cm := NewManager()
 			acknowledged := false
 			cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 				return nil, func(writer http.ResponseWriter) error {

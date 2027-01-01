@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/trentnix/hyperserver/auth/identity"
-	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -15,7 +14,10 @@ import (
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-const disconnectTemplate = "templates/html/pages/disconnect.html"
+const (
+	disconnectPartial = "auth.page.disconnect"
+	disconnectPanel   = "auth.page.disconnect.panel"
+)
 
 // disconnectAlternative requires an enabled password login before offering a
 // disconnection. Other reauthentication methods can be added here without
@@ -100,11 +102,11 @@ func (a *AuthManager) Disconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	f := &disconnectForm{Name: method.Name}
 	f.ActionUrl = "/auth/unlink/" + provider.AuthType()
-	c := content.NewManagedContent(r, a.contentManager)
-	c.Title, c.PartialName, c.Templates, c.Data = "Disconnect "+method.Name, "auth.page.disconnect", a.templates[disconnectTemplate], f
+	c := a.views[disconnectPartial].Content(r, f)
 	if c.IsHtmx() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
-		c.PartialName = "auth.page.disconnect.panel"
+		c.PartialName = disconnectPanel
 	}
+	c.Title = "Disconnect " + method.Name
 	if r.Method == http.MethodPost {
 		if err := form.ParseAndValidate(r, f); err != nil {
 			form.HandleFormError(w, r, c, f, "Enter your password to disconnect this method.", err)

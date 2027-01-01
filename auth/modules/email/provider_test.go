@@ -11,9 +11,9 @@ import (
 
 	auth_services "github.com/trentnix/hyperserver/auth"
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/server"
-	"github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -192,7 +192,7 @@ func TestProviderSuppliesDependencies(t *testing.T) {
 func TestProviderNeedsNoSigningKey(t *testing.T) {
 	sessions := emailSessions(t, map[string]string{"default": "memory"})
 	service := Provider().New(auth_services.Dependencies{Accounts: &emailAccountRepository{}, Sessions: sessions}).(*EmailAuthService)
-	app := &server.ApplicationServer{ContentManager: content.NewContentManager(), Config: &config.Config{Auth: config.AuthConfig{Services: map[string]map[string]string{"email": {"enabled": "true"}}}}}
+	app := &server.ApplicationServer{ContentManager: content.NewManager(), Config: &config.Config{Auth: config.AuthConfig{Services: map[string]map[string]string{"email": {"enabled": "true"}}}}}
 	if err := service.Init(app); err != nil {
 		t.Fatal(err)
 	}

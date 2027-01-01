@@ -16,7 +16,6 @@ func TestCorePackagesDoNotImportStorage(t *testing.T) {
 	cmd := exec.CommandContext(ctx, "go", "list", "-deps",
 		"github.com/trentnix/hyperserver/pkg/components/content",
 		"github.com/trentnix/hyperserver/pkg/components/form",
-		"github.com/trentnix/hyperserver/pkg/services/content",
 		"github.com/trentnix/hyperserver/pkg/services/middleware",
 	)
 	output, err := cmd.CombinedOutput()

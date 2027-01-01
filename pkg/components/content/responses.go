@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
@@ -33,7 +32,7 @@ type ResponseTemplates struct {
 // Rendering failures use a plain-text 500 without calling HandleError recursively.
 // Direct users must call PrepareTemplates before serving. Do not reconfigure or
 // prepare while serving requests.
-func ConfigureResponses(cm *contentservice.ContentManagerService, selection ResponseTemplates, files ...TemplatePath) error {
+func ConfigureResponses(cm *Manager, selection ResponseTemplates, files ...TemplatePath) error {
 	if cm == nil {
 		return fmt.Errorf("response templates require a content manager")
 	}
@@ -53,13 +52,9 @@ func ConfigureResponses(cm *contentservice.ContentManagerService, selection Resp
 		if err != nil {
 			return err
 		}
-		prepared := make(map[string]*View)
-		for _, name := range []string{selection.Message, selection.Error, selection.NotFound} {
-			view, err := templates.View(cm, name)
-			if err != nil {
-				return err
-			}
-			prepared[name] = view
+		prepared, err := templates.Views(selection.Message, selection.Error, selection.NotFound)
+		if err != nil {
+			return err
 		}
 		views = prepared
 		return nil

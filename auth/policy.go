@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/session"
@@ -42,19 +42,19 @@ type Policy struct {
 
 // Admit checks the email against application policy and renders a failure when
 // denied or unavailable. Providers call it before registration and account linking.
-func (p Policy) Admit(w http.ResponseWriter, r *http.Request, email string, content *content.ContentManagerService) bool {
+func (p Policy) Admit(w http.ResponseWriter, r *http.Request, email string, cm *content.Manager) bool {
 	if p.AllowAccount == nil {
 		return true
 	}
 	allowed, err := p.AllowAccount(r.Context(), email)
 	if err != nil {
 		logger.Audit(r.Context(), "account_admission", "failed")
-		content.HandleError(w, r, "Account access is temporarily unavailable.", err, http.StatusServiceUnavailable)
+		cm.HandleError(w, r, "Account access is temporarily unavailable.", err, http.StatusServiceUnavailable)
 		return false
 	}
 	if !allowed {
 		logger.Audit(r.Context(), "account_admission", "rejected")
-		content.HandleError(w, r, "This account is not allowed to access this site.", nil, http.StatusForbidden)
+		cm.HandleError(w, r, "This account is not allowed to access this site.", nil, http.StatusForbidden)
 	}
 	return allowed
 }

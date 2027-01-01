@@ -7,8 +7,8 @@ import (
 
 	"github.com/trentnix/hyperserver/auth"
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/server"
-	"github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -84,7 +84,7 @@ func TestGoogleInitialization(t *testing.T) {
 			case "missing sessions":
 				provider.sessions = nil
 			}
-			err = provider.Init(&server.ApplicationServer{Config: cfg, ContentManager: content.NewContentManager()})
+			err = provider.Init(&server.ApplicationServer{Config: cfg, ContentManager: content.NewManager()})
 			if (err == nil) != (name == "valid") {
 				t.Fatalf("initialization: %v", err)
 			}

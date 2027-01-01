@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
@@ -29,29 +30,18 @@ func RunCommon(t *testing.T, open func(*testing.T) session.SessionStore) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cookie.Name = "another-session"
-		renamed := request()
-		renamed.AddCookie(cookie)
-		got, err := store.Get(renamed, cookie.Name)
-		if err == nil {
-			if got == nil || !got.IsNew || got.ID == original.ID || len(got.Data) != 0 {
-				t.Fatalf("renamed cookie restored a session: %+v", got)
-			}
-		} else if got != nil {
-			t.Fatalf("failed lookup returned a session: %+v, %v", got, err)
-		}
+		checkRenamedCookie(t, store, cookie, original.ID)
 		unchanged(t, store, r, original)
 	})
 	t.Run("round trip and independent reads", func(t *testing.T) {
 		store := open(t)
-		missing, err := store.Get(request(), "account")
-		if err != nil || missing == nil || !missing.IsNew || len(missing.Data) != 0 {
-			t.Fatalf("missing session = %+v, %v", missing, err)
+		if missing := load(t, store, request(), "account"); !freshSession(missing, "") {
+			t.Fatalf("missing session = %+v", missing)
 		}
 		original, r := saved(t, store)
 		first := load(t, store, r, original.Name)
 		second := load(t, store, r, original.Name)
-		if first.ID != original.ID || first.IsNew || first.Store == nil || !first.ExpiresAt.Equal(second.ExpiresAt) {
+		if first.ID != original.ID || first.IsNew || !first.ExpiresAt.Equal(second.ExpiresAt) {
 			t.Fatal("read lost stored identity or expiration")
 		}
 		first.Data["value"] = "changed"
@@ -171,8 +161,7 @@ func Run(t *testing.T, open func(*testing.T) session.SessionStore) {
 		if err := store.End(httptest.NewRecorder(), r, s); err != nil {
 			t.Fatal(err)
 		}
-		missing := load(t, store, r, s.Name)
-		if !missing.IsNew || missing.ID == s.ID || len(missing.Data) != 0 {
+		if missing := load(t, store, r, s.Name); !freshSession(missing, s.ID) {
 			t.Fatal("missing record restored identity")
 		}
 		r = request()
@@ -239,14 +228,8 @@ func Run(t *testing.T, open func(*testing.T) session.SessionStore) {
 		if loaded.ID != next.ID || loaded.Data["value"] != "rotated" {
 			t.Fatal("replacement cookie cannot load the new data")
 		}
-		cookie := w.Result().Cookies()[0]
-		cookie.Name = "another-session"
-		renamed := request()
-		renamed.AddCookie(cookie)
-		if got, err := store.Get(renamed, cookie.Name); err == nil && (got == nil || !got.IsNew || len(got.Data) != 0 || got.ID == next.ID) {
-			t.Fatal("rotated cookie restored data under another name")
-		}
-		if replay := load(t, store, r, old.Name); !replay.IsNew || replay.ID == old.ID {
+		checkRenamedCookie(t, store, w.Result().Cookies()[0], next.ID)
+		if replay := load(t, store, r, old.Name); !freshSession(replay, old.ID) {
 			t.Fatal("old cookie restored a rotated session")
 		}
 	})
@@ -365,8 +348,9 @@ func saved(t *testing.T, store session.SessionStore) (*session.Session, *http.Re
 	t.Helper()
 	r := request()
 	s, err := store.New(r, "account")
-	if err != nil || s == nil || !s.IsNew || s.ID == "" {
-		t.Fatalf("new session = %+v, %v", s, err)
+	checkSession(t, s, "account", err)
+	if !s.IsNew {
+		t.Fatal("New returned a stored session")
 	}
 	s.Data["value"] = "original"
 	w := httptest.NewRecorder()
@@ -379,12 +363,42 @@ func saved(t *testing.T, store session.SessionStore) (*session.Session, *http.Re
 	return s, cookieRequest(t, w)
 }
 
+func checkSession(t *testing.T, s *session.Session, name string, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("session %q: %v", name, err)
+	}
+	if s == nil || s.Name != name || s.ID == "" || s.Data == nil || reflectutil.IsNil(s.Store) {
+		t.Fatalf("expected session %q with an ID, writable data, and a store", name)
+	}
+}
+
+func freshSession(s *session.Session, previousID string) bool {
+	return s.IsNew && s.ID != previousID && len(s.Data) == 0
+}
+
+func checkRenamedCookie(t *testing.T, store session.SessionStore, cookie *http.Cookie, previousID string) {
+	t.Helper()
+	cookie.Name = "another-session"
+	r := request()
+	r.AddCookie(cookie)
+	got, err := store.Get(r, cookie.Name)
+	if err != nil {
+		if got != nil {
+			t.Fatalf("failed lookup returned a session: %+v, %v", got, err)
+		}
+		return
+	}
+	checkSession(t, got, cookie.Name, err)
+	if !freshSession(got, previousID) {
+		t.Fatalf("renamed cookie restored a session: %+v", got)
+	}
+}
+
 func load(t *testing.T, store session.SessionStore, r *http.Request, name string) *session.Session {
 	t.Helper()
 	s, err := store.Get(r, name)
-	if err != nil || s == nil {
-		t.Fatalf("load session = %+v, %v", s, err)
-	}
+	checkSession(t, s, name, err)
 	return s
 }
 

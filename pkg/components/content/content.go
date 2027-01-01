@@ -10,76 +10,69 @@ import (
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	"github.com/trentnix/hyperserver/pkg/components/types"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
-type (
-	// TemplatePath identifies a template file passed to the renderer.
-	TemplatePath = types.TemplatePath
+// Content holds template inputs and HTTP response metadata for a page or fragment.
+type Content struct {
+	// Site name
+	Site string
 
-	// Content holds template inputs and HTTP response metadata for a page or fragment.
-	Content struct {
-		// Site name
-		Site string
+	// Title of the content, if any
+	Title string
 
-		// Title of the content, if any
-		Title string
+	// PartialName is the named template fragment to render from the layout.
+	PartialName string
 
-		// PartialName is the named template fragment to render from the layout.
-		PartialName string
+	// Templates holds reusable page and fragment templates prepared at startup.
+	Templates *Templates
 
-		// Templates holds reusable page and fragment templates prepared at startup.
-		Templates *Templates
+	// URL of the displayed content - optional
+	URL string
 
-		// URL of the displayed content - optional
-		URL string
+	// Headers stores a list of HTTP headers and values to be set on the response
+	Headers map[string]string
 
-		// Headers stores a list of HTTP headers and values to be set on the response
-		Headers map[string]string
+	// ResponseStatusCode stores the HTTP status code that will be returned
+	ResponseStatusCode int
 
-		// ResponseStatusCode stores the HTTP status code that will be returned
-		ResponseStatusCode int
+	// RedirectURL selects a local redirect instead of rendering templates.
+	RedirectURL string
 
-		// RedirectURL selects a local redirect instead of rendering templates.
-		RedirectURL string
+	// OutOfBand names templates appended to HTMX responses, in order.
+	// Each template must supply its own hx-swap-oob markup.
+	OutOfBand []string
 
-		// OutOfBand names templates appended to HTMX responses, in order.
-		// Each template must supply its own hx-swap-oob markup.
-		OutOfBand []string
+	HTMX struct {
+		// Request contains the information provided by HTMX about the current request
+		Request htmx.Request
 
-		HTMX struct {
-			// Request contains the information provided by HTMX about the current request
-			Request htmx.Request
-
-			// Response contains values to pass back to HTMX
-			Response *htmx.Response
-		}
-
-		// Data contains the data that should be rendered to any available templates
-		Data any
-
-		// LayoutData holds request-specific layout inputs, separate from page Data.
-		LayoutData any
-
-		// ContentManager supplies shared response settings and callbacks.
-		ContentManager *content_services.ContentManagerService
-
-		// Messages that should be written/rendered
-		Messages []messages.Message
-
-		// Notifications that should be written/rendered
-		Notifications []messages.Notification
-
-		// System messages that should be written/rendered
-		SystemMessages []messages.SystemMessage
+		// Response contains values to pass back to HTMX
+		Response *htmx.Response
 	}
-)
+
+	// Data contains the data that should be rendered to any available templates
+	Data any
+
+	// LayoutData holds request-specific layout inputs, separate from page Data.
+	LayoutData any
+
+	// ContentManager supplies shared response settings and callbacks.
+	ContentManager *Manager
+
+	// Messages that should be written/rendered
+	Messages []messages.Message
+
+	// Notifications that should be written/rendered
+	Notifications []messages.Notification
+
+	// System messages that should be written/rendered
+	SystemMessages []messages.SystemMessage
+}
 
 // NewContent extracts Content data from the provided request
 func NewContent(r *http.Request) *Content {
-	c := &Content{Site: content_services.DefaultAppName, Title: content_services.DefaultAppTitle, ResponseStatusCode: http.StatusOK}
+	c := &Content{Site: DefaultAppName, Title: DefaultAppTitle, ResponseStatusCode: http.StatusOK}
 	if r != nil {
 		c.HTMX.Request = htmx.GetRequest(r)
 	}
@@ -88,14 +81,14 @@ func NewContent(r *http.Request) *Content {
 
 // NewManagedContent creates request-specific content with defaults from cm.
 // It returns nil if cm is nil.
-func NewManagedContent(r *http.Request, cm *content_services.ContentManagerService) *Content {
+func NewManagedContent(r *http.Request, cm *Manager) *Content {
 	if cm == nil {
 		return nil
 	}
 	return newManagedContent(r, cm, true)
 }
 
-func newManagedContent(r *http.Request, cm *content_services.ContentManagerService, layoutData bool) *Content {
+func newManagedContent(r *http.Request, cm *Manager, layoutData bool) *Content {
 	c := NewContent(r)
 	c.ContentManager = cm
 	c.Site = c.ContentManager.AppName
@@ -110,7 +103,7 @@ func newManagedContent(r *http.Request, cm *content_services.ContentManagerServi
 // IsHtmx reports whether the response uses HTMX fragments.
 // History restoration and full-document requests need the layout, even when HX-Request is true.
 func (c *Content) IsHtmx() bool {
-	return c.HTMX.Request.Enabled && !c.HTMX.Request.HistoryRestore && !c.HTMX.Request.FullPage
+	return c.HTMX.Request.IsFragment()
 }
 
 // render produces escaped HTML without writing an HTTP response or loading notifications.

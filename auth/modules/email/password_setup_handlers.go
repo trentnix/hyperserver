@@ -17,6 +17,7 @@ const (
 	emailSetupPath         = "/auth/password/setup/email"
 	emailSetupCompletePath = "/auth/password/setup/email/complete"
 	emailSetupFormTemplate = "templates/html/partials/password-setup.html"
+	emailSetupPanel        = "auth.email.password.setup.panel"
 	emailSetupFormPartial  = "auth.email.password.setup"
 )
 
@@ -86,10 +87,10 @@ func (a *EmailAuthService) passwordSetup(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	c := a.views[emailSetupFormPartial].Content(r, data)
-	c.Title = "Add password"
 	if c.IsHtmx() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
-		c.PartialName = "auth.email.password.setup.panel"
+		c.PartialName = emailSetupPanel
 	}
+	c.Title = "Add password"
 	if data.Error != "" {
 		c.ResponseStatusCode = http.StatusServiceUnavailable
 	}

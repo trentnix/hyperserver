@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"github.com/trentnix/hyperserver/pkg/application"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // Site assembles one application's blog module, rendering, and role-based
@@ -18,7 +18,7 @@ type Site struct {
 	access        Access
 	profile       ProfileState
 	configured    bool
-	content       *contentservice.ContentManagerService
+	content       *content.Manager
 	editorVersion string
 
 	// Module initialization supplies navigation after its storage opens.

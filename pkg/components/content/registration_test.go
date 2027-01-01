@@ -5,8 +5,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
-
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 func TestRenderRegisteredFilesystems(t *testing.T) {
@@ -21,7 +19,7 @@ func TestRenderRegisteredFilesystems(t *testing.T) {
 	components := fstest.MapFS{
 		"footer.html": {Data: []byte("{{define \"footer\"}}<footer>Site</footer>{{end}}")},
 	}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(layouts, "page.html")
 	cm.AddHtmxLayout(layouts, "fragment.html")
 	cm.AddPageComponent(components, "footer.html")

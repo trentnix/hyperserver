@@ -16,7 +16,7 @@ Both stores default to versioned JSON encoded in URL-safe base64. Each store can
 
 - `MaxSessionDataSize` limits serialized data to 64 KiB before base64 encoding. Reads reject oversized data before calling the serializer. Saves and rotations reject oversized serializer output before writing storage.
 - `MaxCookieSize` limits each cookie to 4 KiB, including its name and outgoing attributes. JWT and base64 overhead reduce the space available for cookie-store data.
-- Invalid or oversized data returns an error. A missing or expired session returns a new, empty session.
+- Invalid or oversized data returns an error.
 
 These limits apply to each session, not the total size of an HTTP request. Incoming request-header limits are a separate server concern.
 
@@ -35,6 +35,8 @@ SQLite issues cookies only after successful writes. Persistent database files su
 Cookie-only storage has no server-side persistence or revocation. Its data lasts only as long as the browser retains a valid cookie. Neither provider can guarantee delivery of a response cookie.
 
 Storage I/O must use the request context. Cancellation after a completed write does not undo that write. Authentication rejects providers without `RotatingStore` during initialization. Custom implementations must satisfy its revocation and concurrency rules, not merely implement a method with that name.
+
+`SessionStore.Get` must return an empty, unsaved session with a fresh ID when a session is missing or expired. If loading fails, `session.Get` returns the error without creating or caching a replacement.
 
 `session.New` calls the selected store's `New` method and caches only a successful result. `Session.End` creates an unsaved replacement before revoking the old session. If creation or revocation fails, the request-local session remains unchanged. A successful revocation installs the provider's replacement and clears the old data.
 

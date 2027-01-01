@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 )
 
 // StorageProvider opens account repositories and optional token maintenance.
@@ -38,7 +38,7 @@ func OpenConfiguredStorage(ctx context.Context, selection config.AccountStorageC
 	}
 	repository, cleanup, err := provider.Open(ctx, maps.Clone(selection.Options))
 	err = errors.Join(err, ctx.Err())
-	if err == nil && nilStorageService(repository) {
+	if err == nil && reflectutil.IsNil(repository) {
 		err = errors.New("provider returned no account repository")
 	}
 	if err != nil {
@@ -77,7 +77,7 @@ func CleanupConfiguredTokens(ctx context.Context, selection config.AccountStorag
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	if nilStorageService(maintenance) {
+	if reflectutil.IsNil(maintenance) {
 		return 0, fmt.Errorf("account provider %q returned no token maintenance", selection.Provider)
 	}
 	return maintenance.DeleteExpiredTokens(ctx, limit)
@@ -89,16 +89,4 @@ func selectedStorageProvider(name string, providers map[string]StorageProvider) 
 		return StorageProvider{}, fmt.Errorf("auth.accountStorage.provider: unknown provider %q", name)
 	}
 	return provider, nil
-}
-
-func nilStorageService(service any) bool {
-	if service == nil {
-		return true
-	}
-	value := reflect.ValueOf(service)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return value.IsNil()
-	}
-	return false
 }

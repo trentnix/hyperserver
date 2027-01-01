@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -29,7 +29,7 @@ type ExternalAccountRequest struct {
 type ExternalAccounts struct {
 	Identities          user.ExternalIdentityRepository
 	Policy              Policy
-	Content             *contentservice.ContentManagerService
+	Content             *content.Manager
 	Provider            string
 	RegistrationEnabled bool
 }

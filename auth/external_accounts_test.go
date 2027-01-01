@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 	accountsqlite "github.com/trentnix/hyperserver/pkg/services/user/sqlite"
 )
@@ -26,7 +26,7 @@ func TestExternalAccountResolution(t *testing.T) {
 			if err := repo.Initialize(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			cm := contentservice.NewContentManager()
+			cm := content.NewManager()
 			cm.HandleError = func(w http.ResponseWriter, r *http.Request, message string, _ error, status int) {
 				http.Error(w, message, status)
 			}

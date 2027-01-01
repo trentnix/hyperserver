@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/trentnix/hyperserver/pkg/components/content"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -14,11 +13,11 @@ import (
 // and module initialization. Module setup calls the installed PrepareTemplates
 // callback after overrides. Direct users must call it before invoking handlers.
 // This function does not enable notifications or acquire services.
-func configureFixtureRendering(cm *contentservice.ContentManagerService, authEnabled bool) error {
-	return cm.ApplyDefaults("site", func(cm *contentservice.ContentManagerService) {
-		cm.RegisterLayouts(contentservice.PageType, fixtureTemplates, pageLayoutTemplate)
-		cm.RegisterLayouts(contentservice.HtmxType, fixtureTemplates, partialLayoutTemplate)
-		cm.RegisterComponents(contentservice.PageType, fixtureTemplates,
+func configureFixtureRendering(cm *content.Manager, authEnabled bool) error {
+	return cm.ApplyDefaults("site", func(cm *content.Manager) {
+		cm.RegisterLayouts(content.PageType, fixtureTemplates, pageLayoutTemplate)
+		cm.RegisterLayouts(content.HtmxType, fixtureTemplates, partialLayoutTemplate)
+		cm.RegisterComponents(content.PageType, fixtureTemplates,
 			navComponentTemplate, notificationsComponentTemplate, consoleMessagesComponentTemplate)
 		cm.BuildLayoutData = func(r *http.Request) any {
 			return struct {

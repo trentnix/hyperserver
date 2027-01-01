@@ -16,6 +16,7 @@ import (
 const (
 	emailRegisterFormTemplate       = "templates/html/partials/register-form.html"
 	emailRegisterButtonTemplateName = "templates/html/partials/register-link.html"
+	emailPendingPartial             = "auth.partial.email.registration.pending"
 	emailRegisterFormPartial        = "auth.partial.email.register.form"
 	emailRegisterPath               = "/register"
 )
@@ -107,7 +108,7 @@ func (a *EmailAuthService) Register(w http.ResponseWriter, r *http.Request) (res
 	if account.NeedsVerification() {
 		// The account already exists. Offer sign-in instead of another registration.
 		registerForm.Password, registerForm.PasswordMatch = "", ""
-		register := a.views["auth.partial.email.registration.pending"].Content(r, registerForm)
+		register := a.views[emailPendingPartial].Content(r, registerForm)
 		const deliveryFailure = "Your account was created, but we could not send the verification email. You can sign in to request another email. Protected pages remain unavailable until you verify your address."
 		origin, err := util.BuildPublicURL(r, a.config.HTTP, "", nil)
 		if err == nil {

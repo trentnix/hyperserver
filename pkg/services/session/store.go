@@ -19,11 +19,14 @@ func ExpireCookie(w http.ResponseWriter, r *http.Request, name string) {
 // SessionStore loads, creates, saves, and ends named sessions.
 // Implementations must support concurrent requests and use r.Context() for I/O.
 // Session values belong to one request and must not be shared concurrently.
+// Get and New must return the requested name, a nonempty ID, a writable Data
+// map, and a non-nil Store on success.
 // Providers must document persistence, concurrent-save, and revocation guarantees.
 // Applications must reject providers that cannot meet their requirements.
 type (
 	SessionStore interface {
-		// Get returns a stored session or a new one when absent or expired.
+		// Get returns a stored session. If absent or expired, it must return
+		// an empty, unsaved session with a fresh ID.
 		// Invalid cookies, storage failures, and corrupt data return an error.
 		// Expiration must be checked on reads, independently of cleanup. Separate
 		// requests must receive independent session data.

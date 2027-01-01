@@ -55,42 +55,27 @@ func NewCookieStore(options Options) (*CookieStore, error) {
 // Get returns a stored session or a new session if the cookie is missing or expired.
 // Invalid cookies and decoding failures return an error without a session.
 func (c *CookieStore) Get(r *http.Request, name string) (*sessions.Session, error) {
-	jwtValue := ""
-
-	// check the request for a cookie
-	cookie, errCookie := r.Cookie(name)
-	if errCookie == nil {
-		jwtValue = cookie.Value
+	cookie, err := r.Cookie(name)
+	if errors.Is(err, http.ErrNoCookie) {
+		return c.New(r, name)
 	}
-
-	if cookie == nil {
-		// if there is no cookie, return an empty session
-		return sessions.NewSession(c, name), nil
+	if err != nil {
+		return nil, err
 	}
 	if err := sessioncookie.Validate(cookie); err != nil {
 		return nil, hs_errors.WithCause(sessions.ErrInvalidToken, err)
 	}
-
-	// return the decoded Session data
-	claimsData, sessionError := sessioncookie.Parse(jwtValue, c.JwtKey, name)
-	if errors.Is(sessionError, jwt.ErrTokenExpired) {
-		return sessions.NewSession(c, name), nil
+	claims, err := sessioncookie.Parse(cookie.Value, c.JwtKey, name)
+	if errors.Is(err, jwt.ErrTokenExpired) {
+		return c.New(r, name)
 	}
-	if sessionError != nil {
-		return nil, sessionError
+	if err != nil {
+		return nil, err
 	}
-
-	// the session exists - overwrite the ID with the session data that was extracted from the cookie
-	existingSession, loadErr := sessions.LoadSession(claimsData.ID, name, claimsData.ExpiresAtTime(), c, claimsData.Value, c.Serializer)
-	if loadErr != nil {
-		return nil, loadErr
-	}
-
-	return existingSession, nil
+	return sessions.LoadSession(claims.ID, name, claims.ExpiresAtTime(), c, claims.Value, c.Serializer)
 }
 
-// New creates an empty (new) session. An error will not be returned but the return
-// requires an error to implement the SessionStore interface
+// New returns a fresh, unsaved session.
 func (c *CookieStore) New(r *http.Request, name string) (*sessions.Session, error) {
 	return sessions.NewSession(c, name), nil
 }

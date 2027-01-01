@@ -8,7 +8,6 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -28,13 +27,13 @@ const ContentSecurityPolicy = "default-src 'none'; script-src 'self'; worker-src
 
 // configureRendering selects shared layouts and installs one navigation callback.
 // Site owns the profile and administrator rule used by rendering and authentication.
-func (s *Site) configureRendering(cm *contentservice.ContentManagerService, accounts user.AccountRepository, registration bool) error {
+func (s *Site) configureRendering(cm *content.Manager, accounts user.AccountRepository, registration bool) error {
 	profile, access := &s.profile, &s.access
-	if err := cm.ApplyDefaults("blog", func(cm *contentservice.ContentManagerService) {
-		cm.RegisterLayouts(contentservice.PageType, blogModuleFS, "templates/layout.html")
-		cm.RegisterLayouts(contentservice.HtmxType, blogModuleFS, "templates/fragment.html")
-		cm.RegisterComponents(contentservice.PageType, blogModuleFS, "templates/page-components.html", "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html", "templates/album.html", "templates/album-viewer.html")
-		cm.RegisterComponents(contentservice.HtmxType, blogModuleFS, "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html")
+	if err := cm.ApplyDefaults("blog", func(cm *content.Manager) {
+		cm.RegisterLayouts(content.PageType, blogModuleFS, "templates/layout.html")
+		cm.RegisterLayouts(content.HtmxType, blogModuleFS, "templates/fragment.html")
+		cm.RegisterComponents(content.PageType, blogModuleFS, "templates/page-components.html", "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html", "templates/album.html", "templates/album-viewer.html")
+		cm.RegisterComponents(content.HtmxType, blogModuleFS, "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html")
 		// Authentication returns through setup before selecting login, profile, or home.
 		cm.AppTitle, cm.HomeURL, cm.AuthURL = "", authReturnURL, loginURL
 		cm.BuildLayoutData = func(r *http.Request) any {
@@ -95,7 +94,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 				}
 			}
 			hx := htmx.GetRequest(r)
-			if s.populateNavigation != nil && (!hx.Enabled || hx.HistoryRestore || hx.FullPage) {
+			if s.populateNavigation != nil && !hx.IsFragment() {
 				data = s.populateNavigation(r, data)
 			}
 			return data
@@ -108,7 +107,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 	}, content.TemplatePath{FS: blogModuleFS, Path: responsesFile})
 }
 
-func prepareViews(cm *contentservice.ContentManagerService) (map[string]*content.View, error) {
+func prepareViews(cm *content.Manager) (map[string]*content.View, error) {
 	templates, err := prepareTemplates(cm)
 	if err != nil {
 		return nil, err
@@ -128,7 +127,7 @@ func prepareViews(cm *contentservice.ContentManagerService) (map[string]*content
 	}
 	views := make(map[string]*content.View, len(names))
 	for _, name := range names {
-		view, err := templates.View(cm, "blog."+name)
+		view, err := templates.View("blog." + name)
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +138,7 @@ func prepareViews(cm *contentservice.ContentManagerService) (map[string]*content
 
 // prepareTemplates parses the blog's feature templates together at startup so
 // named components can be shared without rereading files for each request.
-func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templates, error) {
+func prepareTemplates(cm *content.Manager) (*content.Templates, error) {
 	if err := components.PrepareTemplates(); err != nil {
 		return nil, err
 	}

@@ -1,6 +1,22 @@
 package form
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestAllFieldErrorsInFieldOrder(t *testing.T) {
+	var f Form
+	f.SetFieldErrors(FieldErrors{
+		"Title": {"missing title"},
+		"Body":  {"too short", "invalid markup"},
+		"Date":  {"invalid date"},
+	})
+	want := []string{"too short", "invalid markup", "invalid date", "missing title"}
+	if got := f.GetAllFieldErrors(); !slices.Equal(got, want) {
+		t.Fatalf("field errors = %q, want %q", got, want)
+	}
+}
 
 func TestHasErrors(t *testing.T) {
 	for _, tc := range []struct {

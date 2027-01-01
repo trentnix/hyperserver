@@ -9,11 +9,12 @@ import (
 
 type creationStore struct {
 	SessionStore
+	loaded *Session
 	create func(*http.Request, string) (*Session, error)
 	end    func() error
 }
 
-func (*creationStore) Get(*http.Request, string) (*Session, error) { return nil, nil }
+func (s *creationStore) Get(*http.Request, string) (*Session, error) { return s.loaded, nil }
 
 func (s *creationStore) New(r *http.Request, name string) (*Session, error)     { return s.create(r, name) }
 func (s *creationStore) End(http.ResponseWriter, *http.Request, *Session) error { return s.end() }
@@ -65,28 +66,33 @@ func TestNewDelegatesToStore(t *testing.T) {
 	}
 }
 
-func TestGetUsesProviderCreationAndRetriesFailures(t *testing.T) {
-	store := &creationStore{}
+func TestGetRejectsIncompleteSessionsWithoutCreatingReplacements(t *testing.T) {
+	store := &creationStore{create: func(*http.Request, string) (*Session, error) {
+		t.Fatal("Get called New after an invalid store result")
+		return nil, nil
+	}}
 	manager := &SessionManager{Types: map[string]string{"default": "custom"}, stores: map[string]SessionStore{"custom": store}}
-	r := AddSessionManagerToRequestContext(httptest.NewRequest("GET", "/", nil), manager)
-	failure := errors.New("creation failed")
-	calls := 0
-	store.create = func(*http.Request, string) (*Session, error) {
-		calls++
-		if calls == 1 {
-			return nil, failure
-		}
-		return NewSession(store, "session"), nil
-	}
-	if got, err := Get(r, "session"); got != nil || !errors.Is(err, failure) || getCachedSession(r, "session") != nil {
-		t.Fatal("failed creation was cached", err)
-	}
-	created, err := Get(r, "session")
-	if err != nil || created == nil {
-		t.Fatal("creation could not be retried", err)
-	}
-	if cached, err := Get(r, "session"); err != nil || cached != created || calls != 2 {
-		t.Fatal("successful creation was not cached", err)
+	for _, tc := range []struct {
+		name   string
+		loaded *Session
+	}{
+		{"nil session", nil},
+		{"wrong name", NewSession(store, "other")},
+		{"missing ID", &Session{Name: "session", Data: map[string]any{}, Store: store}},
+		{"nil data", &Session{Name: "session", ID: "id", Store: store}},
+		{"nil store", NewSession((*creationStore)(nil), "session")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store.loaded = tc.loaded
+			r := AddSessionManagerToRequestContext(httptest.NewRequest("GET", "/", nil), manager)
+			got, err := Get(r, "session")
+			if got != nil || err == nil || errors.Is(err, ErrSessionInvalid) || errors.Is(err, ErrInvalidToken) {
+				t.Fatalf("Get = %v, %v, want a provider failure", got, err)
+			}
+			if getCachedSession(r, "session") != nil || getCachedSession(r, "other") != nil {
+				t.Fatal("cached an incomplete session")
+			}
+		})
 	}
 }
 

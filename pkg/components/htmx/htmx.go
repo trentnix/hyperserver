@@ -87,6 +87,12 @@ func GetRequest(r *http.Request) Request {
 	}
 }
 
+// IsFragment reports whether the request needs an HTMX fragment.
+// History restoration and full-document requests use the page layout.
+func (r Request) IsFragment() bool {
+	return r.Enabled && !r.HistoryRestore && !r.FullPage
+}
+
 // Apply sets nonempty metadata headers, preserving unrelated headers and fields
 // left unset. NoContent commits HTTP 204. Otherwise, Apply leaves the status and
 // body unwritten. The caller must decide whether the request supports HTMX.

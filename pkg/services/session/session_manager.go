@@ -10,12 +10,11 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
-	"github.com/trentnix/hyperserver/pkg/services/logger"
 )
 
 type (
@@ -37,9 +36,13 @@ const (
 	defaultStore = "default"
 )
 
-// GetSessionManager returns the SessionManager saved to the request context
+// GetSessionManager returns the manager attached to r, or nil if absent.
 func GetSessionManager(r *http.Request) *SessionManager {
-	return getSessionManagerFromContext(r.Context())
+	if r == nil {
+		return nil
+	}
+	manager, _ := r.Context().Value(SessionContextKey).(*SessionManager)
+	return manager
 }
 
 // StoreFactory initializes a session store. On failure it must release any
@@ -103,7 +106,7 @@ func NewSessionManager(ctx context.Context, types map[string]string, factories m
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("initialize session store %s: %w", name, err), m.Close())
 		}
-		if isNilService(store) {
+		if reflectutil.IsNil(store) {
 			return nil, errors.Join(fmt.Errorf("session store %q returned no instance", name), m.Close())
 		}
 		if closer, ok := store.(io.Closer); ok {
@@ -115,19 +118,6 @@ func NewSessionManager(ctx context.Context, types map[string]string, factories m
 		m.stores[name] = store
 	}
 	return m, nil
-}
-
-// isNilService rejects typed nils before calling provider methods.
-func isNilService(service any) bool {
-	if service == nil {
-		return true
-	}
-	switch value := reflect.ValueOf(service); value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
 }
 
 // Close releases owned provider resources in reverse initialization order.
@@ -142,47 +132,28 @@ func (m *SessionManager) Close() error {
 	return err
 }
 
-// Get returns a request-cached or stored session, or creates a new one when absent
-// or expired. A SessionManager must be attached to r. Load failures return an error
-// without caching or replacing the failed session.
+// Get returns the request-cached session or loads it from the selected store.
+// The store supplies a fresh session on a miss. Failed loads are never cached.
 func Get(r *http.Request, name string) (*Session, error) {
-	var session *Session
-
-	session = getCachedSession(r, name)
-	if session != nil {
-		return session, nil
+	if r == nil {
+		return nil, ErrRequestNotSpecified
+	}
+	if cached := getCachedSession(r, name); cached != nil {
+		return cached, nil
 	}
 
-	sm := GetSessionManager(r)
-	if sm == nil {
-		return nil, ErrSessionManagerNotFound
-	}
-
-	store, err := sm.Store(name)
-	if err != nil {
-		return nil, hs_errors.WithCause(ErrSessionStoreNotFound, err)
-	}
-
-	// retrieve the session from the request
-	session, err = store.Get(r, name)
+	store, err := GetSessionManager(r).Store(name)
 	if err != nil {
 		return nil, err
 	}
-	if session == nil {
-		// if the request doesn't have a session, return a new session
-		session, err = New(r, name)
-		if err != nil || session == nil {
-			return nil, hs_errors.WithCause(ErrSessionCouldNotBeCreated, err)
-		}
+	s, err := store.Get(r, name)
+	if err != nil {
+		return nil, err
 	}
-
-	// cache the session so any subsequent retrieval is efficient
-	cacheSessionErr := setCachedSession(r, session)
-	if cacheSessionErr != nil {
-		logger.LogRequestError(r, cacheSessionErr)
+	if !usableSession(s, name) {
+		return nil, errors.New("session store Get returned an incomplete session")
 	}
-
-	return session, nil
+	return s, setCachedSession(r, s)
 }
 
 // New asks the selected provider for an unsaved session with a new ID and caches it.
@@ -191,28 +162,15 @@ func New(r *http.Request, name string) (*Session, error) {
 	if r == nil {
 		return nil, ErrRequestNotSpecified
 	}
-	sm := GetSessionManager(r)
-	if sm == nil {
-		return nil, ErrSessionManagerNotFound
-	}
-
-	store, err := sm.Store(name)
+	store, err := GetSessionManager(r).Store(name)
 	if err != nil {
 		return nil, err
 	}
-
-	session, err := createSession(r, store, name)
+	s, err := createSession(r, store, name)
 	if err != nil {
 		return nil, err
 	}
-
-	// cache the session so any subsequent retrieval is efficient
-	cacheSessionErr := setCachedSession(r, session)
-	if cacheSessionErr != nil {
-		logger.LogRequestError(r, cacheSessionErr)
-	}
-
-	return session, nil
+	return s, setCachedSession(r, s)
 }
 
 func createSession(r *http.Request, store SessionStore, name string) (*Session, error) {
@@ -220,10 +178,14 @@ func createSession(r *http.Request, store SessionStore, name string) (*Session, 
 	if err != nil {
 		return nil, err
 	}
-	if session == nil {
+	if !usableSession(session, name) {
 		return nil, ErrSessionCouldNotBeCreated
 	}
 	return session, nil
+}
+
+func usableSession(s *Session, name string) bool {
+	return s != nil && s.Name == name && s.ID != "" && s.Data != nil && !reflectutil.IsNil(s.Store)
 }
 
 // Store returns the provider selected for a session name, falling back to "default".
@@ -253,18 +215,4 @@ func AddSessionManagerToRequestContext(r *http.Request, s *SessionManager) *http
 	ctx := r.Context()
 	ctx = context.WithValue(ctx, SessionContextKey, s)
 	return r.WithContext(ctx)
-}
-
-// getSessionManagerFromContext retrieves a SessionManager instance from the specified context
-func getSessionManagerFromContext(ctx context.Context) *SessionManager {
-	if ctx == nil {
-		return nil
-	}
-
-	s, ok := ctx.Value(SessionContextKey).(*SessionManager)
-	if !ok || s == nil {
-		return nil
-	}
-
-	return s
 }

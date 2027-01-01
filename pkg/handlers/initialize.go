@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	"github.com/trentnix/hyperserver/pkg/server"
 )
 
@@ -118,7 +119,7 @@ func Initialize(ctx context.Context, app *server.ApplicationServer, catalog []De
 		defer cancel()
 	}
 
-	modules, err := Instantiate(plan.modules)
+	modules, err := instantiate(plan.modules)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +203,7 @@ func Initialize(ctx context.Context, app *server.ApplicationServer, catalog []De
 			published[d.Name] = make(map[string]any, len(values))
 			for _, capability := range d.Provides {
 				value := values[capability]
-				if isNil(value) {
+				if reflectutil.IsNil(value) {
 					return result, fmt.Errorf("module %q returned no service for capability %q", d.Name, capability)
 				}
 				published[d.Name][capability] = value

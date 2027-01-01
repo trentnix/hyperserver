@@ -11,7 +11,6 @@ import (
 	"testing/fstest"
 
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 func TestPrepareViewValidation(t *testing.T) {
@@ -22,7 +21,7 @@ func TestPrepareViewValidation(t *testing.T) {
 				"fragment.html": {Data: []byte(`{{renderPartial .PartialName .}}{{define "fragment-only"}}fragment{{end}}`)},
 				"body.html":     {Data: []byte(`{{define "body"}}{{.Data}}{{end}}`)},
 			}
-			cm := contentservice.NewContentManager()
+			cm := NewManager()
 			cm.AddPageLayout(files, "page.html")
 			cm.AddHtmxLayout(files, "fragment.html")
 			partial, file := "body", "body.html"
@@ -56,7 +55,7 @@ func TestPrepareViewValidation(t *testing.T) {
 		})
 	}
 	for _, templates := range []*Templates{nil, {}} {
-		if view, err := templates.View(nil, "body"); err == nil || view != nil {
+		if view, err := templates.View("body"); err == nil || view != nil {
 			t.Fatalf("unprepared templates accepted: %v, %v", view, err)
 		}
 	}
@@ -68,7 +67,7 @@ func TestViewsShareTemplatesNotRequestState(t *testing.T) {
 		"fragment.html": {Data: []byte(`{{renderPartial .PartialName .}}`)},
 		"body.html":     {Data: []byte(`{{define "first"}}one:{{template "value" .}}{{end}}{{define "second"}}two:{{template "value" .}}{{end}}{{define "value"}}{{.Data}}{{end}}`)},
 	}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AppTitle = "Default"
 	cm.BuildLayoutData = func(r *http.Request) any { return r.URL.Path }
 	cm.AddPageLayout(files, "page.html")
@@ -78,11 +77,10 @@ func TestViewsShareTemplatesNotRequestState(t *testing.T) {
 		t.Fatal(err)
 	}
 	reads := files.reads.Load()
-	first, err := templates.View(cm, "first")
-	if err != nil {
-		t.Fatal(err)
+	if views, err := templates.Views("first", "missing"); err == nil || views != nil {
+		t.Fatalf("missing partial returned views %v, error %v", views, err)
 	}
-	second, err := templates.View(cm, "second")
+	views, err := templates.Views("first", "second")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +92,9 @@ func TestViewsShareTemplatesNotRequestState(t *testing.T) {
 	for i := range 24 {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			view, prefix := first, "one:"
+			view, prefix := views["first"], "one:"
 			if i%2 == 1 {
-				view, prefix = second, "two:"
+				view, prefix = views["second"], "two:"
 			}
 			r := httptest.NewRequest("GET", fmt.Sprintf("/request-%d", i), nil)
 			if i%3 != 0 {
@@ -135,7 +133,7 @@ func TestViewsShareTemplatesNotRequestState(t *testing.T) {
 
 func TestViewUsesExistingResponseBehavior(t *testing.T) {
 	files := fstest.MapFS{"view.html": {Data: []byte(`{{range .Notifications}}{{.Message}}{{end}}{{renderPartial .PartialName .}}{{define "body"}}{{.Data}}{{end}}{{define "failure"}}prefix{{.Data.Fail}}{{end}}{{define "notice"}}<aside hx-swap-oob="true">notice</aside>{{end}}`)}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	loads, acknowledgments := 0, 0
 	cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 		loads++
@@ -216,7 +214,7 @@ func TestViewWithoutManager(t *testing.T) {
 
 func TestViewRenderPartial(t *testing.T) {
 	files := fstest.MapFS{"view.html": {Data: []byte(`<main>{{renderPartial .PartialName .}}</main>{{define "body"}}{{.Data}}{{end}}{{define "failure"}}prefix{{.Data.Fail}}{{end}}`)}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 		t.Fatal("partial rendering must not load notifications")
 		return nil, nil, nil
@@ -230,7 +228,7 @@ func TestViewRenderPartial(t *testing.T) {
 		t.Fatalf("partial: %q, %v", markup, err)
 	}
 	failure := errors.New("execution failure")
-	failedView, err := view.templates.View(cm, "failure")
+	failedView, err := view.templates.View("failure")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +244,7 @@ func TestViewRenderPartial(t *testing.T) {
 }
 
 func TestViewRenderFragmentSkipsLayoutData(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AppName = "Fixture app"
 	calls := 0
 	cm.BuildLayoutData = func(*http.Request) any {

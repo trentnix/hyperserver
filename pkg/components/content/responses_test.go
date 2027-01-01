@@ -13,19 +13,18 @@ import (
 	"testing/fstest"
 
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 )
 
 const responsePartials = `{{define "message"}}message:{{.Data}}{{end}}{{define "error"}}error:{{.Data}}{{end}}{{define "missing"}}missing:{{.Data}}{{end}}`
 
-func responseManager() (*contentservice.ContentManagerService, *countingTemplateFS) {
+func responseManager() (*Manager, *countingTemplateFS) {
 	files := &countingTemplateFS{FS: fstest.MapFS{
 		"page.html":      {Data: []byte(`<main>{{renderPartial .PartialName .}}</main>`)},
 		"fragment.html":  {Data: []byte(`{{renderPartial .PartialName .}}`)},
 		"responses.html": {Data: []byte(responsePartials)},
 	}}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(files, "page.html")
 	cm.AddHtmxLayout(files, "fragment.html")
 	return cm, files
@@ -211,7 +210,7 @@ func TestResponsePreparationAndOverrides(t *testing.T) {
 			if mode == "override" {
 				// File selections are copied, but layout overrides apply at startup.
 				paths[0].Path = "absent.html"
-				cm.RegisterLayouts(contentservice.PageType, fstest.MapFS{"override.html": {Data: []byte(`override:{{renderPartial .PartialName .}}`)}}, "override.html")
+				cm.RegisterLayouts(PageType, fstest.MapFS{"override.html": {Data: []byte(`override:{{renderPartial .PartialName .}}`)}}, "override.html")
 				cm.HandleNotFound = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(410) }
 			}
 			err := cm.PrepareTemplates()

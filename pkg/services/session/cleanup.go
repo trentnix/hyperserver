@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 )
 
 // MaintenanceFactory opens existing storage without creating or migrating it.
@@ -69,7 +71,7 @@ func cleanupProvider(ctx context.Context, open MaintenanceFactory, limit int) (c
 	if maintenance == nil {
 		return 0, nil
 	}
-	if isNilService(maintenance) {
+	if reflectutil.IsNil(maintenance) {
 		return 0, errors.New("provider returned nil session maintenance")
 	}
 	return maintenance.DeleteExpired(ctx, limit)

@@ -6,12 +6,11 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-const accountTemplate = "templates/html/pages/account.html"
+const accountPartial = "auth.page.account"
 
 // GetAccount displays account controls supplied by enabled providers. The route
 // requires login and any configured verification. Only the email and action
@@ -30,13 +29,11 @@ func (a *AuthManager) GetAccount(w http.ResponseWriter, r *http.Request) {
 		a.contentManager.HandleError(w, r, "Account controls are temporarily unavailable.", err, http.StatusServiceUnavailable)
 		return
 	}
-	c := content.NewManagedContent(r, a.contentManager)
-	c.Title, c.PartialName = "Account", "auth.page.account"
-	c.Templates = a.templates[accountTemplate]
-	c.Data = struct {
+	c := a.views[accountPartial].Content(r, struct {
 		Email   string
 		Methods []AccountMethod
-	}{u.Email, methods}
+	}{u.Email, methods})
+	c.Title = "Account"
 	if err := c.Render(w, r); err != nil {
 		c.HandleRenderError(w, r, "Unable to display your account.", err)
 	}

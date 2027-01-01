@@ -16,7 +16,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
 	"github.com/trentnix/hyperserver/pkg/server"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/session"
@@ -44,7 +43,7 @@ type EmailAuthService struct {
 	accounts          user.AccountRepository
 	sessions          *session.SessionManager
 	config            *config.Config
-	contentManager    *content_services.ContentManagerService
+	contentManager    *content.Manager
 	views             map[string]*content.View
 	mailClient        *messaging.MailClient
 	verificationEmail *template.Template
@@ -148,24 +147,22 @@ func (a *EmailAuthService) Init(s *server.ApplicationServer) error {
 }
 
 func (a *EmailAuthService) prepareTemplates() error {
-	prepared := make(map[string]*content.View)
-	for _, page := range []struct{ file, partial string }{
-		{emailLoginFormTemplate, emailLoginFormPartial},
-		{emailRegisterFormTemplate, emailRegisterFormPartial},
-		{emailResetRequestFormTemplate, emailResetRequestFormPartial},
-		{emailResetPasswordFormTemplate, emailResetPasswordFormPartial},
-		{emailChangePasswordFormTemplate, emailChangePasswordFormPartial},
-		{emailSetupFormTemplate, emailSetupFormPartial},
-		{"templates/html/partials/registration-pending.html", "auth.partial.email.registration.pending"},
-	} {
-		view, err := content.PrepareView(a.contentManager, page.partial, content.TemplatePath{FS: a.TemplateFS, Path: page.file})
-		if err != nil {
-			return fmt.Errorf("prepare email auth template %s: %w", page.file, err)
-		}
-		prepared[page.partial] = view
+	templates, err := content.PrepareTemplates(a.contentManager,
+		content.TemplatePath{FS: a.TemplateFS, Path: emailLoginFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: emailRegisterFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: emailResetRequestFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: emailResetPasswordFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: emailChangePasswordFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: emailSetupFormTemplate},
+		content.TemplatePath{FS: a.TemplateFS, Path: "templates/html/partials/registration-pending.html"},
+	)
+	if err != nil {
+		return fmt.Errorf("prepare email authentication forms: %w", err)
 	}
-	a.views = prepared
-	return nil
+	a.views, err = templates.Views(emailLoginFormPartial, emailRegisterFormPartial, emailPendingPartial,
+		emailResetRequestFormPartial, emailResetPasswordFormPartial, emailChangePasswordFormPartial,
+		emailSetupFormPartial, emailSetupPanel)
+	return err
 }
 
 // AuthType returns the auth type for this AuthService implementation

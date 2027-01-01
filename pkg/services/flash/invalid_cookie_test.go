@@ -12,7 +12,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/trentnix/hyperserver/pkg/components/content"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
@@ -33,7 +32,7 @@ func TestRenderingDiscardsInvalidMessageCookies(t *testing.T) {
 					for attempt := range 2 {
 						r := request(cookies)
 						r.Header.Set("HX-Request", fmt.Sprint(hx))
-						cm := contentservice.NewContentManager()
+						cm := content.NewManager()
 						cm.LoadNotifications = LoadNotifications
 						page := content.NewManagedContent(r, cm)
 						prepareContent(t, page, content.TemplatePath{FS: fstest.MapFS{"page.html": {Data: []byte(`ready{{range .Notifications}}{{.Message}}{{end}}`)}}, Path: "page.html"})
@@ -90,7 +89,7 @@ func TestInvalidMessageCookieReplacementSurvivesAcknowledgment(t *testing.T) {
 func TestInvalidMessageCookieWaitsForSuccessfulRender(t *testing.T) {
 	request := messageStoreRequests(t, "sqliteStore")
 	r := request([]*http.Cookie{{Name: messagesSession.String(), Value: "malformed"}})
-	cm := contentservice.NewContentManager()
+	cm := content.NewManager()
 	cm.LoadNotifications = LoadNotifications
 	page := content.NewManagedContent(r, cm)
 	page.Data = []string{}

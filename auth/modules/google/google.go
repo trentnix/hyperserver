@@ -17,7 +17,6 @@ import (
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/server"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 	"golang.org/x/oauth2"
@@ -45,7 +44,7 @@ type Service struct {
 	accounts     user.AccountRepository
 	identities   user.ExternalIdentityRepository
 	sessions     *session.SessionManager
-	content      *contentservice.ContentManagerService
+	content      *content.Manager
 	view         *content.View
 	oauth        oauth2.Config
 	verifier     *oidc.IDTokenVerifier
@@ -115,7 +114,7 @@ func (s *Service) Init(app *server.ApplicationServer) error {
 	s.client = &http.Client{Timeout: 10 * time.Second}
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), s.client), "https://www.googleapis.com/oauth2/v3/certs")
 	s.verifier = oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: s.oauth.ClientID, SupportedSigningAlgs: []string{oidc.RS256}})
-	s.view, err = auth.PrepareProviderView(s.content, content.TemplatePath{FS: templates, Path: "templates/google.html"})
+	s.view, err = content.PrepareView(s.content, "auth.google.account", content.TemplatePath{FS: templates, Path: "templates/google.html"})
 	return err
 }
 

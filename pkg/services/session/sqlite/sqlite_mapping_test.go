@@ -39,7 +39,7 @@ func TestSQLiteSessionFieldMappings(t *testing.T) {
 	}
 	row := SQLiteSession{ID: sessionKey(value.ID, value.Name), Session: encoded, Expires_at: time.Now().Add(time.Hour)}
 	started := time.Now()
-	if err := store.create(t.Context(), &row); err != nil {
+	if err := store.create(t.Context(), store.db, &row); err != nil {
 		t.Fatal(err)
 	}
 	if row.Created_at.Before(started) || row.Created_at.After(time.Now()) || !row.Created_at.Equal(row.Updated_at) {
@@ -53,7 +53,7 @@ func TestSQLiteSessionFieldMappings(t *testing.T) {
 	if _, err := store.db.ExecContext(t.Context(), `UPDATE sessions SET created_at = ?, updated_at = ? WHERE id = ?`, row.Created_at, row.Updated_at, row.ID); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := store.getSessionFromDatabase(t.Context(), value.ID, value.Name)
+	loaded, err := store.readSession(t.Context(), store.db, value.ID, value.Name)
 	if err != nil || loaded == nil {
 		t.Fatalf("load session: %v", err)
 	}

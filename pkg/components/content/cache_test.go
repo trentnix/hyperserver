@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 func TestRenderCacheHeaders(t *testing.T) {
@@ -71,7 +70,7 @@ func TestRenderPreservesVaryWildcard(t *testing.T) {
 }
 
 func TestRenderCacheableRepresentations(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(renderTemplateFile(t, "page.html", "<html><body>Public page</body></html>"))
 	cm.AddHtmxLayout(renderTemplateFile(t, "fragment.html", "<p>Public fragment</p>"))
 	prepared, err := PrepareTemplates(cm)

@@ -9,7 +9,6 @@ import (
 
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 type responseForm struct {
@@ -31,7 +30,7 @@ func TestFormErrorResponseDispatch(t *testing.T) {
 			t.Run(fmt.Sprintf("htmx=%t/status=%d", hx, status), func(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
 				r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
-				cm := contentservice.NewContentManager()
+				cm := content.NewManager()
 				cm.AddPageLayout(files, "page.html")
 				cm.AddHtmxLayout(files, "fragment.html")
 				c := content.NewManagedContent(r, cm)

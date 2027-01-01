@@ -5,11 +5,11 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
 )
@@ -107,28 +107,20 @@ func Instantiate(descriptors []Descriptor) ([]Handler, error) {
 		return nil, err
 	}
 
+	return instantiate(descriptors)
+}
+
+// instantiate calls factories after descriptor validation or resolution.
+func instantiate(descriptors []Descriptor) ([]Handler, error) {
 	instances := make([]Handler, 0, len(descriptors))
 	for _, d := range descriptors {
 		h := d.New()
-		if isNil(h) {
+		if reflectutil.IsNil(h) {
 			return nil, fmt.Errorf("module %q returned no instance", d.Name)
 		}
 		instances = append(instances, h)
 	}
 	return instances, nil
-}
-
-// isNil also recognizes a nil pointer stored inside an interface.
-func isNil(value any) bool {
-	if value == nil {
-		return true
-	}
-	switch v := reflect.ValueOf(value); v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func cloneDescriptor(d Descriptor) Descriptor {

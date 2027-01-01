@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 )
 
 // Applications can replace individual components or compose them in a different
@@ -37,7 +37,7 @@ func TestLayoutCompositionOverrides(t *testing.T) {
 		{name: "alternative layout", layout: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cm := contentservice.NewContentManager()
+			cm := content.NewManager()
 			if err := (&Site{}).configureRendering(cm, nil, false); err != nil {
 				t.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func TestLayoutCompositionOverrides(t *testing.T) {
 			cm.AddPageComponent(files, "components.html")
 			cm.AddHtmxComponent(files, "components.html")
 			if tc.layout {
-				cm.RegisterLayouts(contentservice.PageType, files, "layout.html")
+				cm.RegisterLayouts(content.PageType, files, "layout.html")
 			}
 			if err := cm.PrepareTemplates(); err != nil {
 				t.Fatal(err)
@@ -56,7 +56,7 @@ func TestLayoutCompositionOverrides(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			view, err := templates.View(cm, "blog.message")
+			view, err := templates.View("blog.message")
 			if err != nil {
 				t.Fatal(err)
 			}

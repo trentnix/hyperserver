@@ -13,7 +13,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
@@ -30,7 +29,7 @@ func TestRenderingAcknowledgesNotifications(t *testing.T) {
 					cookies := seed.Result().Cookies()
 					r := request(cookies)
 					r.Header.Set("HX-Request", fmt.Sprint(hx))
-					cm := contentservice.NewContentManager()
+					cm := content.NewManager()
 					cm.LoadNotifications = LoadNotifications
 					page := content.NewManagedContent(r, cm)
 					page.Data = []string{}
@@ -287,7 +286,7 @@ func TestRenderingReportsNotificationAcknowledgmentFailure(t *testing.T) {
 				failure := errors.New("acknowledgment storage unavailable")
 				store := &failingMessageStore{SessionStore: s.Store, err: failure}
 				s.Store = store
-				cm := contentservice.NewContentManager()
+				cm := content.NewManager()
 				cm.LoadNotifications = LoadNotifications
 				page := content.NewManagedContent(r, cm)
 				prepareContent(t, page, content.TemplatePath{FS: fstest.MapFS{"page.html": {Data: []byte(`{{range .Notifications}}{{.Message}}{{end}}`)}}, Path: "page.html"})

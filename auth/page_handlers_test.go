@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/routing"
-	"github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -101,7 +101,7 @@ func TestPageHandlersLimitSubmissionsIndependently(t *testing.T) {
 }
 
 func TestPageHandlersRespectDisabledRegistration(t *testing.T) {
-	manager := &AuthManager{Enabled: true, contentManager: content.NewContentManager()}
+	manager := &AuthManager{Enabled: true, contentManager: content.NewManager()}
 	mux := registerTestPages(t, manager)
 	for _, method := range []string{"GET", "POST"} {
 		w := httptest.NewRecorder()
@@ -116,7 +116,7 @@ func TestPageHandlersRejectInvalidSetup(t *testing.T) {
 	for _, manager := range []*AuthManager{
 		{},
 		{Enabled: true},
-		{Enabled: true, contentManager: content.NewContentManager(), rateLimit: &config.ModuleRateLimitConfig{MaxClients: -1}},
+		{Enabled: true, contentManager: content.NewManager(), rateLimit: &config.ModuleRateLimitConfig{MaxClients: -1}},
 	} {
 		if _, err := manager.PageHandlers(routing.NewRoutes(http.NewServeMux())); err == nil {
 			t.Fatal("invalid setup accepted")

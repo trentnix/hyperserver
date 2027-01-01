@@ -5,8 +5,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
-
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // BenchmarkRenderTemplates renders a layout, named partial, and escaped input.
@@ -17,7 +15,7 @@ func BenchmarkRenderTemplates(b *testing.B) {
 		"fragment.html": {Data: []byte(`{{renderPartial .PartialName .}}`)},
 		"greeting.html": {Data: []byte(`{{define "greeting"}}<p>Hello, {{.Data}}!</p>{{end}}`)},
 	}
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(files, "page.html")
 	cm.AddHtmxLayout(files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "greeting.html"})

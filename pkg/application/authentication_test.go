@@ -20,11 +20,11 @@ import (
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/test/authpages"
 	"github.com/trentnix/hyperserver/pkg/application"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
 	"github.com/trentnix/hyperserver/pkg/services/configured"
-	contentservices "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -49,8 +49,8 @@ func authenticationConfig(t *testing.T) config.Config {
 
 func authenticationModules(_ context.Context, app *application.Application) ([]handlers.Descriptor, error) {
 	layouts := fstest.MapFS{"page.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
-	app.ContentManager.RegisterLayouts(contentservices.PageType, layouts, "page.html")
-	app.ContentManager.RegisterLayouts(contentservices.HtmxType, layouts, "page.html")
+	app.ContentManager.RegisterLayouts(content.PageType, layouts, "page.html")
+	app.ContentManager.RegisterLayouts(content.HtmxType, layouts, "page.html")
 	return []handlers.Descriptor{application.AuthModule(), authpages.Module()}, nil
 }
 

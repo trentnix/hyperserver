@@ -17,7 +17,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/ratelimit"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/middleware"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -58,7 +57,7 @@ func sqlContacts(ctx context.Context, db *sql.DB) (contactWriter, error) {
 }
 
 type pageRenderer struct {
-	contentManager *contentservice.ContentManagerService
+	contentManager *content.Manager
 	views          map[string]*content.View
 	errorTemplates *content.Templates
 }

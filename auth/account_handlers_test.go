@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -42,7 +42,7 @@ func TestAccountActions(t *testing.T) {
 		{name: "policy unavailable", policy: Policy{AllowAccount: func(context.Context, string) (bool, error) { return false, errors.New("private failure") }}, status: 503, want: "temporarily unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cm := contentservice.NewContentManager()
+			cm := content.NewManager()
 			cm.HandleError = func(w http.ResponseWriter, r *http.Request, message string, _ error, status int) {
 				http.Error(w, message, status)
 			}
@@ -73,7 +73,7 @@ func TestAccountActions(t *testing.T) {
 }
 
 func TestAccountPageRequiresIdentity(t *testing.T) {
-	manager := &AuthManager{contentManager: contentservice.NewContentManager()}
+	manager := &AuthManager{contentManager: content.NewManager()}
 	manager.contentManager.HandleError = func(w http.ResponseWriter, r *http.Request, message string, _ error, status int) {
 		http.Error(w, message, status)
 	}

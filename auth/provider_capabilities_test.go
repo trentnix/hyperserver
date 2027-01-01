@@ -9,8 +9,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/server"
-	contentservices "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -174,7 +174,7 @@ func TestProviderChoicesMatchCapabilities(t *testing.T) {
 		{"no providers", nil, true, 403, "Registration is not available."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cm := contentservices.NewContentManager()
+			cm := content.NewManager()
 			layouts := fstest.MapFS{"layout.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}
 			cm.AddPageLayout(layouts, "layout.html")
 			cm.AddHtmxLayout(layouts, "layout.html")

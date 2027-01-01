@@ -70,7 +70,6 @@ func (s *Service) account(w http.ResponseWriter, r *http.Request) {
 
 	c := s.view.Content(r, struct{ Connected bool }{connected})
 	c.Title = "Google login"
-	c.PartialName = "auth.google.account"
 	if err := c.Render(w, r); err != nil {
 		c.HandleRenderError(w, r, "Unable to display your Google connection.", err)
 	}

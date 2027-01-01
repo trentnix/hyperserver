@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
+	"slices"
 	"time"
 
 	"github.com/trentnix/hyperserver/auth"
+	authmiddleware "github.com/trentnix/hyperserver/auth/middleware"
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/server"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
@@ -69,9 +71,9 @@ type Options struct {
 type Application struct {
 	*server.ApplicationServer
 	Services
-	// Handler wraps Web with standard web middleware, session loading, and,
-	// when auth is selected and enabled, identity loading. Serve this handler,
-	// not the bare Web mux. Modules choose route authorization.
+	// Serve Handler after New returns. It wraps Web with standard middleware
+	// and adds session and identity loading when configured. Modules choose
+	// route authorization.
 	Handler http.Handler
 }
 
@@ -127,9 +129,21 @@ func New(ctx context.Context, cfg config.Config, options Options) (_ *Applicatio
 		app.ContentManager.LoadNotifications = flash.LoadNotifications
 	}
 
-	catalog, err = app.configureAuthentication(ctx, catalog, options.AuthProviders, options.AuthPolicy)
-	if err != nil {
-		return nil, fmt.Errorf("prepare authentication: %w", err)
+	isAuth := func(d handlers.Descriptor) bool { return d.Name == auth.ModuleName }
+	if !app.Config.Auth.Enabled {
+		catalog = slices.DeleteFunc(slices.Clone(catalog), isAuth)
+	}
+	switch {
+	case slices.ContainsFunc(catalog, isAuth):
+		catalog, err = app.configureAuthentication(ctx, catalog, options)
+		if err != nil {
+			return nil, fmt.Errorf("prepare authentication: %w", err)
+		}
+		app.Handler = authmiddleware.LoadSessionManagement(app.Accounts, app.Sessions)(app.Web)
+	case app.Sessions != nil:
+		app.Handler = session.WithSessionManager(app.Sessions)(app.Web)
+	default:
+		app.Handler = app.Web
 	}
 	if err := handlers.Setup(ctx, core, nil, catalog, options.ProviderSelections); err != nil {
 		return nil, fmt.Errorf("prepare modules: %w", err)
@@ -143,15 +157,10 @@ func New(ctx context.Context, cfg config.Config, options Options) (_ *Applicatio
 }
 
 func (a *Application) openServices(ctx context.Context, options Options) error {
-	if a.Accounts != nil {
-		value := reflect.ValueOf(a.Accounts)
-		switch value.Kind() {
-		case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-			if value.IsNil() {
-				return errors.New("supplied account repository is nil")
-			}
-		}
-	} else if a.Config.Auth.Enabled {
+	if a.Accounts != nil && reflectutil.IsNil(a.Accounts) {
+		return errors.New("supplied account repository is nil")
+	}
+	if a.Accounts == nil && a.Config.Auth.Enabled {
 		repository, cleanup, err := user.OpenConfiguredStorage(ctx, a.Config.Auth.AccountStorage, options.AccountProviders)
 		if err != nil {
 			return fmt.Errorf("prepare accounts: %w", err)

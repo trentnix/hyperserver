@@ -8,9 +8,9 @@ import (
 
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/pkg/application"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/server"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // assemblyApplication supplies services without opening storage or initializing modules.
@@ -18,7 +18,7 @@ func assemblyApplication() *application.Application {
 	cfg := &config.Config{}
 	cfg.Auth.Enabled = true
 	return &application.Application{
-		ApplicationServer: &server.ApplicationServer{Config: cfg, ContentManager: contentservice.NewContentManager()},
+		ApplicationServer: &server.ApplicationServer{Config: cfg, ContentManager: content.NewManager()},
 		Services:          application.Services{Accounts: unavailableAccounts{}},
 	}
 }
@@ -90,7 +90,7 @@ func TestSiteAssemblyFailures(t *testing.T) {
 			app.Config.Auth.RegistrationEnabled = true
 		}, "auth.registerRequiresVerification"},
 		{"rendering selected", func(app *application.Application) {
-			if err := app.ContentManager.ApplyDefaults("other", func(*contentservice.ContentManagerService) {}); err != nil {
+			if err := app.ContentManager.ApplyDefaults("other", func(*content.Manager) {}); err != nil {
 				t.Fatal(err)
 			}
 		}, "defaults"},

@@ -15,11 +15,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-const (
-	authLoginSelectionTemplate = "templates/html/pages/login-selection.html"
-	authLoginSelectionPartial  = "auth.page.login.selection"
-)
-
 // GetLogin renders one shared page using the available providers.
 func (a *AuthManager) GetLogin(w http.ResponseWriter, r *http.Request) {
 	choices, err := a.loginChoices(r.Context())
@@ -75,7 +70,7 @@ func (a *AuthManager) renderLogin(w http.ResponseWriter, r *http.Request, choice
 			page.Controls = append(page.Controls, provider.GetLoginButton())
 		}
 	}
-	a.renderAuthPage(w, r, page, authLoginSelectionTemplate, authLoginSelectionPartial)
+	a.renderAuthPage(w, r, page)
 }
 
 // Login dispatches a bounded form submission. Provider availability affects

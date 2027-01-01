@@ -10,10 +10,16 @@ import (
 	sessions "github.com/trentnix/hyperserver/pkg/services/session"
 )
 
-func TestSessionOperationsRejectUnknownStore(t *testing.T) {
+func TestSessionOperationsRejectInvalidRequests(t *testing.T) {
 	for name, operation := range map[string]func(*http.Request, string) (*sessions.Session, error){"Get": sessions.Get, "New": sessions.New} {
 		t.Run(name, func(t *testing.T) {
+			if s, err := operation(nil, "user"); s != nil || !errors.Is(err, sessions.ErrRequestNotSpecified) {
+				t.Fatalf("nil request = %v, %v", s, err)
+			}
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			if s, err := operation(r, "user"); s != nil || !errors.Is(err, sessions.ErrSessionManagerNotFound) {
+				t.Fatalf("missing manager = %v, %v", s, err)
+			}
 			r = sessions.AddSessionManagerToRequestContext(r, &sessions.SessionManager{Types: map[string]string{"default": "missing"}})
 			session, err := operation(r, "user")
 			if session != nil || !errors.Is(err, sessions.ErrSessionStoreNotFound) {

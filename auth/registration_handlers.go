@@ -8,11 +8,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-const (
-	authRegisterSelectionTemplate = "templates/html/pages/register-selection.html"
-	authRegisterSelectionPartial  = "auth.page.register.selection"
-)
-
 // GetRegister composes configured registration methods on one shared page.
 func (a *AuthManager) GetRegister(w http.ResponseWriter, r *http.Request) {
 	if !a.registrationAvailable(w, r) {
@@ -67,7 +62,7 @@ func (a *AuthManager) renderRegistration(w http.ResponseWriter, r *http.Request,
 			page.Controls = append(page.Controls, provider.GetRegisterButton())
 		}
 	}
-	a.renderAuthPage(w, r, page, authRegisterSelectionTemplate, authRegisterSelectionPartial)
+	a.renderAuthPage(w, r, page)
 }
 
 // Register dispatches a bounded submission. Providers own account creation and

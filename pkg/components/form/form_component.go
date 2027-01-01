@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 
+	"github.com/trentnix/hyperserver/internal/reflectutil"
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
 )
 
@@ -35,7 +35,7 @@ type (
 // Validate records and returns field errors. Nil means every field passed.
 // Existing form-level messages remain unchanged. Nil forms are rejected.
 func Validate(f ValidationForm) error {
-	if isNilForm(f) {
+	if reflectutil.IsNil(f) {
 		return hs_errors.WithCause(ErrInvalidForm, fmt.Errorf("the form must not be nil"))
 	}
 
@@ -48,21 +48,6 @@ func Validate(f ValidationForm) error {
 		}
 	}
 	return nil
-}
-
-// An interface can hold a typed nil. Inspect only nil-capable kinds so valid
-// value implementations do not need a particular representation.
-func isNilForm(f ValidationForm) bool {
-	if f == nil {
-		return true
-	}
-	value := reflect.ValueOf(f)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
 }
 
 // ParseAndValidate parses request data with the default field limits, binds f,
@@ -80,7 +65,7 @@ func ParseAndValidateWithOptions(r *http.Request, f FormComponent, options Parse
 	if err := ParseWithOptions(r, options); err != nil {
 		return err
 	}
-	if isNilForm(f) {
+	if reflectutil.IsNil(f) {
 		return hs_errors.WithCause(ErrInvalidForm, fmt.Errorf("the form must not be nil"))
 	}
 

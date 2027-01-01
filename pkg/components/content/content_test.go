@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
@@ -42,7 +41,7 @@ func prepareContent(t testing.TB, page *Content, files ...TemplatePath) {
 type failingTemplateData struct{ err error }
 
 func TestTemplateRenderingDoesNotLoadNotifications(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 		t.Fatal("template rendering must not call the notification loader")
 		return nil, nil, nil
@@ -60,7 +59,7 @@ func TestTemplateRenderingDoesNotLoadNotifications(t *testing.T) {
 }
 
 func TestManagedContentLayoutData(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.BuildLayoutData = func(r *http.Request) any {
 		return map[string]string{"path": r.URL.Path}
 	}
@@ -84,7 +83,7 @@ func TestManagedContentLayoutData(t *testing.T) {
 	if c := NewManagedContent(nil, cm); c.LayoutData != nil {
 		t.Fatal("nil request should not invoke the layout data callback")
 	}
-	if c := NewManagedContent(httptest.NewRequest(http.MethodGet, "/", nil), contentservice.NewContentManager()); c.LayoutData != nil {
+	if c := NewManagedContent(httptest.NewRequest(http.MethodGet, "/", nil), NewManager()); c.LayoutData != nil {
 		t.Fatal("layout data should be optional")
 	}
 }
@@ -158,7 +157,7 @@ func TestRenderFailureDoesNotCommitResponse(t *testing.T) {
 }
 
 func TestRenderBufferedPageAndFragment(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := NewManager()
 	cm.AddPageLayout(renderTemplateFile(t, "page.html", `<html>{{renderPartial .PartialName .}}</html>`))
 	cm.AddHtmxLayout(renderTemplateFile(t, "fragment.html", `{{renderPartial .PartialName .}}`))
 	files, name := renderTemplateFile(t, "part.html", `{{define "part"}}<p>{{.Data}}</p>{{end}}`)
@@ -224,7 +223,7 @@ func TestRenderReportsNotificationReadFailure(t *testing.T) {
 		if htmx {
 			r.Header.Set("HX-Request", "true")
 		}
-		cm := contentservice.NewContentManager()
+		cm := NewManager()
 		cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 			return []messages.Notification{messages.NewNotification("must not render", messages.NotificationTypeError)}, func(http.ResponseWriter) error {
 				t.Fatal("failed loading acknowledged notifications")
@@ -253,7 +252,7 @@ func TestRenderLoadsNotificationsWithoutSessionServices(t *testing.T) {
 					r.Header.Set("HX-Request", "true")
 				}
 				w := httptest.NewRecorder()
-				cm := contentservice.NewContentManager()
+				cm := NewManager()
 				calls := 0
 				if load {
 					cm.LoadNotifications = func(gotR *http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {

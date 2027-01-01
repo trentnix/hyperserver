@@ -18,7 +18,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // The application owns this contribution contract. Modules supply named templates
@@ -44,7 +43,7 @@ type composedComponent struct {
 type compositionModule struct {
 	contributions []*templateContribution
 	files         content.TemplatePath
-	manager       *contentservice.ContentManagerService
+	manager       *content.Manager
 	layouts       map[string]*content.Templates
 	available     map[string]bool
 	routesBound   bool
@@ -72,7 +71,7 @@ func (m *compositionModule) Init(_ context.Context, app *server.ApplicationServe
 		return err
 	}
 	for _, name := range append([]string{"fixture.composition"}, m.componentNames()...) {
-		if _, err := templates.View(m.manager, name); err != nil {
+		if _, err := templates.View(name); err != nil {
 			return err
 		}
 	}

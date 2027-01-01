@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -333,7 +333,7 @@ func (unavailableAccounts) GetByEmail(context.Context, string) (*user.User, erro
 
 // TestRegistrationLinkHiddenOnLookupFailure keeps storage errors from advertising signup.
 func TestRegistrationLinkHiddenOnLookupFailure(t *testing.T) {
-	cm := contentservice.NewContentManager()
+	cm := content.NewManager()
 	site := &Site{access: Access{emailKey: user.EmailKey("trentnix@gmail.com")}}
 	if err := site.configureRendering(cm, unavailableAccounts{}, true); err != nil {
 		t.Fatal(err)

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/database"
 	"github.com/trentnix/hyperserver/pkg/server"
-	"github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/session/cookie"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -32,7 +32,7 @@ func TestAuthManagerInitUsesAccountRepository(t *testing.T) {
 	reader := &struct{ user.AccountRepository }{}
 	app := &server.ApplicationServer{
 		Config:         &config.Config{Auth: config.AuthConfig{Enabled: true}},
-		ContentManager: content.NewContentManager(),
+		ContentManager: content.NewManager(),
 	}
 	sessions, err := session.NewSessionManager(t.Context(), map[string]string{"default": "custom"}, map[string]session.StoreFactory{
 		"custom": func(context.Context) (session.SessionStore, error) { return initSessionStore{}, nil },
@@ -54,7 +54,7 @@ func TestAuthManagerInitUsesAccountRepository(t *testing.T) {
 func TestAuthManagerRequiresProviderRegistryWhenEnabled(t *testing.T) {
 	app := &server.ApplicationServer{
 		Config:         &config.Config{Auth: config.AuthConfig{Enabled: true}},
-		ContentManager: content.NewContentManager(),
+		ContentManager: content.NewManager(),
 	}
 	manager := &AuthManager{}
 	if err := manager.Init(context.Background(), app); err == nil || !strings.Contains(err.Error(), "provider registry") {
@@ -80,7 +80,7 @@ func newLookupTestManager(t *testing.T) (*AuthManager, *user.User, *session.Sess
 	if err := usersqlite.NewAccountRepository(db).Create(context.Background(), u); err != nil {
 		t.Fatal(err)
 	}
-	manager := &AuthManager{contentManager: &content.ContentManagerService{
+	manager := &AuthManager{contentManager: &content.Manager{
 		HomeURL: "/", AuthURL: "/login",
 		HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
 			http.Error(w, message, status)
@@ -336,7 +336,7 @@ func TestResetLookupUsesAccountRepository(t *testing.T) {
 						return account, nil
 					},
 				}
-				manager := &AuthManager{accounts: repository, contentManager: &content.ContentManagerService{
+				manager := &AuthManager{accounts: repository, contentManager: &content.Manager{
 					HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
 						http.Error(w, message, status)
 					},

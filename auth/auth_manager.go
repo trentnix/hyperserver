@@ -16,12 +16,9 @@ import (
 	"github.com/trentnix/hyperserver/pkg/ratelimit"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
-
-const messageTemplate = "templates/html/pages/message.html"
 
 // AuthManager routes authentication requests to registered providers.
 // Init must run before Routes. When authentication is enabled, supply Services
@@ -35,8 +32,8 @@ type AuthManager struct {
 	sessions       *session.SessionManager
 	httpConfig     config.HTTPConfig
 	rateLimit      *config.ModuleRateLimitConfig
-	contentManager *content_services.ContentManagerService
-	templates      map[string]*content.Templates
+	contentManager *content.Manager
+	views          map[string]*content.View
 
 	resetTokenExpiration time.Duration
 
@@ -91,25 +88,19 @@ func (a *AuthManager) Init(_ context.Context, s *server.ApplicationServer) error
 }
 
 func (a *AuthManager) prepareTemplates() error {
-	prepared := make(map[string]*content.Templates)
-	for _, name := range []string{
-		accountTemplate,
-		disconnectTemplate,
-		authLoginSelectionTemplate,
-		authRegisterSelectionTemplate,
-		authVerifyTemplate,
-		"templates/html/pages/verification-request.html",
-	} {
-		templates, err := content.PrepareTemplates(a.contentManager,
-			content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/provider.html"},
-			content.TemplatePath{FS: authModuleTemplatesFS, Path: name})
-		if err != nil {
-			return fmt.Errorf("prepare auth template %s: %w", name, err)
-		}
-		prepared[name] = templates
+	templates, err := content.PrepareTemplates(a.contentManager,
+		content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/provider.html"},
+		content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/account.html"},
+		content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/disconnect.html"},
+		content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/verify.html"},
+		content.TemplatePath{FS: authModuleTemplatesFS, Path: "templates/html/pages/verification-request.html"},
+	)
+	if err != nil {
+		return fmt.Errorf("prepare authentication pages: %w", err)
 	}
-	a.templates = prepared
-	return nil
+	a.views, err = templates.Views(accountPartial, disconnectPartial, disconnectPanel,
+		authFormPartial, verifyPartial, verificationRequestPartial)
+	return err
 }
 
 // Routes registers auth-owned /auth operations. Site modules register the root

@@ -14,8 +14,8 @@ import (
 
 	"github.com/trentnix/hyperserver/auth/password"
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/routing"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -78,9 +78,9 @@ func TestVerificationFailureWithoutRequestLogger(t *testing.T) {
 			var logs bytes.Buffer
 			log.SetOutput(&logs)
 			sender := new(verificationTestAuthService)
-			manager := &AuthManager{Services: &Registry{services: []AuthService{sender}}, httpConfig: config.HTTPConfig{ListenHost: "localhost", Port: 8080}, contentManager: &content_services.ContentManagerService{
-				Layouts: map[string][]content_services.TemplatePath{
-					content_services.PageType: {{FS: fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, Path: "partial.html"}},
+			manager := &AuthManager{Services: &Registry{services: []AuthService{sender}}, httpConfig: config.HTTPConfig{ListenHost: "localhost", Port: 8080}, contentManager: &content.Manager{
+				Layouts: map[string][]content.TemplatePath{
+					content.PageType: {{FS: fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, Path: "partial.html"}},
 				},
 				HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
 					if err != nil {
@@ -193,7 +193,7 @@ func TestDisabledRegistrationHandlers(t *testing.T) {
 }
 
 func TestVerificationRejectsMissingOrMalformedForm(t *testing.T) {
-	manager := &AuthManager{contentManager: &content_services.ContentManagerService{
+	manager := &AuthManager{contentManager: &content.Manager{
 		HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
 			http.Error(w, message, status)
 		},

@@ -13,7 +13,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/handlers"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 )
 
@@ -24,7 +23,7 @@ func TestHTTPRefreshPreservesNotifications(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		cm := contentservice.NewContentManager()
+		cm := content.NewManager()
 		cm.LoadNotifications = flash.LoadNotifications
 		templates := prepareFixtureTemplates(t, cm, content.TemplatePath{FS: fstest.MapFS{"page.html": {Data: []byte(`{{range .Notifications}}{{.Message}}{{end}}`)}}, Path: "page.html"})
 		h.app.Web.HandleFunc("GET /test/refresh", func(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +171,7 @@ func TestHTTPTemplatesPreparedBeforeRequests(t *testing.T) {
 	})
 }
 
-func prepareFixtureTemplates(t testing.TB, cm *contentservice.ContentManagerService, files ...content.TemplatePath) *content.Templates {
+func prepareFixtureTemplates(t testing.TB, cm *content.Manager, files ...content.TemplatePath) *content.Templates {
 	t.Helper()
 	templates, err := content.PrepareTemplates(cm, files...)
 	if err != nil {

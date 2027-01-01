@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -17,7 +17,7 @@ func TestRequireAnonymousExplainsExistingLogin(t *testing.T) {
 			r.Header.Set("HX-Request", "true")
 		}
 		accounts := &struct{ user.AccountRepository }{}
-		cm := &content.ContentManagerService{HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
+		cm := &content.Manager{HandleError: func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
 			if message != "You're already logged in." || err != nil {
 				t.Fatalf("unexpected login guidance: %q, %v", message, err)
 			}
@@ -34,7 +34,7 @@ func TestRequireAnonymousExplainsExistingLogin(t *testing.T) {
 }
 
 func TestAuthMiddlewareMissingDependencies(t *testing.T) {
-	for name, guard := range map[string]func(user.AccountRepository, *content.ContentManagerService) func(http.Handler) http.Handler{
+	for name, guard := range map[string]func(user.AccountRepository, *content.Manager) func(http.Handler) http.Handler{
 		"authenticated": RequireAuthentication,
 		"anonymous":     RequireAnonymous,
 	} {
@@ -43,7 +43,7 @@ func TestAuthMiddlewareMissingDependencies(t *testing.T) {
 				// A cached user avoids repository calls if a missing return lets execution continue.
 				r := user.AddUserToRequestContext(httptest.NewRequest(http.MethodGet, "/private", nil), &user.User{ID: "user", Verified: true})
 				var accounts user.AccountRepository = &struct{ user.AccountRepository }{}
-				cm := &content.ContentManagerService{HandleError: func(http.ResponseWriter, *http.Request, string, error, int) {
+				cm := &content.Manager{HandleError: func(http.ResponseWriter, *http.Request, string, error, int) {
 					t.Error("authentication continued after a dependency error")
 				}}
 				if missing == "account repository" || missing == "both" {

@@ -22,10 +22,10 @@ import (
 	"github.com/trentnix/hyperserver/auth/password"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/opaquetoken"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/server"
-	"github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/messaging"
 	"github.com/trentnix/hyperserver/pkg/services/session"
@@ -73,7 +73,7 @@ func emailSessions(t *testing.T, types map[string]string) *session.SessionManage
 }
 
 func TestEmailFormsUseStartupTemplates(t *testing.T) {
-	cm := content.NewContentManager()
+	cm := content.NewManager()
 	layouts := fstest.MapFS{"layout.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
 	cm.AddPageLayout(layouts, "layout.html")
 	cm.AddHtmxLayout(layouts, "layout.html")
@@ -128,7 +128,7 @@ func TestEmailFormsUseStartupTemplates(t *testing.T) {
 }
 
 func TestLoginFormUsesApplicationOverrides(t *testing.T) {
-	cm := content.NewContentManager()
+	cm := content.NewManager()
 	cm.BuildLayoutData = func(r *http.Request) any { return r.URL.Path }
 	for _, variant := range []string{"page", "fragment"} {
 		files := fstest.MapFS{"override.html": {Data: []byte(`{{define "auth.partial.email.login.form"}}` + variant + `:{{template "login-value" .}}{{end}}{{define "login-value"}}{{.LayoutData}}:{{.Data.Email}}:{{.Data.Password}}{{end}}`)}}
@@ -165,18 +165,8 @@ func TestLoginFormUsesApplicationOverrides(t *testing.T) {
 	}
 }
 
-func TestEmailLoginMissingPartialFailsStartup(t *testing.T) {
-	// The login view is prepared first. No other files are needed to reject it.
-	service := &EmailAuthService{TemplateFS: fstest.MapFS{
-		emailLoginFormTemplate: {Data: []byte(`{{define "wrong.partial"}}login{{end}}`)},
-	}, contentManager: content.NewContentManager()}
-	if err := service.prepareTemplates(); err == nil || !strings.Contains(err.Error(), emailLoginFormPartial) {
-		t.Fatalf("missing login partial must fail preparation: %v", err)
-	}
-}
-
 func TestRegistrationFormUsesApplicationOverrides(t *testing.T) {
-	cm := content.NewContentManager()
+	cm := content.NewManager()
 	cm.BuildLayoutData = func(r *http.Request) any { return r.URL.Path }
 	for _, variant := range []string{"page", "fragment"} {
 		files := fstest.MapFS{"override.html": {Data: []byte(`{{define "auth.partial.email.register.form"}}` + variant + `:{{template "registration-value" .}}{{end}}{{define "registration-value"}}{{.LayoutData}}:{{.Data.Email}}:{{.Data.Password}}:{{.Data.PasswordMatch}}{{end}}`)}}
@@ -210,16 +200,6 @@ func TestRegistrationFormUsesApplicationOverrides(t *testing.T) {
 		if err != nil || string(markup) != variant+":/register:&lt;email&gt;::" {
 			t.Fatalf("%s submitted form: %q, %v", mode, markup, err)
 		}
-	}
-}
-
-func TestEmailRegistrationMissingPartialFailsStartup(t *testing.T) {
-	service := &EmailAuthService{TemplateFS: fstest.MapFS{
-		emailLoginFormTemplate:    {Data: []byte(`{{define "auth.partial.email.login.form"}}login{{end}}`)},
-		emailRegisterFormTemplate: {Data: []byte(`{{define "wrong.partial"}}register{{end}}`)},
-	}, contentManager: content.NewContentManager()}
-	if err := service.prepareTemplates(); err == nil || !strings.Contains(err.Error(), emailRegisterFormPartial) {
-		t.Fatalf("missing registration partial must fail preparation: %v", err)
 	}
 }
 
@@ -309,7 +289,7 @@ func TestAuthFormsReportMessageRemovalFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = manager.Close() })
-	service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, config: cfg, contentManager: content.NewContentManager()}
+	service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, config: cfg, contentManager: content.NewManager()}
 	if err := service.prepareTemplates(); err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +359,7 @@ func TestDisabledRegistration(t *testing.T) {
 
 func TestInitRequiresAccountEmailTemplates(t *testing.T) {
 	for _, tc := range []struct {
-		name, path, template string
+		name, path, template, partial string
 	}{
 		{name: "missing verification", path: emailVerificationTemplate},
 		{name: "invalid verification", path: emailVerificationTemplate, template: "{{if}}"},
@@ -387,6 +367,9 @@ func TestInitRequiresAccountEmailTemplates(t *testing.T) {
 		{name: "invalid reset", path: emailResetTemplate, template: "{{if}}"},
 		{name: "missing setup email", path: emailSetupTemplate},
 		{name: "invalid setup email", path: emailSetupTemplate, template: "{{if}}"},
+		{name: "missing login partial", path: emailLoginFormTemplate, template: "login", partial: emailLoginFormPartial},
+		{name: "missing register partial", path: emailRegisterFormTemplate, template: "register", partial: emailRegisterFormPartial},
+		{name: "missing setup panel", path: emailSetupFormTemplate, template: `{{define "auth.email.password.setup"}}setup{{end}}`, partial: emailSetupPanel},
 		{name: "missing setup form", path: emailSetupFormTemplate},
 		{name: "missing login form", path: emailLoginFormTemplate},
 		{name: "invalid registration form", path: emailRegisterFormTemplate, template: "{{if}}"},
@@ -426,12 +409,18 @@ func TestInitRequiresAccountEmailTemplates(t *testing.T) {
 				Config: &config.Config{Auth: config.AuthConfig{
 					Services: map[string]map[string]string{"email": {"enabled": "true"}},
 				}},
-				ContentManager: &content.ContentManagerService{},
+				ContentManager: &content.Manager{},
 			}
 			service := Provider().New(auth_services.Dependencies{Accounts: &emailAccountRepository{}, Sessions: emailSessions(t, map[string]string{"default": "memory"})}).(*EmailAuthService)
 			service.TemplateFS = os.DirFS(root)
 			initErr := service.Init(app)
 			cause := errors.Unwrap(initErr)
+			if tc.partial != "" {
+				if initErr == nil || !strings.Contains(initErr.Error(), tc.partial) {
+					t.Fatalf("Init error = %v, want missing %s", initErr, tc.partial)
+				}
+				return
+			}
 			want := filepath.Base(tc.path)
 			if cause == nil || (!strings.Contains(initErr.Error(), want) && !strings.Contains(cause.Error(), want)) {
 				t.Fatalf("Init error = %v, cause = %v, want %s failure", initErr, cause, want)
@@ -480,7 +469,7 @@ func TestEmailAuthInitAccountRepository(t *testing.T) {
 					Services: map[string]map[string]string{"email": {"enabled": "true"}},
 				}},
 				// A supplied repository needs no SQL pool and must not be queried during initialization.
-				ContentManager: content.NewContentManager(),
+				ContentManager: content.NewManager(),
 			}
 			reader := &emailAccountRepository{}
 			var accounts user.AccountRepository
@@ -536,7 +525,7 @@ func TestLoginUsesAccountRepository(t *testing.T) {
 				}
 				return account, nil
 			}}
-			cm := content.NewContentManager()
+			cm := content.NewManager()
 			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, accounts: reader, contentManager: cm}
 			if err := service.prepareTemplates(); err != nil {
@@ -590,7 +579,7 @@ func TestRegisterUsesAccountRepository(t *testing.T) {
 		config: &config.Config{Auth: config.AuthConfig{
 			Enabled: true, RegistrationEnabled: true,
 		}},
-		contentManager: content.NewContentManager(),
+		contentManager: content.NewManager(),
 	}
 	service.contentManager.AuthURL = "/login"
 	if err := service.prepareTemplates(); err != nil {
@@ -644,7 +633,7 @@ func TestChangeUsesAccountRepository(t *testing.T) {
 				u.SessionVersion++
 				return nil
 			}}
-			cm := content.NewContentManager()
+			cm := content.NewManager()
 			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			// No SQL pool: password changes must use the supplied repository.
 			service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, accounts: accounts, contentManager: cm}
@@ -694,7 +683,7 @@ func TestChangeRendersLoggedOutLayout(t *testing.T) {
 				u.SessionVersion++
 				return nil
 			}}
-			cm := content.NewContentManager()
+			cm := content.NewManager()
 			cm.BuildLayoutData = func(r *http.Request) any { return user.GetUserFromContext(r.Context()) != nil }
 			layout := fstest.MapFS{"layout.html": {Data: []byte(`signed-in={{.LayoutData}} {{renderPartial .PartialName .}}`)}}
 			cm.AddPageLayout(layout, "layout.html")
@@ -746,7 +735,7 @@ func TestResetUsesAccountRepository(t *testing.T) {
 				}
 				return failure
 			}}
-			cm := content.NewContentManager()
+			cm := content.NewManager()
 			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			// No SQL pool: reset submission must use the supplied repository.
 			cm.AuthURL = "/login"

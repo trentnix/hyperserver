@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/trentnix/hyperserver/auth/identity"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/session"
@@ -16,7 +16,7 @@ import (
 )
 
 // RequireAuthentication determines whether the user is authenticated and, if not, denies access
-func RequireAuthentication(accounts user.AccountRepository, cm *content_services.ContentManagerService) func(http.Handler) http.Handler {
+func RequireAuthentication(accounts user.AccountRepository, cm *content.Manager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if accounts == nil {
@@ -86,7 +86,7 @@ func RequireAuthentication(accounts user.AccountRepository, cm *content_services
 }
 
 // RequireAnonymous determines whether the user is authenticated and, if so, denies access
-func RequireAnonymous(accounts user.AccountRepository, cm *content_services.ContentManagerService) func(http.Handler) http.Handler {
+func RequireAnonymous(accounts user.AccountRepository, cm *content.Manager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if accounts == nil {

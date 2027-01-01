@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // View binds prepared templates and a named partial to application rendering settings.
@@ -14,7 +12,6 @@ import (
 // Construct views during initialization with PrepareView or Templates.View.
 // The zero value cannot render.
 type View struct {
-	manager   *contentservice.ContentManagerService
 	templates Templates
 	partial   string
 }
@@ -22,18 +19,18 @@ type View struct {
 // PrepareView prepares page and HTMX templates and checks that partial exists in both.
 // Configure cm first and return any error to startup. A nil cm uses only the supplied
 // files and default Content settings. Layouts must render the selected PartialName.
-func PrepareView(cm *contentservice.ContentManagerService, partial string, contents ...TemplatePath) (*View, error) {
+func PrepareView(cm *Manager, partial string, contents ...TemplatePath) (*View, error) {
 	templates, err := PrepareTemplates(cm, contents...)
 	if err != nil {
 		return nil, err
 	}
-	return templates.View(cm, partial)
+	return templates.View(partial)
 }
 
 // View selects a named partial without parsing or reading files again. Use it to
-// serve several partials from one template set. Supply the same cm used to prepare
-// the templates. Its callbacks remain shared and must not change while serving.
-func (t *Templates) View(cm *contentservice.ContentManagerService, partial string) (*View, error) {
+// serve several partials from one template set. Views share the manager supplied
+// to PrepareTemplates. Its callbacks must not change while serving.
+func (t *Templates) View(partial string) (*View, error) {
 	if t == nil || t.page == nil || t.fragment == nil {
 		return nil, fmt.Errorf("view requires prepared templates")
 	}
@@ -51,7 +48,21 @@ func (t *Templates) View(cm *contentservice.ContentManagerService, partial strin
 			return nil, fmt.Errorf("%s partial template not found: %s", variant.name, partial)
 		}
 	}
-	return &View{manager: cm, templates: *t, partial: partial}, nil
+	return &View{templates: *t, partial: partial}, nil
+}
+
+// Views selects several named partials from one template set. If any partial
+// is missing from either response variant, it returns no views.
+func (t *Templates) Views(names ...string) (map[string]*View, error) {
+	views := make(map[string]*View, len(names))
+	for _, name := range names {
+		view, err := t.View(name)
+		if err != nil {
+			return nil, err
+		}
+		views[name] = view
+	}
+	return views, nil
 }
 
 // Content creates a response using the view's templates and the supplied data.
@@ -63,10 +74,10 @@ func (v *View) Content(r *http.Request, data any) *Content {
 
 func (v *View) content(r *http.Request, data any, layoutData bool) *Content {
 	var c *Content
-	if v.manager == nil {
+	if v.templates.manager == nil {
 		c = NewContent(r)
 	} else {
-		c = newManagedContent(r, v.manager, layoutData)
+		c = newManagedContent(r, v.templates.manager, layoutData)
 	}
 	c.Templates, c.PartialName, c.Data = &v.templates, v.partial, data
 	return c

@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/trentnix/hyperserver/auth/identity"
-	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -14,7 +13,10 @@ import (
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-const authVerifyTemplate = "templates/html/pages/verify.html"
+const (
+	verifyPartial              = "auth.page.verify"
+	verificationRequestPartial = "auth.page.verification.request"
+)
 
 // SendVerificationRequest processes a user verification request by sending verification
 // instructions to the user
@@ -74,10 +76,7 @@ func (a *AuthManager) GetVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := content.NewManagedContent(r, a.contentManager)
-	c.PartialName = "auth.page.verify"
-	c.Templates = a.templates[authVerifyTemplate]
-	c.Data = verificationToken
+	c := a.views[verifyPartial].Content(r, verificationToken)
 	if err := c.Render(w, r); err != nil {
 		c.HandleRenderError(w, r, "Unable to display the verification form.", err)
 	}
@@ -177,15 +176,12 @@ func (a *AuthManager) GetVerificationRequest(w http.ResponseWriter, r *http.Requ
 }
 
 func (a *AuthManager) renderVerificationRequest(w http.ResponseWriter, r *http.Request, needsVerification bool, message string, status int) {
-	c := content.NewManagedContent(r, a.contentManager)
-	c.PartialName = "auth.page.verification.request"
-	c.Templates = a.templates["templates/html/pages/verification-request.html"]
-	c.Headers = map[string]string{"Content-Type": "text/html; charset=utf-8"}
-	c.ResponseStatusCode = status
-	c.Data = struct {
+	c := a.views[verificationRequestPartial].Content(r, struct {
 		NeedsVerification bool
 		Message           string
-	}{needsVerification, message}
+	}{needsVerification, message})
+	c.Headers = map[string]string{"Content-Type": "text/html; charset=utf-8"}
+	c.ResponseStatusCode = status
 	if err := c.Render(w, r); err != nil {
 		c.HandleRenderError(w, r, "Unable to display verification instructions.", err)
 	}

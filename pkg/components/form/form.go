@@ -4,7 +4,12 @@
 // Message strings are plain text. Render them through html/template for escaping.
 package form
 
-import "github.com/trentnix/hyperserver/pkg/components/messages"
+import (
+	"maps"
+	"slices"
+
+	"github.com/trentnix/hyperserver/pkg/components/messages"
+)
 
 // Form holds validation state and messages. Applications supply binding and validation.
 type Form struct {
@@ -33,18 +38,13 @@ func (f *Form) GetFieldErrors(field string) []string {
 	return f.fieldErrors[field]
 }
 
-// GetAllFieldErrors gets all the field error messages in a single slice
+// GetAllFieldErrors lists messages by field name, preserving each field's message order.
 func (f *Form) GetAllFieldErrors() []string {
-	var allErrors []string
-	if f.fieldErrors == nil {
-		return allErrors
+	var all []string
+	for _, field := range slices.Sorted(maps.Keys(f.fieldErrors)) {
+		all = append(all, f.fieldErrors[field]...)
 	}
-
-	for _, errors := range f.fieldErrors {
-		allErrors = append(allErrors, errors...)
-	}
-
-	return allErrors
+	return all
 }
 
 // SetFieldErrors replaces field errors without changing form-level messages.

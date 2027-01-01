@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/config"
-	content_services "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
@@ -22,7 +22,7 @@ type (
 		Config *config.Config
 
 		Web            *http.ServeMux
-		ContentManager *content_services.ContentManagerService
+		ContentManager *content.Manager
 		shutdownHooks  []shutdownHook
 	}
 )
@@ -90,7 +90,7 @@ func (s *ApplicationServer) ShutdownContext(ctx context.Context) error {
 
 // initContentManager prepares this application's rendering defaults and callbacks.
 func (s *ApplicationServer) initContentManager() {
-	contentManager := content_services.NewContentManager()
+	contentManager := content.NewManager()
 	contentManager.HandleMessage = util.HttpMessage
 	contentManager.HandleError = util.HttpError
 	contentManager.HandleNotFound = util.HttpNotFound

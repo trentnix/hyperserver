@@ -15,7 +15,6 @@ import (
 
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 )
 
@@ -53,7 +52,7 @@ func TestFormDeliveryFailureDoesNotWriteErrorResponse(t *testing.T) {
 					r := httptest.NewRequest(http.MethodPost, "/", nil)
 					r.Header.Set("HX-Request", fmt.Sprint(hx))
 					r = r.WithContext(logger.Set(r.Context(), slog.New(slog.NewTextHandler(&logs, nil))))
-					cm := contentservice.NewContentManager()
+					cm := content.NewManager()
 					if policy == "custom" {
 						cm.HandleError = func(http.ResponseWriter, *http.Request, string, error, int) {
 							t.Fatal("delivery failure called the error-page handler")
@@ -96,7 +95,7 @@ func TestFormRenderingFailurePresentation(t *testing.T) {
 					r.Header.Set("HX-Request", fmt.Sprint(hx))
 					r = r.WithContext(logger.Set(r.Context(), slog.New(slog.NewTextHandler(&logs, nil))))
 					cause := errors.New("private rendering detail")
-					cm := contentservice.NewContentManager()
+					cm := content.NewManager()
 					w := httptest.NewRecorder()
 					calls := 0
 					message := "Unable to display <form>"
@@ -163,7 +162,7 @@ func TestFormParserRejectionBypassesErrorPolicy(t *testing.T) {
 			t.Run(fmt.Sprintf("htmx=%t/status=%d", hx, status), func(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
 				r.Header.Set("HX-Request", fmt.Sprint(hx))
-				cm := contentservice.NewContentManager()
+				cm := content.NewManager()
 				cm.HandleError = func(http.ResponseWriter, *http.Request, string, error, int) {
 					t.Fatal("parser rejection called the error policy")
 				}

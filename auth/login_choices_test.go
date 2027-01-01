@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	contentservices "github.com/trentnix/hyperserver/pkg/services/content"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/services/user"
@@ -113,7 +113,7 @@ func TestLoginChoicesErrors(t *testing.T) {
 			provider := &availableLoginProvider{}
 			manager := &AuthManager{
 				Services:       &Registry{services: []AuthService{provider}},
-				contentManager: contentservices.NewContentManager(),
+				contentManager: content.NewManager(),
 				Policy: Policy{LoginAccount: func(context.Context) (*user.User, error) {
 					if kind == "account lookup" {
 						return nil, errors.New("account storage failed")

@@ -8,13 +8,13 @@ import (
 	"path"
 
 	hs_errors "github.com/trentnix/hyperserver/pkg/errors"
-	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
 )
 
 // Templates contains immutable page and HTMX template sets. Share it between
 // requests, but give each request its own Content and data. Use PrepareTemplates
 // to construct it. The zero value cannot render.
 type Templates struct {
+	manager  *Manager
 	page     *parsedTemplates
 	fragment *parsedTemplates
 }
@@ -28,9 +28,9 @@ type parsedTemplates struct {
 // manager content, supplied content, then manager components. Configure cm before
 // calling this during module initialization and return any error to startup.
 // A nil cm uses only the supplied files. The returned sets contain no request data
-// and do not reread files or track later manager changes. To reload, prepare new
+// and retain cm for view callbacks. To reload template files, prepare new
 // sets and replace them only after draining requests, such as on server restart.
-func PrepareTemplates(cm *contentservice.ContentManagerService, contents ...TemplatePath) (*Templates, error) {
+func PrepareTemplates(cm *Manager, contents ...TemplatePath) (*Templates, error) {
 	prepare := func(kind string) (*parsedTemplates, error) {
 		var files []TemplatePath
 		if cm != nil {
@@ -43,15 +43,15 @@ func PrepareTemplates(cm *contentservice.ContentManagerService, contents ...Temp
 		}
 		return parseTemplates(files)
 	}
-	page, err := prepare(contentservice.PageType)
+	page, err := prepare(PageType)
 	if err != nil {
 		return nil, fmt.Errorf("prepare page templates: %w", err)
 	}
-	fragment, err := prepare(contentservice.HtmxType)
+	fragment, err := prepare(HtmxType)
 	if err != nil {
 		return nil, fmt.Errorf("prepare fragment templates: %w", err)
 	}
-	return &Templates{page: page, fragment: fragment}, nil
+	return &Templates{manager: cm, page: page, fragment: fragment}, nil
 }
 
 // WithLayouts selects page and HTMX root templates from an already prepared set.
@@ -80,7 +80,7 @@ func (t *Templates) WithLayouts(page, fragment string) (*Templates, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Templates{page: selectedPage, fragment: selectedFragment}, nil
+	return &Templates{manager: t.manager, page: selectedPage, fragment: selectedFragment}, nil
 }
 
 func parseTemplates(files []TemplatePath) (*parsedTemplates, error) {
@@ -113,14 +113,14 @@ func parseTemplates(files []TemplatePath) (*parsedTemplates, error) {
 		}
 		data, err := fs.ReadFile(file.FS, file.Path)
 		if err != nil {
-			return nil, hs_errors.WithCause(ErrParsingTemplates, err)
+			return nil, fmt.Errorf("%s: %w", file.Path, hs_errors.WithCause(ErrParsingTemplates, err))
 		}
 		target := tmpl
 		if name := path.Base(file.Path); name != root {
 			target = tmpl.New(name)
 		}
 		if _, err := target.Parse(string(data)); err != nil {
-			return nil, hs_errors.WithCause(ErrParsingTemplates, err)
+			return nil, fmt.Errorf("%s: %w", file.Path, hs_errors.WithCause(ErrParsingTemplates, err))
 		}
 	}
 	return &parsedTemplates{template: tmpl, root: root}, nil
