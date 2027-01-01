@@ -63,9 +63,7 @@ func postFields(p Post, published bool) url.Values {
 
 // TestPostOversizedDraft keeps bounded invalid writing available for correction.
 func TestPostOversizedDraft(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	original, err := h.blog.persistPost(t.Context(), Post{Title: "Original", Slug: "original", Markdown: "Body", Draft: true})
 	if err != nil {
@@ -111,9 +109,7 @@ func TestPostOversizedDraft(t *testing.T) {
 
 // TestPublicationShortcutsRejectUnversionedRequests protects stored writing.
 func TestPublicationShortcutsRejectUnversionedRequests(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	p, err := h.blog.persistPost(t.Context(), Post{Title: "Draft", Slug: "draft", Markdown: "Body", Draft: true})
 	if err != nil {

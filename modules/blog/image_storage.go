@@ -20,6 +20,7 @@ import (
 // imageStore stores validated uploads under immutable IDs, independently of posts.
 type imageStore interface {
 	Put(context.Context, media.Image, func(size int64) error) (string, error)
+	List(context.Context) ([]mediaFile, error)
 	// Open returns errNotFound for an unknown ID. The caller closes Content.
 	Open(context.Context, string) (storedMedia, error)
 	OpenVariant(context.Context, string, imageVariant) (storedMedia, error)

@@ -102,9 +102,7 @@ func TestMediaBulkHTTP(t *testing.T) {
 
 // TestMediaBulkValidation rejects the whole form before touching any uploads.
 func TestMediaBulkValidation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	f := mediaUpload(t, h.blog, "keep")
 	valid := mediaBatchForm(f)["file"][0]
@@ -140,9 +138,7 @@ func (s failingBulkRemove) Remove(ctx context.Context, id string, version int64)
 
 // TestMediaBulkFailure reports completed work and stops on the first unexpected error.
 func TestMediaBulkFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	a, b, c := mediaUpload(t, h.blog, "a"), mediaUpload(t, h.blog, "b"), mediaUpload(t, h.blog, "c")
 	h.blog.media = failingBulkRemove{h.blog.media, b.ID}
@@ -214,9 +210,7 @@ func (s listedMedia) List(context.Context) ([]mediaFile, error) { return s.files
 
 // TestMediaBulkConfirmationBounds makes large batches explicit and hides empty destructive actions.
 func TestMediaBulkConfirmationBounds(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	w := h.request("GET", "/media/delete-unused", nil, false)
 	requireStatus(t, w, http.StatusOK)

@@ -26,9 +26,7 @@ func testPDF(t *testing.T, h *harness) components.Download {
 func TestPDFFormsHistoryAndAccess(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			file := testPDF(t, h)
 			file.HideDownload = true

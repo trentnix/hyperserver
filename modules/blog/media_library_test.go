@@ -1,6 +1,7 @@
 package blog
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -85,6 +86,45 @@ func TestMediaSizeLabel(t *testing.T) {
 	}
 }
 
+type imageListStub struct {
+	imageStore
+	files []mediaFile
+	err   error
+}
+
+func (s imageListStub) List(context.Context) ([]mediaFile, error) {
+	return slices.Clone(s.files), s.err
+}
+
+func TestImagePickersWithoutDownloads(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	image := mediaUpload(t, h.blog, "picker")
+	if err := h.blog.mediaMetadata.SaveMediaMetadata(t.Context(), image.ID, mediaMetadata{Tags: "forest"}); err != nil {
+		t.Fatal(err)
+	}
+	uploads := h.blog.media.(combinedMedia)
+	uploads.downloads = failedMediaList{}
+	h.blog.media = uploads
+
+	for _, hx := range []bool{false, true} {
+		for _, path := range []string{"/media?pick=1", "/media?pick=image"} {
+			w := h.request("GET", path, nil, hx)
+			requireStatus(t, w, http.StatusOK)
+			if !strings.Contains(w.Body.String(), image.ID) {
+				t.Errorf("%s (HTMX=%v) omitted the image", path, hx)
+			}
+		}
+		w := h.request("GET", "/media/"+image.ID, nil, hx)
+		requireStatus(t, w, http.StatusOK)
+		if !strings.Contains(w.Body.String(), `data-tag="forest"`) {
+			t.Errorf("missing tag suggestion (HTMX=%v)", hx)
+		}
+		// The full library needs both directories to report storage usage.
+		requireStatus(t, h.request("GET", "/media", nil, hx), http.StatusInternalServerError)
+	}
+}
+
 // TestMediaLibrary protects private uploads and bounds both response variants.
 func TestMediaLibrary(t *testing.T) {
 	h := newHarness(t)
@@ -126,7 +166,8 @@ func TestMediaLibrary(t *testing.T) {
 	for i := range files {
 		files[i] = mediaFile{ID: fmt.Sprintf("%064x.png", len(files)-i), Modified: time.Unix(100, 0)}
 	}
-	h.blog.media = listedMedia{mediaStore: h.blog.media, files: files}
+	h.blog.images = imageListStub{imageStore: h.blog.images, files: files}
+	h.blog.media = listedMedia{files: files}
 	ids := regexp.MustCompile(`data-media-select="([^"]+)"`)
 	w := h.request("GET", "/media?pick=1", nil, false)
 	requireStatus(t, w, http.StatusOK)

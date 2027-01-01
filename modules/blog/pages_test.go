@@ -21,9 +21,7 @@ import (
 
 // TestPageManagement checks empty-state controls and accurate editor guidance.
 func TestPageManagement(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	pages, err := h.blog.pageStore.ListPages(t.Context(), true)
 	if err != nil {
@@ -71,9 +69,7 @@ func TestPageNavigationTitles(t *testing.T) {
 
 // TestPageDisplayOrderInput preserves raw input on ordinary validation failures.
 func TestPageDisplayOrderInput(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	page, err := h.blog.pageStore.GetPageBySlug(t.Context(), "about", true)
 	if err != nil {
@@ -375,9 +371,7 @@ func TestPagesHTTP(t *testing.T) {
 
 // TestPageValidation checks invalid fields, escaped content, and conflicting slugs.
 func TestPageValidation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, tt := range []struct{ field, value string }{
 		{"title", ""}, {"title", strings.Repeat("a", 241)}, {"title", string([]byte{0xff})},
@@ -424,9 +418,7 @@ func TestPageValidation(t *testing.T) {
 
 // TestPageOversizedDraft preserves complete submissions without saving invalid content.
 func TestPageOversizedDraft(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	original, err := h.blog.pageStore.GetPageBySlug(t.Context(), "about", true)
 	if err != nil {
@@ -477,9 +469,7 @@ func TestPageOversizedDraft(t *testing.T) {
 
 // TestPageRequestLimits keeps malformed and over-limit bodies out of storage.
 func TestPageRequestLimits(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, tt := range []struct {
 		body   string
@@ -553,9 +543,7 @@ func (s *countedDeletePages) GetPageByID(ctx context.Context, id string, drafts 
 
 // TestPageDeleteWithChildren keeps conflict feedback in the confirmation flow.
 func TestPageDeleteWithChildren(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	child, err := savePageFixture(h.blog.pageStore, t.Context(), Page{
 		ParentID: h.projectsID, Slug: "child", Title: "Child", Published: true,
@@ -606,9 +594,7 @@ func TestPageDeleteWithChildren(t *testing.T) {
 
 // TestPageFailures preserves drafts on failed saves and denies a different verified user.
 func TestPageFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.pageStore = unavailablePages{}
 	for _, hx := range []bool{false, true} {

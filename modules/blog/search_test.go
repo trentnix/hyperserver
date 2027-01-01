@@ -404,9 +404,7 @@ func TestPublicSearchHTTP(t *testing.T) {
 
 // TestReaderSearchOmission checks actual HTML, including errors and history restores.
 func TestReaderSearchOmission(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	p, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: "reader-search", Title: "Reader search"})
 	if err != nil {

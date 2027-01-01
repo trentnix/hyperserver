@@ -155,9 +155,7 @@ func TestMediaMatcherReuse(t *testing.T) {
 
 // TestMediaSearchHTTP checks real references, query validation, and filtering before pagination.
 func TestMediaSearchHTTP(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	current := mediaUpload(t, h.blog, "current")
 	historical := mediaUpload(t, h.blog, "historical")
@@ -207,7 +205,7 @@ func TestMediaSearchHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h.blog.media = listedMedia{files: files}
+	h.blog.images = imageListStub{imageStore: h.blog.images, files: files}
 	w := h.request("GET", "/media?pick=1&q=Needle+%26+thread&usage=unused", nil, true)
 	requireStatus(t, w, http.StatusOK)
 	if len(ids.FindAllStringSubmatch(w.Body.String(), -1)) != 24 || !strings.Contains(w.Body.String(), "25 images found") {
@@ -294,9 +292,7 @@ func (failedMediaMetadata) visitDownloads(context.Context, string, role, string,
 
 // TestMediaSearchFailures never turns a failed lookup into an empty result or successful rename.
 func TestMediaSearchFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	file := mediaUpload(t, h.blog, "failure")
 	metadata := h.blog.mediaMetadata

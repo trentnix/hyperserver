@@ -322,9 +322,7 @@ func (failedMediaList) List(context.Context) ([]mediaFile, error) {
 
 // TestMediaCleanupFailures never reports success or removes files after storage failures.
 func TestMediaCleanupFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	f := mediaUpload(t, h.blog, "keep")
 	refs, files := h.blog.mediaReferences, h.blog.media
@@ -405,9 +403,7 @@ func (s blockedPageSave) SavePage(ctx context.Context, p Page, refs []string) (P
 func TestMediaCleanupDuringContentSave(t *testing.T) {
 	for _, kind := range []string{"post", "pages"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			f := mediaUpload(t, h.blog, kind)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -527,9 +523,7 @@ func TestMediaCleanupConcurrentSave(t *testing.T) {
 
 // TestMediaStaleEditors prevents saves from recreating broken local references after deletion.
 func TestMediaStaleEditors(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	f := mediaUpload(t, h.blog, "deleted")
 	if err := h.blog.removeMedia(t.Context(), f.ID, f.Version(), false); err != nil {

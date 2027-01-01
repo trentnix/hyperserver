@@ -47,9 +47,7 @@ func TestPageNavigationDepth(t *testing.T) {
 
 // TestPageAutomaticSlug uses the title when the page's slug is omitted.
 func TestPageAutomaticSlug(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	fields := pageFields("", true)
 	requireStatus(t, h.request("POST", "/pages", fields, false), http.StatusSeeOther)
@@ -243,9 +241,7 @@ func TestConcurrentPageParents(t *testing.T) {
 // special Projects handler. Preview metadata never appears in the child's body.
 func TestPageChildDisplays(t *testing.T) {
 	for _, hx := range []bool{false, true} {
-		h := newHarness(t)
-		h.register(t)
-		h.verify(t)
+		h := registeredHarness(t)
 		h.login(t)
 		parent, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Slug: "portfolio", Title: "Portfolio", Markdown: "Parent body", Published: true})
 		if err != nil {

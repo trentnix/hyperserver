@@ -117,20 +117,10 @@ func redirectToMediaDetail(w http.ResponseWriter, r *http.Request, id, message s
 	util.RedirectToURL(w, r, "/media/"+id)
 }
 
-// imageFiles keeps file attachments out of every existing image chooser.
-func (m *module) imageFiles(ctx context.Context) ([]mediaFile, error) {
-	files, err := m.media.List(ctx)
-	return onlyImages(files), err
-}
-
-func onlyImages(files []mediaFile) []mediaFile {
-	return slices.DeleteFunc(files, func(f mediaFile) bool { return !media.ValidImageID(f.ID) })
-}
-
 // mediaTagSuggestions excludes writing tags and metadata left behind by deleted uploads.
 // Suggestions are optional, so a lookup failure must not prevent editing.
 func (m *module) mediaTagSuggestions(r *http.Request) []string {
-	files, err := m.imageFiles(r.Context())
+	files, err := m.images.List(r.Context())
 	if err != nil {
 		logger.LogRequestError(r, err)
 		return nil
@@ -297,20 +287,24 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	files, err := m.media.List(r.Context())
+	pick := values.Get("pick")
+	var files []mediaFile
+	switch pick {
+	case "1", "image":
+		files, err = m.images.List(r.Context())
+	default:
+		pick = ""
+		files, err = m.media.List(r.Context())
+	}
 	if err != nil {
 		m.storageError(w, r, err)
 		return
 	}
-	pick := values.Get("pick")
-	if pick != "1" && pick != "image" {
-		pick = ""
-	}
 	var usedBytes int64
 	if pick == "" {
 		usedBytes = fileStorageUsed(files)
+		files = slices.DeleteFunc(files, func(f mediaFile) bool { return !media.ValidImageID(f.ID) })
 	}
-	files = onlyImages(files)
 	var metadata map[string]mediaMetadata
 	if query.Search != "" {
 		metadata, err = m.mediaMetadata.ListMediaMetadata(r.Context())

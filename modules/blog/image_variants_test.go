@@ -208,9 +208,7 @@ func TestImageRegenerationCacheValidation(t *testing.T) {
 
 // TestImageProcessingBusy checks the bound and confirms rejected requests do not release another upload's slot.
 func TestImageProcessingBusy(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.imageProcessing <- struct{}{}
 	w := h.request("POST", "/post/images/upload", nil, false)

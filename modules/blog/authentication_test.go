@@ -112,9 +112,7 @@ func TestInitialAccountAdmissionSnapshot(t *testing.T) {
 
 // TestReturningUserNavigation keeps account controls out of a new visitor's menu.
 func TestReturningUserNavigation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	requireStatus(t, h.request(http.MethodPost, "/post", url.Values{
 		"slug": {"welcome"}, "title": {"Welcome"}, "content": {"Hello"},

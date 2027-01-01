@@ -22,9 +22,7 @@ func TestHistoryPublicationStatus(t *testing.T) {
 		{"page", "Draft"}, {"page", "Published"},
 	} {
 		t.Run(tc.kind+"/"+tc.status, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			store := h.blog.posts.(*sqliteRepository)
 			now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -367,9 +365,7 @@ func TestRevisionHTTP(t *testing.T) {
 func TestEditorVersionHTTP(t *testing.T) {
 	for _, kind := range []string{"post", "page"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			store := h.blog.posts.(*sqliteRepository)
 			id, version, err := saveRevisionContent(t.Context(), store, kind, "", 0, Revision{Title: "Original", Markdown: "Body"})
@@ -430,9 +426,7 @@ type failedHistory struct {
 func TestHistoryActions(t *testing.T) {
 	for _, kind := range []string{"post", "page"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			store := h.blog.posts.(*sqliteRepository)
 			content := Revision{Title: "History actions", Markdown: "First body"}
@@ -499,9 +493,7 @@ func (failedHistoryAvailability) HistoryOwners(context.Context, string) (map[str
 // TestHistoryAvailabilityFailure reports failed administrator lookups without
 // exposing storage errors or making public content depend on history queries.
 func TestHistoryAvailabilityFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	_, _, err := saveRevisionContent(t.Context(), h.blog.posts.(*sqliteRepository), "post", "", 0, Revision{Title: "Post", Markdown: "Body"})
 	if err != nil {
@@ -540,9 +532,7 @@ func (failedHistory) GetRevision(context.Context, string, string, int64) (Revisi
 
 // TestRevisionFailures distinguishes unavailable history from missing content.
 func TestRevisionFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	history := h.blog.history
 	for _, lookup := range []bool{false, true} {

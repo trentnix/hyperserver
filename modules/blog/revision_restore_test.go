@@ -128,9 +128,7 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 func TestRestoreRevisionEquivalentTags(t *testing.T) {
 	for _, kind := range []string{"post", "page"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			store := h.blog.posts.(*sqliteRepository)
 			content := Revision{Title: "Imported writing", Markdown: "Body", Tags: "ux-testing, tiny-icon"}
@@ -302,9 +300,7 @@ func (failedRestorePage) SavePage(context.Context, Page, []string) (Page, error)
 func TestRestoreRevisionFailures(t *testing.T) {
 	for _, kind := range []string{"post", "page"} {
 		t.Run(kind, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			store := h.blog.posts.(*sqliteRepository)
 			file := mediaUpload(t, h.blog, "restore image")

@@ -294,9 +294,7 @@ func TestSharingVisibility(t *testing.T) {
 // TestCanonicalURLsFollowSlugChanges uses current slugs, including for a signed-in
 // administrator viewing public content through the stable post-ID route.
 func TestCanonicalURLsFollowSlugChanges(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: "original", Title: "Post"})
 	if err != nil {
@@ -435,9 +433,7 @@ func (s sharingLookupFailure) GetPageByID(ctx context.Context, id string, includ
 
 // TestSharingVisibilityFailure keeps metadata absent when visibility is uncertain.
 func TestSharingVisibilityFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.pageStore = sharingLookupFailure{h.blog.pageStore}
 	w := h.request("GET", "/about", nil, false)

@@ -13,9 +13,7 @@ import (
 // Cancel returns to the viewed content, including after an ordinary failed save.
 // Editors opened directly or from management keep their list destination.
 func TestEditorReturnNavigation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	editLink := regexp.MustCompile(`<a class="action-edit[^"]*" href="([^"]+)"`)
 	cancelLink := regexp.MustCompile(`<a class="button-secondary" href="([^"]+)"[^>]*>Cancel</a>`)

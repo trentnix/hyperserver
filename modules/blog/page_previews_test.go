@@ -135,9 +135,7 @@ func TestPagePreviewsHTTP(t *testing.T) {
 
 // TestPagePreviewValidation keeps invalid input out of storage and preserves editor errors.
 func TestPagePreviewValidation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, field := range []string{"title", "summary", "content", "slug", "displayOrder", "previewImage", "published"} {
 		t.Run(field, func(t *testing.T) {
@@ -340,9 +338,7 @@ func TestPagePreviewSortOrder(t *testing.T) {
 // TestPagePreviewOptionalOrder checks empty form values, explicit zero, clearing an
 // existing order, invalid numbers, and rendering the field without a nil placeholder.
 func TestPagePreviewOptionalOrder(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	fields := previewFields(h, "optional", true)
 	fields.Del("displayOrder")
@@ -372,9 +368,7 @@ func TestPagePreviewOptionalOrder(t *testing.T) {
 
 // TestPagePreviewStorageFailures ensures failures do not produce successful redirects.
 func TestPagePreviewStorageFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.pageStore = unavailablePages{}
 	for _, route := range []struct{ method, path string }{

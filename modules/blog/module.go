@@ -203,7 +203,8 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	m.linkClient = linkpreview.NewClient()
 	m.linkProcessing = make(chan struct{}, 2)
 	m.downloads = downloads
-	m.media, m.mediaReferences = combinedMedia{images, downloads}, store
+	m.media = combinedMedia{images: images, downloads: downloads}
+	m.mediaReferences = store
 	m.mediaMetadata = store
 	m.pageStore = store
 	m.searchStore = store

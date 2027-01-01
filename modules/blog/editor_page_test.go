@@ -18,9 +18,7 @@ func activeMarkup(markup string) string {
 }
 
 func TestPageEditorErrorFields(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	page, err := h.blog.persistPage(t.Context(), Page{Title: "Existing", Slug: "existing", ChildrenDisplay: "hidden"})
 	if err != nil {
@@ -66,9 +64,7 @@ func TestPageEditorErrorFields(t *testing.T) {
 }
 
 func TestPostEditorErrorFields(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post, err := h.blog.persistPost(t.Context(), Post{Title: "Existing", Slug: "existing", Markdown: "Content", Draft: true})
 	if err != nil {
@@ -114,9 +110,7 @@ func TestPostEditorErrorFields(t *testing.T) {
 // TestEditorSaveActions checks initial labels and ordinary validation redisplays.
 // Submitted choices must not be mistaken for the saved publication state.
 func TestEditorSaveActions(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	now := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 	publicationClock(h, now)
@@ -187,9 +181,7 @@ func TestEditorSaveActions(t *testing.T) {
 
 // TestEditorPages keeps ordinary and partial navigation on the same page-based editor.
 func TestEditorPages(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, kind := range []string{"post", "page"} {
 		id, _ := revisionDeleteFixture(t, h, kind)

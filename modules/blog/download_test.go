@@ -181,7 +181,7 @@ func TestDownloadStore(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatal("symlink listed", files, err)
 	}
-	uploads := combinedMedia{images, store}
+	uploads := combinedMedia{images: images, downloads: store}
 	version := files[0].Version()
 	if err := uploads.Remove(t.Context(), link, version); !errors.Is(err, errNotFound) {
 		t.Fatalf("removing symlink: %v", err)
@@ -203,9 +203,7 @@ func TestDownloadStore(t *testing.T) {
 func TestDownloadLifecycle(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			entry := testDownload(t, h, "Guide résumé.txt", "A downloadable guide with Unicode.")
 			path := "/files/" + entry.ID
@@ -540,9 +538,7 @@ func TestDownloadFormValidation(t *testing.T) {
 }
 
 func TestDownloadCleanupAndSearch(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	entry := testDownload(t, h, "notes.txt", "Downloadable text")
 	entry.Description = "A searchable attachment description"

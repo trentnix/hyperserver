@@ -324,9 +324,7 @@ func TestManagementSearchVisibility(t *testing.T) {
 // TestPostSearchGroups keeps publication groups while ranking matches inside
 // each group and omitting groups with no matching posts.
 func TestPostSearchGroups(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	states := []string{"draft", "scheduled", "published"}
 	for _, state := range states {

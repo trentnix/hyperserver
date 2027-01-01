@@ -372,9 +372,7 @@ func (unavailableProfileStore) GetProfileRevision(context.Context, int64) (Profi
 
 // TestProfileHistoryFailure preserves edits even when error rendering cannot read history.
 func TestProfileHistoryFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	original := h.blog.profile.Current()
 	h.blog.profileStore = unavailableProfileStore{h.blog.profileStore}

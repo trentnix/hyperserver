@@ -426,9 +426,7 @@ type unavailableAdminAccounts struct {
 
 // TestSetupUpgrade preserves established installations without a setup record.
 func TestSetupUpgrade(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	if _, err := h.blog.posts.(*sqliteRepository).db.ExecContext(t.Context(), "DELETE FROM blog_setup"); err != nil {
 		t.Fatal(err)
 	}

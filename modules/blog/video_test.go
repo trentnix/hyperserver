@@ -26,9 +26,7 @@ func videoJSON(t *testing.T, video components.Video) string {
 func TestVideoFormsAndHistory(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			video := components.Video{URL: "https://youtu.be/M7lc1UVf-VE", Caption: "A saved caption"}
 			fields := url.Values{"title": {""}, "slug": {"video-review"}, "video": {videoJSON(t, video)}, "componentOrder": {`["video"]`}}

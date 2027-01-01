@@ -161,9 +161,7 @@ func TestAdministrationScripts(t *testing.T) {
 
 // TestReaderSearchSwaps covers navigation and history without touching search slots on editor swaps.
 func TestReaderSearchSwaps(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, path := range []string{"/", "/pages"} {
 		for _, restore := range []bool{false, true} {
@@ -266,9 +264,7 @@ func TestNotFoundResponses(t *testing.T) {
 // TestManagementResponses preserves direct navigation while serving article fragments
 // for management links and complete pages for uncached browser-history restores.
 func TestManagementResponses(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, page := range []struct{ path, title string }{
 		{"/post/manage", "Posts"},
@@ -308,9 +304,7 @@ func TestManagementResponses(t *testing.T) {
 // TestReadingResponses preserves full-page navigation and limits fragment titles
 // to requests that replace the article, not the sidebar or editor.
 func TestReadingResponses(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	requireStatus(t, h.request(http.MethodPost, "/post", url.Values{
 		"slug": {"reading"}, "title": {"Reading <post>"}, "content": {"Post body"},

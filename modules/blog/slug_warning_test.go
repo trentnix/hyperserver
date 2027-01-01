@@ -12,9 +12,7 @@ import (
 // TestSlugWarningHistory covers full-page and HTMX editors, including ordinary
 // validation failures that must retain the saved slug rather than submitted input.
 func TestSlugWarningHistory(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, kind := range []string{"post", "page"} {
 		for _, state := range []string{"new", "draft", "published", "unpublished"} {

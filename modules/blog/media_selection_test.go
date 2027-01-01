@@ -133,9 +133,7 @@ func (s *observedMediaReferences) ReferencedMedia(ctx context.Context, ids ...st
 }
 
 func TestMediaLibraryMetadataScope(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	var files []mediaFile
 	for i := range mediaPageSize + 2 {
@@ -145,6 +143,7 @@ func TestMediaLibraryMetadataScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	h.blog.images = imageListStub{imageStore: h.blog.images, files: files}
 	h.blog.media = listedMedia{files: files}
 	metadata := &observedMediaMetadata{mediaMetadataRepository: h.blog.mediaMetadata}
 	references := &observedMediaReferences{mediaReferenceRepository: h.blog.mediaReferences}
@@ -190,9 +189,7 @@ func TestMediaLibraryMetadataScope(t *testing.T) {
 }
 
 func TestSingleMediaUsageScope(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	file := mediaUpload(t, h.blog, "scoped usage")
 	references := &observedMediaReferences{mediaReferenceRepository: h.blog.mediaReferences}

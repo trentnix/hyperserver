@@ -194,9 +194,7 @@ func TestTagHistory(t *testing.T) {
 // TestTagEditors exercises ordinary and HTMX saves, validation, escaped suggestions,
 // history loading, and public rendering that does not display tags.
 func TestTagEditors(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, kind := range []string{"post", "page"} {
 		prefix := "/post"

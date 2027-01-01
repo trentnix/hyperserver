@@ -32,9 +32,7 @@ func (h *harness) publish(t *testing.T, slug string) Post {
 func TestPostPublication(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			status := http.StatusSeeOther
 			header := "Location"
@@ -123,9 +121,7 @@ func TestPostPublication(t *testing.T) {
 func TestSavePostPublication(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			status := http.StatusSeeOther
 			if hx {
@@ -260,9 +256,7 @@ func TestPostSavePublicationAtomicity(t *testing.T) {
 func TestPostDeletion(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			status, header := http.StatusSeeOther, "Location"
 			if hx {
@@ -363,9 +357,7 @@ func TestPostManagement(t *testing.T) {
 
 // TestMovePostToDrafts saves visibility through the editor without changing content or the publication date.
 func TestMovePostToDrafts(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	values := url.Values{"slug": {"managed-post"}, "title": {"Managed post"}, "content": {"Body"}}
 	requireStatus(t, h.request("POST", "/post", values, false), http.StatusSeeOther)
@@ -434,9 +426,7 @@ func (failedPublicationRepository) Save(context.Context, Post, []string) (Post, 
 
 // TestPostPublicationFailures keeps failed operations out of storage and public caches.
 func TestPostPublicationFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	values := url.Values{"slug": {"failure"}, "title": {"Failure"}, "content": {"Body"}}
 	requireStatus(t, h.request("POST", "/post", values, false), http.StatusSeeOther)
@@ -483,9 +473,7 @@ func TestPostPublicationFailures(t *testing.T) {
 
 // TestPostPublicationCSRF rejects state changes through GET and cross-origin POST.
 func TestPostPublicationCSRF(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: "draft", Title: "Secret", Markdown: "Body", Draft: true})
 	if err != nil {

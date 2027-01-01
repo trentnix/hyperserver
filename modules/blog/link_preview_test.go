@@ -63,9 +63,7 @@ func previewTestClient(t *testing.T, server *httptest.Server) *http.Client {
 }
 
 func TestLinkFetchTextEncoding(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.linkClient = linkTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/legacy" {
@@ -207,7 +205,7 @@ func TestLinkPreviewFragment(t *testing.T) {
 	h.verify(t)
 	fields.Set("image", "false")
 	request(http.StatusOK, `data-title="An interesting article"`, `data-site-name="Example publication"`, `data-image-id=""`, `data-keep-image="true"`)
-	files, err := h.blog.imageFiles(t.Context())
+	files, err := h.blog.images.List(t.Context())
 	if err != nil || len(files) != 0 {
 		t.Fatal("metadata-only requests must not store a thumbnail", files, err)
 	}
@@ -280,7 +278,7 @@ func TestLinkThumbnailRespectsUploadQuota(t *testing.T) {
 			}
 		})
 	}
-	files, err := h.blog.imageFiles(t.Context())
+	files, err := h.blog.images.List(t.Context())
 	if err != nil || len(files) != 0 {
 		t.Fatal("quota rejection must not store a thumbnail", files, err)
 	}

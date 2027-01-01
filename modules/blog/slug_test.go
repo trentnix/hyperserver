@@ -17,9 +17,7 @@ func TestTitleSlugs(t *testing.T) {
 		for _, hx := range []bool{false, true} {
 			name := path + map[bool]string{false: "/ordinary", true: "/htmx"}[hx]
 			t.Run(name, func(t *testing.T) {
-				h := newHarness(t)
-				h.register(t)
-				h.verify(t)
+				h := registeredHarness(t)
 				h.login(t)
 				status, header := http.StatusSeeOther, "Location"
 				urlPrefix := "/post/s/"
@@ -101,9 +99,7 @@ func TestTitleSlugs(t *testing.T) {
 func TestGeneratedSlugConcurrency(t *testing.T) {
 	for _, path := range []string{"/post", "/pages"} {
 		t.Run(path, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			const count = 6
 			start := make(chan struct{})
@@ -174,9 +170,7 @@ func TestGeneratedSlugFailure(t *testing.T) {
 	for _, path := range []string{"/post", "/pages"} {
 		for _, canceled := range []bool{false, true} {
 			t.Run(path+"/canceled="+strconv.FormatBool(canceled), func(t *testing.T) {
-				h := newHarness(t)
-				h.register(t)
-				h.verify(t)
+				h := registeredHarness(t)
 				h.login(t)
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()

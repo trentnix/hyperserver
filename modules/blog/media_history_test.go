@@ -165,9 +165,7 @@ func TestMediaHistoryDeletion(t *testing.T) {
 
 // TestMediaHistoryConfirmationCannotBypassCurrentUse checks stale or tampered confirmations.
 func TestMediaHistoryConfirmationCannotBypassCurrentUse(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	f := mediaUpload(t, h.blog, "now used")
 	values := url.Values{"version": {strconv.FormatInt(f.Version(), 10)}, "deleteHistory": {"true"}}

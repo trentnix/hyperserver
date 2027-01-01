@@ -15,9 +15,7 @@ import (
 
 // TestMediaTags checks validation, optional suggestions, privacy, and stale edits.
 func TestMediaTags(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	file := mediaUpload(t, h.blog, "tagged")
 	path := "/media/" + file.ID
@@ -91,18 +89,16 @@ func (failedMediaTagSuggestions) ListMediaMetadata(context.Context, ...string) (
 
 // TestMediaTagSuggestionFailures keeps optional lookups from blocking edits or masking validation.
 func TestMediaTagSuggestionFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	file := mediaUpload(t, h.blog, "suggestion-failure")
-	metadata, media := h.blog.mediaMetadata, h.blog.media
+	metadata, images := h.blog.mediaMetadata, h.blog.images
 	for _, failure := range []string{"metadata", "files"} {
-		h.blog.mediaMetadata, h.blog.media = metadata, media
+		h.blog.mediaMetadata, h.blog.images = metadata, images
 		if failure == "metadata" {
 			h.blog.mediaMetadata = failedMediaTagSuggestions{metadata}
 		} else {
-			h.blog.media = failedMediaList{media}
+			h.blog.images = imageListStub{imageStore: images, err: errors.New("private suggestion failure")}
 		}
 		path := "/media/" + file.ID
 		requireStatus(t, h.request("GET", path, nil, false), http.StatusOK)
@@ -116,9 +112,7 @@ func TestMediaTagSuggestionFailures(t *testing.T) {
 
 // TestMediaTagRanking checks both browsing views and stable ordering within each rank.
 func TestMediaTagRanking(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	name := mediaUpload(t, h.blog, "name-match")
 	tag := mediaUpload(t, h.blog, "tag-match")
@@ -142,7 +136,9 @@ func TestMediaTagRanking(t *testing.T) {
 	// Reverse relevance by age to ensure text rank wins over recency.
 	name.Modified, tag.Modified = time.Unix(1, 0), time.Unix(2, 0)
 	secondTag.Modified, title.Modified = time.Unix(3, 0), time.Unix(4, 0)
-	h.blog.media = listedMedia{files: []mediaFile{name, tag, title, secondTag}}
+	files := []mediaFile{name, tag, title, secondTag}
+	h.blog.images = imageListStub{imageStore: h.blog.images, files: files}
+	h.blog.media = listedMedia{files: files}
 	for _, picking := range []bool{false, true} {
 		path := "/media?q=" + url.QueryEscape("E\u0301COLE")
 		pattern := `class="media-card" href="/media/([^"]+)"`

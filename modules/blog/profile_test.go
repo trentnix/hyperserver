@@ -217,9 +217,7 @@ func TestThemePreviewPermissions(t *testing.T) {
 
 // TestProfileValidation rejects invalid text and URLs without changing published content.
 func TestProfileValidation(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	original := h.blog.profile.Current()
 	for _, tt := range []struct{ field, value string }{
@@ -273,9 +271,7 @@ func (failingProfileStore) SaveProfile(context.Context, Profile) error {
 
 // TestProfileSaveFailure leaves storage, rendering, and the feed at their last successful values.
 func TestProfileSaveFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	original := h.blog.profile.Current()
 	feed := h.request("GET", "/rss", nil, false).Body.String()

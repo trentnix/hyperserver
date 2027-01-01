@@ -348,6 +348,10 @@ func TestImageHTTPResponses(t *testing.T) {
 
 type failingImageStore struct{}
 
+func (failingImageStore) List(context.Context) ([]mediaFile, error) {
+	return nil, errors.New("private image storage failure")
+}
+
 func (failingImageStore) Put(context.Context, media.Image, func(int64) error) (string, error) {
 	return "", errors.New("private image storage failure")
 }
@@ -362,9 +366,7 @@ func (s failingImageStore) OpenVariant(ctx context.Context, id string, _ imageVa
 
 // TestImageStorageHTTPFailures checks errors from the replaceable image storage boundary.
 func TestImageStorageHTTPFailures(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	h.blog.images = failingImageStore{}
 	w := h.request(http.MethodGet, "/images/"+strings.Repeat("a", 64)+".png", nil, false)
@@ -400,9 +402,7 @@ func TestImageStorageHTTPFailures(t *testing.T) {
 
 // TestImageUploadMetadataFailure reports naming failure without deleting an existing upload.
 func TestImageUploadMetadataFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	data := testPNG(t)
 	id, err := h.blog.images.Put(t.Context(), testImageUpload("image/png", data), nil)
@@ -452,9 +452,7 @@ func TestImageUploadMetadataFailure(t *testing.T) {
 }
 
 func TestImageUpload(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	var pngData bytes.Buffer
 	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {

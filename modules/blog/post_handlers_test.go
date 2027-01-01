@@ -140,9 +140,7 @@ func TestPosterPublishesOwnDraft(t *testing.T) {
 }
 
 func TestPublishingAndRecoveryPaths(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post := url.Values{"title": {"First <script>"}, "slug": {"first-post"}, "summary": {"Summary & details"}, "content": {"# Hello\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))"}}
 	w := h.request("POST", "/post", post, true)

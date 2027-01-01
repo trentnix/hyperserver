@@ -14,9 +14,7 @@ import (
 func TestAlbumAuthoringAndVisibility(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(fmt.Sprint(hx), func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			photo := mediaUpload(t, h.blog, "Album photo")
 			line := "![Album caption](/images/" + photo.ID + ")"
@@ -84,9 +82,7 @@ func TestAlbumAuthoringAndVisibility(t *testing.T) {
 func TestAlbumFormErrors(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(fmt.Sprint(hx), func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			photo := mediaUpload(t, h.blog, "Album form")
 			line := "![Keep caption](/images/" + photo.ID + ")"

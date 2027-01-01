@@ -25,9 +25,7 @@ func linkSource(t *testing.T, link components.Link) string {
 func TestLinkFormsHistoryAndAccess(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			image := mediaUpload(t, h.blog, "Link thumbnail")
 			link := components.Link{URL: "https://example.test/article", Title: "Linked article", ImageID: image.ID, HideImage: true}

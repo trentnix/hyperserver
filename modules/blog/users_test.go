@@ -17,9 +17,7 @@ import (
 
 func usersHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	requireStatus(t, h.request("GET", "/users", nil, false), http.StatusOK)
 	return h

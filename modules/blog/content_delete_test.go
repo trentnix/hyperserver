@@ -96,9 +96,7 @@ func (h *harness) deleteRequest(path, current string, hx, history bool) *httptes
 // TestContentDeleteResponses covers list fragments, detail-page redirects, ordinary
 // forms, repeat submissions, and invalid current URLs for both content types.
 func TestContentDeleteResponses(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, kind := range []string{"post", "page"} {
 		listPath, prefix := "/post/manage", "/post"
@@ -229,9 +227,7 @@ func (failedContentDelete) Delete(context.Context, string, int64) error {
 
 // TestContentDeletedRefreshFailure distinguishes a committed deletion from a failed refresh.
 func TestContentDeletedRefreshFailure(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	p, err := savePostFixture(h.blog.posts, t.Context(), Post{Title: "Delete me", Slug: "delete-refresh", Draft: true})
 	if err != nil {

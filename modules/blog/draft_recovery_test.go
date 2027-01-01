@@ -36,9 +36,7 @@ func TestEditorRecoveryScopes(t *testing.T) {
 func TestEditorSaveAcknowledgment(t *testing.T) {
 	for _, path := range []string{"/post", "/pages"} {
 		t.Run(path, func(t *testing.T) {
-			h := newHarness(t)
-			h.register(t)
-			h.verify(t)
+			h := registeredHarness(t)
 			h.login(t)
 			values := url.Values{"title": {"Saved content"}, "slug": {"saved"}, "content": {"Writing"}, "childrenDisplay": {"hidden"}}
 			response := h.request("POST", path, values, true)

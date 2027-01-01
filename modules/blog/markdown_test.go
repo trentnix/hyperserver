@@ -12,9 +12,7 @@ import (
 )
 
 func TestMarkdownImagePreview(t *testing.T) {
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
+	h := registeredHarness(t)
 	h.login(t)
 	source := "Café 🌱\n\n{size=compact}![One][picture]\n\n![Two](javascript:example)\n\n[picture]: /diagram.png"
 	response := h.request("POST", "/post/preview", url.Values{"content": {source}, "imageSettings": {""}}, false)
