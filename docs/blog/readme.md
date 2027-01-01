@@ -94,3 +94,5 @@ If analytics is enabled, startup initializes an empty analytics database and che
 ## Public deployment
 
 Configure HTTPS, `http.publicOrigin`, and mail when enabled features need it. Mailpit is for local testing. Review [proxy settings](../http.md#addresses-tls-and-proxies), [backup procedures](backup.md), and [security status](../../SECURITY.md). Keep databases and uploads on persistent storage, protect configuration, and store verified backups off-host.
+
+Check the [attachment size limit](components.md#file-downloads) at your reverse proxy. If it buffers uploads, allow enough temporary space for concurrent requests or [limit concurrent uploads](../../deploy/local/nginx.conf).

@@ -100,8 +100,16 @@
   async function checkUploadRetries(form, section) {
     const beforeUploadChecks = form.elements.downloads.value;
     const originalFetch = window.fetch;
+    const proxyError = status => new Response('<h1>Upload rejected</h1>', {status, headers: {'Content-Type': 'text/html'}});
+    const failures = [
+      proxyError(413), proxyError(429),
+      Response.json({error: 'Another file is uploading.'}, {status: 429}),
+      new Response('Unavailable', {status: 503}),
+      new Response('{', {headers: {'Content-Type': 'application/json'}}),
+      null // Network failure
+    ];
     try {
-      for (const failure of [503, 429, 0, 200]) {
+      for (const failure of failures) {
         await retryFailedBatch(form, section, originalFetch, failure);
         form.elements.downloads.value = beforeUploadChecks;
         form.elements.downloads.dispatchEvent(new Event('change', {bubbles: true}));
@@ -120,10 +128,13 @@
 
   async function retryFailedBatch(form, section, originalFetch, failure) {
     const input = section.querySelector('[data-download-files]');
+    const existing = JSON.parse(form.elements.downloads.value);
+    const uploads = ['First upload.txt', 'Second upload.txt', 'Third upload.txt'].map((label, index) => ({
+      id: String(index + 1).repeat(64) + '.txt', label, size: label.length
+    }));
     const attempts = [];
     let releaseFailure;
     let retrying = false;
-    const uploaded = {id: 'f'.repeat(64) + '.txt', label: 'Transient upload.txt', size: 20};
     window.fetch = (url, options) => {
       if (new URL(url.url || url, location.href).pathname !== '/post/files/upload') return originalFetch(url, options);
       const filename = options.body.get('file').name;
@@ -131,16 +142,14 @@
       if (filename === 'Second upload.txt' && !retrying) {
         return new Promise((resolve, reject) => {
           releaseFailure = () => {
-            if (!failure) return reject(new TypeError('Test network failure'));
-            const body = failure === 200 ? '{' : JSON.stringify({error: 'Test temporary upload failure'});
-            const type = failure === 503 ? 'text/plain' : 'application/json';
-            resolve(new Response(body, {status: failure, headers: {'Content-Type': type}}));
+            if (failure) resolve(failure);
+            else reject(new TypeError('Test network failure'));
           };
         });
       }
-      return Promise.resolve(new Response(JSON.stringify(uploaded), {status: 200, headers: {'Content-Type': 'application/json'}}));
+      return Promise.resolve(Response.json(uploads.find(entry => entry.label === filename)));
     };
-    const field = section.querySelector(failure === 429 ? '[data-downloads-list] textarea' : '[data-downloads-list] input');
+    const field = section.querySelector(failure?.status === 429 ? '[data-downloads-list] textarea' : '[data-downloads-list] input');
     const row = field.closest('li');
     if (field.value.length < 6) {
       field.value = 'Upload focus check';
@@ -149,19 +158,21 @@
     field.focus();
     field.setSelectionRange(1, 4);
     const batch = new DataTransfer();
-    for (const label of ['First upload.txt', 'Second upload.txt', 'Third upload.txt']) batch.items.add(new File(['Upload retry test'], label, {type: 'text/plain'}));
+    for (const {label} of uploads) batch.items.add(new File([label], label, {type: 'text/plain'}));
     input.files = batch.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));
     await wait(() => releaseFailure);
     assert(field.isConnected && field.closest('li') === row && document.activeElement === field && field.selectionStart === 1 && field.selectionEnd === 4,
       `Adding an uploaded file must preserve existing fields, focus, and selection: connected=${field.isConnected}, row=${field.closest('li') === row}, focused=${document.activeElement === field}, selection=${field.selectionStart}:${field.selectionEnd}.`);
     field.value += ' Edited during upload';
+    existing[0][field.matches('textarea') ? 'description' : 'label'] = field.value;
     field.dispatchEvent(new Event('input', {bubbles: true}));
     field.setSelectionRange(2, 6);
     releaseFailure();
     await wait(() => !form.dataset.uploading);
-    assert(attempts.join(',') === 'First upload.txt,Second upload.txt' && JSON.parse(form.elements.downloads.value).length === 3,
-      'Service, rate-limit, network, and malformed-response failures must pause the batch without losing completed uploads.');
+    const hasFiles = added => equalFiles(form.elements.downloads.value, JSON.stringify([...existing, ...added]));
+    assert(attempts.join(',') === 'First upload.txt,Second upload.txt' && hasFiles([uploads[0]]),
+      'A failed request must pause the batch without losing completed uploads.');
     assert(document.activeElement === field && field.selectionStart === 2 && field.selectionEnd === 6 && field.value.endsWith(' Edited during upload'),
       'Finishing an upload batch must preserve authored fields and caret selection.');
     retrying = true;
@@ -169,6 +180,8 @@
     await wait(() => !form.dataset.uploading && attempts.length === 4);
     assert(attempts.join(',') === 'First upload.txt,Second upload.txt,Second upload.txt,Third upload.txt',
       'Retry must upload only failed and unattempted files.');
+    assert(form.elements.title.value === 'A post with downloads' && hasFiles(uploads),
+      'Retry must preserve the draft, file details and order, and add every remaining attachment.');
   }
 
   async function chooseLibraryFiles(form, section) {

@@ -101,6 +101,11 @@ func request(t *testing.T, c *http.Client, path string, form url.Values, hx, his
 	if history {
 		r.Header.Set("HX-History-Restore-Request", "true")
 	}
+	return doRequest(t, c, r)
+}
+
+func doRequest(t *testing.T, c *http.Client, r *http.Request) (*http.Response, string) {
+	t.Helper()
 	response, err := c.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +139,7 @@ func TestDeploymentRecovery(t *testing.T) {
 	command(t, dir, "bash", "storage.sh", "restore", backup)
 	command(t, dir, "docker", "compose", "up", "-d", "--wait", "app")
 	response, body = request(t, c, "/", nil, false, false)
-	if response.StatusCode != 200 || !strings.Contains(body, "Log out") {
+	if response.StatusCode != 200 || !strings.Contains(body, adminLink) {
 		t.Fatal("restored account/session did not preserve login")
 	}
 	count := command(t, dir, "docker", "compose", "run", "--rm", "--no-deps", "maintenance", "sqlite3", "/data/blog.db", "SELECT COUNT(*) FROM blog_posts WHERE markdown='"+stamp+"';")
@@ -145,7 +150,7 @@ func TestDeploymentRecovery(t *testing.T) {
 	command(t, dir, "docker", "compose", "restart", "app")
 	command(t, dir, "docker", "compose", "up", "-d", "--wait", "app")
 	response, body = request(t, c, "/", nil, false, false)
-	if response.StatusCode != 200 || !strings.Contains(body, "Log out") {
+	if response.StatusCode != 200 || !strings.Contains(body, adminLink) {
 		t.Fatal("restart lost restored account/session")
 	}
 	checkCache(t, c, email)
@@ -159,7 +164,7 @@ func TestDeploymentRecovery(t *testing.T) {
 	_, anonymous := deployment(t)
 	checkCache(t, anonymous, "")
 	response, body = request(t, anonymous, "/", nil, false, false)
-	if strings.Contains(body, "Log out") {
+	if strings.Contains(body, adminLink) {
 		t.Fatal("shared cache leaked administrator controls")
 	}
 
@@ -200,7 +205,7 @@ func checkCache(t *testing.T, c *http.Client, email string) {
 					t.Fatal("missing cache variance")
 				}
 			}
-			if email != "" && (!variant.hx || variant.history) && !strings.Contains(body, "Log out") {
+			if email != "" && (!variant.hx || variant.history) && !strings.Contains(body, adminLink) {
 				t.Fatal("lost personalized response")
 			}
 		}
@@ -347,6 +352,7 @@ running:
 	}
 }
 
+const adminLink = `href="/profile"`
 const rehearsalEmail = "admin@example.invalid"
 const rehearsalPassword = "Local-Rehearsal-Password1!"
 
@@ -372,7 +378,7 @@ func loginAdministrator(t *testing.T, c *http.Client) {
 	// Complete first-login guidance without following arbitrary external redirects.
 	request(t, c, "/", nil, false, false)
 	response, body = request(t, c, "/post/manage", nil, false, false)
-	if response.StatusCode != http.StatusOK || !strings.Contains(body, "Log out") {
+	if response.StatusCode != http.StatusOK || !strings.Contains(body, adminLink) {
 		t.Fatal("administrator session was not established")
 	}
 }

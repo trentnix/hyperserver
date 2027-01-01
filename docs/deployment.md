@@ -44,7 +44,11 @@ The containers run as the invoking user's numeric UID/GID with a read-only root 
 
 Rerun `init.sh` before building to refresh the image's revision label. A dirty checkout adds `-dirty`. Pinning Go and the base images does not make builds byte-identical because OS packages can change. Record the image digest when testing or deploying.
 
-The proxy preserves Host and origin headers and overwrites forwarding headers. The app trusts only its loopback peer. The rehearsal proxy caps request bodies at 10 MiB, below the 34 MiB needed for maximum-size [file uploads](blog/components.md#file-downloads).
+The proxy preserves Host and origin headers and overwrites forwarding headers. The app trusts only its loopback peer.
+
+Nginx allows 34 MiB at `/post/files/upload` for a [32 MiB attachment](blog/components.md#file-downloads) plus multipart overhead. Other routes keep the 10 MiB limit.
+
+The proxy buffers requests in 64 MiB of temporary space shared with a 16 MiB cache. It accepts one attachment at a time and returns 429 for overlapping uploads. Retry after the first upload finishes. The app has its own 64 MiB of temporary space.
 
 Cache keys include `HX-Request`, `HX-History-Restore-Request`, and `HX-Request-Type`. The proxy honors `Cache-Control`, `Vary`, and `Set-Cookie`. Requests with cookies or authorization bypass the cache. Tests check public-asset cache hits and uncached pages/fragments.
 
