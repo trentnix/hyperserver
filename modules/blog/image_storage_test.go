@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 )
 
 func newTestImageStore(t *testing.T) *fileImageStore {
@@ -25,8 +27,8 @@ func newTestImageStore(t *testing.T) *fileImageStore {
 }
 
 // testImageUpload leaves processing to its own tests and supplies storage fixtures.
-func testImageUpload(media string, data []byte) imageUpload {
-	return imageUpload{MediaType: media, Original: data, Display: data, Thumbnail: data}
+func testImageUpload(mediaType string, data []byte) media.Image {
+	return media.Image{MediaType: mediaType, Original: data, Display: data, Thumbnail: data}
 }
 
 // TestFileImagePersistence checks relative paths, immutable IDs, and reopening storage.
@@ -168,13 +170,13 @@ func TestFileImageFailures(t *testing.T) {
 	store := newTestImageStore(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := store.Put(ctx, imageUpload{MediaType: "image/png"}, nil); !errors.Is(err, context.Canceled) {
+	if _, err := store.Put(ctx, media.Image{MediaType: "image/png"}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled write: %v", err)
 	}
 	if _, err := store.Open(ctx, strings.Repeat("a", 64)+".png"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled read: %v", err)
 	}
-	if _, err := store.Put(t.Context(), imageUpload{MediaType: "text/html"}, nil); err == nil {
+	if _, err := store.Put(t.Context(), media.Image{MediaType: "text/html"}, nil); err == nil {
 		t.Fatal("unsupported media type accepted")
 	}
 	data := []byte("validated bytes")

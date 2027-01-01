@@ -10,15 +10,16 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-func audioJSON(t *testing.T, audio postAudio) string {
+func audioJSON(t *testing.T, audio components.Audio) string {
 	t.Helper()
 	data, err := json.Marshal(audio)
 	if err != nil {
@@ -27,112 +28,14 @@ func audioJSON(t *testing.T, audio postAudio) string {
 	return string(data)
 }
 
-func testAudio(t *testing.T, h *harness) postAudio {
+func testAudio(t *testing.T, h *harness) components.Audio {
 	t.Helper()
 	data, err := os.ReadFile("testdata/audio.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := testDownload(t, h, "Review recording.mp3", string(data))
-	return postAudio{ID: file.ID, Size: file.Size}
-}
-
-func TestMP3Validation(t *testing.T) {
-	data, err := os.ReadFile("testdata/audio.mp3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The fixture is a generated three-second tone, not a third-party recording.
-	if !validMP3(data) {
-		t.Fatal("valid tagged MP3 rejected")
-	}
-	tagSize := int(data[9]) | int(data[8])<<7 | int(data[7])<<14 | int(data[6])<<21
-	untagged := data[10+tagSize:]
-	if !validMP3(untagged) {
-		t.Fatal("valid untagged MP3 rejected")
-	}
-	for _, invalid := range [][]byte{nil, []byte("ID3"), data[:10], data[:50], []byte("renamed text"), append([]byte("ID3\x04\x00\x00\x7f\x7f\x7f\x7f"), untagged...), append([]byte("ID3\x04\x00\x00\x80\x00\x00\x00"), untagged...), append([]byte("<html>"), data...)} {
-		if _, err := validateDownload(invalid, "invalid.mp3"); err == nil {
-			t.Fatal("invalid MP3 accepted")
-		}
-	}
-	// Check the header combinations used by standard CBR and VBR MP3 encoders.
-	for _, version := range []byte{0, 2, 3} {
-		for _, sample := range []byte{0, 1, 2} {
-			for _, rate := range []byte{1, 9, 14} {
-				header := []byte{255, 0xe3 | version<<3, rate<<4 | sample<<2, 0}
-				frame := make([]byte, mp3FrameSize(header))
-				copy(frame, header)
-				if !validMP3(append(slices.Clone(frame), frame...)) {
-					t.Fatalf("version %d, sample %d, rate %d rejected", version, sample, rate)
-				}
-			}
-		}
-	}
-	for length := 0; length < len(data); length += 17 {
-		validMP3(data[:length]) // Truncated input must never panic.
-	}
-}
-
-func TestAudioComponent(t *testing.T) {
-	audio := postAudio{ID: strings.Repeat("a", 64) + ".mp3", Size: 1024, Title: `<script>A title</script>`, Description: "Description <markup> & quotes.", Transcript: "**Spoken words.**\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert(1))"}
-	for _, hidden := range []bool{false, true} {
-		audio.HideDownload = hidden
-		source, err := joinPostComponents("Body", componentInput{"audio": audioJSON(t, audio), "video": videoJSON(t, postVideo{URL: "https://youtu.be/M7lc1UVf-VE"}), "componentOrder": `["audio","video"]`})
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, components, err := splitPostComponents(source)
-		if err != nil || body != "Body" || components.Audio() == nil || *components.Audio() != audio || !slices.Equal(components.Order(), []string{"audio", "video"}) {
-			t.Fatal("audio did not round trip", components, err)
-		}
-		if got := newComponentEditorForm(source, nil).fields["audio"]; got != audioJSON(t, audio) {
-			t.Fatal("editor lost audio details", got)
-		}
-		rendered, err := markdown(source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, want := range []string{`<audio controls preload="none"`, `?preview=1`, html.EscapeString(audio.Title), html.EscapeString(audio.Description), `<details class="audio-transcript">`, `<strong>Spoken words.</strong>`} {
-			if !strings.Contains(string(rendered), want) {
-				t.Fatal("audio rendering missing", want, rendered)
-			}
-		}
-		for _, unsafe := range []string{"<script>", `href="javascript:`, " autoplay"} {
-			if strings.Contains(string(rendered), unsafe) {
-				t.Fatal("unsafe or automatic playback", rendered)
-			}
-		}
-		if strings.Contains(string(rendered), ` download>`) == hidden {
-			t.Fatal("incorrect download setting", rendered)
-		}
-		refs, err := contentMediaReferences(source, "/post/s/audio", "")
-		if err != nil || !slices.Equal(refs, []string{"/files/" + audio.ID}) {
-			t.Fatal("playback must retain audio with the download link hidden", refs, err)
-		}
-		feed, err := markdownAt(source, &url.URL{Scheme: "https", Host: "blog.example", Path: "/post/s/audio"})
-		if err != nil || strings.Contains(string(feed), "<audio") || !strings.Contains(string(feed), `href="https://blog.example/files/`+audio.ID+`?preview=1"`) {
-			t.Fatal("feed needs an absolute listening link", feed, err)
-		}
-		search := searchableWriting(source)
-		if !strings.Contains(search, audio.Title) || !strings.Contains(search, audio.Description) || !strings.Contains(search, "Spoken words.") || strings.Contains(search, audio.ID) {
-			t.Fatal("incorrect audio search text", search)
-		}
-		missing, err := markMissingMedia(rendered, map[string]bool{"/files/" + audio.ID: true})
-		if err != nil || !strings.Contains(string(missing), "Audio file deleted") || strings.Contains(string(missing), `<audio controls`) {
-			t.Fatal("missing audio needs a useful history placeholder", missing, err)
-		}
-	}
-	for _, invalid := range []string{"{}", "null", `{"id":"https://example.test/remote.mp3","size":1}`, `{"id":"` + audio.ID + `","size":1,"title":false}`, strings.Replace(audioJSON(t, audio), ".mp3", ".pdf", 1), audioJSON(t, postAudio{ID: audio.ID, Size: maxDownloadBytes + 1}), audioJSON(t, postAudio{ID: audio.ID, Size: 1, Transcript: strings.Repeat("x", 20001)})} {
-		if _, err := joinPostComponents("Body", componentInput{"audio": invalid}); err == nil {
-			t.Fatal("invalid audio accepted", invalid)
-		}
-	}
-	// Audio cannot be smuggled into another component's payload.
-	envelope := `{"version":2,"components":[{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE"},"audio":` + audioJSON(t, audio) + `}]}`
-	if _, err := parseComponents(envelope); err == nil {
-		t.Fatal("mixed payload accepted")
-	}
+	return components.Audio{ID: file.ID, Size: file.Size}
 }
 
 func TestAudioFormsHistoryAndAccess(t *testing.T) {
@@ -180,7 +83,7 @@ func TestAudioFormsHistoryAndAccess(t *testing.T) {
 				t.Fatal("ordinary failure lost audio source")
 			}
 			fields.Set("title", "Audio review")
-			for _, invalid := range []postAudio{{ID: audio.ID, Size: audio.Size + 1}, {ID: strings.Repeat("b", 64) + ".mp3", Size: audio.Size}} {
+			for _, invalid := range []components.Audio{{ID: audio.ID, Size: audio.Size + 1}, {ID: strings.Repeat("b", 64) + ".mp3", Size: audio.Size}} {
 				fields.Set("audio", audioJSON(t, invalid))
 				failure = h.request("POST", "/post", fields, hx)
 				requireStatus(t, failure, http.StatusUnprocessableEntity)
@@ -279,7 +182,7 @@ func TestAudioOwnership(t *testing.T) {
 	if strings.Contains(w.Body.String(), "Review recording.mp3") {
 		t.Fatal("a rejected save rendered an unpermitted filename")
 	}
-	source, err := joinPostComponents("", componentInput{"audio": audioJSON(t, audio)})
+	source, err := components.Join("", components.Input{"audio": audioJSON(t, audio)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,10 +228,10 @@ func TestAudioEditorFilenames(t *testing.T) {
 	requireStatus(t, h.request("GET", "/post/files/"+pdf.ID+"/name", nil, false), http.StatusNotFound)
 	requireStatus(t, h.request("GET", "/post/files/"+strings.Repeat("a", 64)+".mp3/name", nil, false), http.StatusNotFound)
 	const instance = "audio:0123456789abcdef0123456789abcdef"
-	source, err := joinPostComponents("Body", componentInput{
-		"componentOrder": componentJSON([]string{"audio", instance}),
-		"audio":          audioJSON(t, postAudio{ID: first.ID, Size: first.Size}),
-		instance:         audioJSON(t, postAudio{ID: second.ID, Size: second.Size}),
+	source, err := components.Join("Body", components.Input{
+		"componentOrder": writing.JSON([]string{"audio", instance}),
+		"audio":          audioJSON(t, components.Audio{ID: first.ID, Size: first.Size}),
+		instance:         audioJSON(t, components.Audio{ID: second.ID, Size: second.Size}),
 	})
 	if err != nil {
 		t.Fatal(err)

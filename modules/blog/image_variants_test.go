@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 )
 
 // TestImageMalformedBundle rejects incomplete bundles and unexpected encodings.
@@ -71,7 +73,7 @@ func TestImageMalformedBundle(t *testing.T) {
 // TestImageVariantAccess checks that variants cannot bypass publication or admin access.
 func TestImageVariantAccess(t *testing.T) {
 	h := newHarness(t)
-	upload := imageUpload{MediaType: "image/png", Original: []byte("original-private"), Display: []byte("display-public"), Thumbnail: []byte("thumbnail-public")}
+	upload := media.Image{MediaType: "image/png", Original: []byte("original-private"), Display: []byte("display-public"), Thumbnail: []byte("thumbnail-public")}
 	id, err := h.blog.images.Put(t.Context(), upload, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +156,7 @@ func TestImageVariantAccess(t *testing.T) {
 func TestImageRegenerationCacheValidation(t *testing.T) {
 	h := newHarness(t)
 	store := h.blog.images.(*fileImageStore)
-	upload := imageUpload{MediaType: "image/png", Original: []byte("original"), Display: []byte("old display"), Thumbnail: []byte("old thumbnail")}
+	upload := media.Image{MediaType: "image/png", Original: []byte("original"), Display: []byte("old display"), Thumbnail: []byte("old thumbnail")}
 	uploaded := time.Unix(1000, 0)
 	id, err := store.put(t.Context(), upload, uploaded, nil)
 	if err != nil {
@@ -241,7 +243,7 @@ func (c *cancelDuringWrite) Err() error {
 // TestImageAtomicCopies keeps the last complete upload when a replacement fails.
 func TestImageAtomicCopies(t *testing.T) {
 	s := newTestImageStore(t)
-	upload := imageUpload{MediaType: "image/png", Original: []byte("original"), Display: []byte("display"), Thumbnail: []byte("thumbnail")}
+	upload := media.Image{MediaType: "image/png", Original: []byte("original"), Display: []byte("display"), Thumbnail: []byte("thumbnail")}
 	id, err := s.Put(t.Context(), upload, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +326,7 @@ func TestOptimizeImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	prepared, err := prepareImage(t.Context(), data)
+	prepared, err := media.PrepareImage(t.Context(), data)
 	if err != nil {
 		t.Fatal(err)
 	}

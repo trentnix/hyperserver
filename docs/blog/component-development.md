@@ -6,9 +6,9 @@ Components stay in the Markdown revision for each post or page. The final `post-
 
 ## Add a component
 
-1. Add a definition and content type beside the component implementation. Use `modules/blog/audio_component.go` as an example.
+1. Add a definition and content type beside the component implementation. See [audio](../../modules/blog/internal/components/audio.go) for an example.
 2. Add its editor and picker icon under `modules/blog/templates/components/`. Add its script under `modules/blog/static/js/`.
-3. Add the definition to `postComponentCatalog` in `modules/blog/component_catalog.go`.
+3. Add the definition to `defaultCatalog` in the [component catalog](../../modules/blog/internal/components/catalog.go).
 4. Add validation, reader, and browser tests for its behavior.
 
 The definition names the kind, form field, JSON payload key, editor template, icon, and script. It supplies the parser, reader renderer, and error for an added empty component. `Decode` is needed only when stored content differs from editor input, as with photo albums. `EditorData` can supply additional template data. `AliasFor` keeps an older stored kind editable under a canonical component choice and hides its picker entry. A submitted alias cannot accompany its canonical component.
@@ -55,6 +55,6 @@ The shared controller owns placement, removal, Undo, field errors, and unsaved i
 
 Components use the final top-level `post-components` fence. Version 2 stores an ordered `components` list. Version 3 adds standalone markers such as `<!-- hyperserver:component photo-album -->`. Version 4 adds optional instance IDs to the same list. Repeated instances store an `id` in the form `kind:<32 lowercase hex digits>`. Their markers use that ID. Earlier records use the component kind as their ID. Each marker renders its component at that position. Unplaced components render at the end in envelope order. Album-only posts can retain the original `photo-album` fence. Version 1 remains readable in its original album-then-downloads order. Unsupported versions remain visible as source and must be corrected before saving.
 
-The [catalog](../../modules/blog/component_catalog.go) defines each kind, payload key, parser, and renderer. Component content types define JSON fields. Existing `x-post`, `bluesky-post`, `threads-post`, and `facebook-post` records retain their envelope keys and use the Social media editor. A unified Social media component can appear alongside those records.
+The [catalog](../../modules/blog/internal/components/catalog.go) defines each kind, payload key, parser, and renderer. Component content types define JSON fields. Existing `x-post`, `bluesky-post`, `threads-post`, and `facebook-post` records retain their envelope keys and use the Social media editor. A unified Social media component can appear alongside those records.
 
 Image and file references use shared media metadata and revision tables. Hidden images and playback files must retain references. Reader pages, feeds, and historical previews must enforce current publication and media-access rules. Search indexes human text rather than JSON fields and IDs. See [media storage](media.md#privacy-and-storage) and [backup compatibility](backup.md#compatibility).

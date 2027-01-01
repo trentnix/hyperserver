@@ -9,135 +9,80 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
-func socialPostCases() []struct {
-	provider socialProvider
-	url      string
-} {
-	return []struct {
-		provider socialProvider
-		url      string
-	}{
-		{blueskyProvider(), "https://bsky.app/profile/example.bsky.social/post/3kabc12345678"},
-		{threadsProvider(), "https://www.threads.com/@example/post/C1234567890"},
-		{facebookProvider(), "https://www.facebook.com/example/posts/123456789"},
+func TestMastodonEmbedBoundary(t *testing.T) {
+	h := registeredBrowserHarness(t)
+	callback := strings.Repeat("a", 32)
+	path := "/social/mastodon?" + url.Values{"url": {"https://MASTODON.SOCIAL/@Mastodon/123?tracking=1"}, "id": {callback}}.Encode()
+	response := h.request("GET", path, nil, false)
+	requireStatus(t, response, http.StatusOK)
+	if response.Header().Get("X-Frame-Options") != "SAMEORIGIN" || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("the wrapper must be frameable only by the same site and must not be cached", response.Header())
+	}
+	policy := response.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self'", "frame-src https://mastodon.social;", "frame-ancestors 'self'"} {
+		if !strings.Contains(policy, want) {
+			t.Fatal("missing wrapper restriction", policy)
+		}
+	}
+	for _, want := range []string{`src="https://mastodon.social/@Mastodon/123/embed"`, `data-origin="https://mastodon.social"`, `data-callback="` + callback + `"`, `allow="autoplay 'none'; fullscreen; picture-in-picture"`, "mastodon-embed.js"} {
+		if !strings.Contains(response.Body.String(), want) {
+			t.Fatal("missing escaped wrapper output", want, response.Body.String())
+		}
+	}
+	for _, raw := range []string{"https://localhost/@user/123", "https://192.168.1.1/@user/123", "https://evil.test/@user/123", "https://mastodon.social/@user/123%22%3E%3Cscript%3E", "https://mastodon.social/@user/123/embed"} {
+		bad := "/social/mastodon?" + url.Values{"url": {raw}, "id": {callback}}.Encode()
+		requireStatus(t, h.request("GET", bad, nil, false), http.StatusBadRequest)
+	}
+	for _, suffix := range []string{"&id=" + callback, "&url=https://other.social/@user/123", "&id=invalid"} {
+		requireStatus(t, h.request("GET", path+suffix, nil, false), http.StatusBadRequest)
+	}
+	requireStatus(t, h.request("GET", "/social/mastodon?url=https://mastodon.social/@user/123", nil, false), http.StatusBadRequest)
+	requireStatus(t, h.request("POST", path, nil, false), http.StatusNotFound)
+	if strings.Contains(ContentSecurityPolicy, "frame-src https:") || strings.Contains(ContentSecurityPolicy, "frame-src *") {
+		t.Fatal("Mastodon must not broaden the blog document's frame policy")
 	}
 }
 
-func additionalSocialPostCases() []struct {
-	provider socialProvider
-	url      string
-} {
-	return []struct {
-		provider socialProvider
-		url      string
-	}{
-		{socialProvider{Kind: "reddit-post", Name: "Reddit"}, "https://www.reddit.com/r/reddit/comments/135shj5/making_it_easier_to_share/"},
-		{socialProvider{Kind: "mastodon-post", Name: "Mastodon"}, "https://mastodon.social/@Mastodon/117625790631441803"},
-		{socialProvider{Kind: "instagram-post", Name: "Instagram"}, "https://www.instagram.com/p/fA9uwTtkSN/"},
-		{socialProvider{Kind: "linkedin-post", Name: "LinkedIn"}, "https://www.linkedin.com/feed/update/urn:li:activity:7062468048728842240"},
-		{socialProvider{Kind: "tiktok-post", Name: "TikTok"}, "https://www.tiktok.com/@scout2015/video/6718335390845095173"},
+type socialPostCase struct {
+	name, kind, field, url string
+}
+
+func socialPostCases() []socialPostCase {
+	return []socialPostCase{
+		{"Bluesky", "bluesky-post", "blueskyPost", "https://bsky.app/profile/example.bsky.social/post/3kabc12345678"},
+		{"Threads", "threads-post", "threadsPost", "https://www.threads.com/@example/post/C1234567890"},
+		{"Facebook", "facebook-post", "facebookPost", "https://www.facebook.com/example/posts/123456789"},
 	}
 }
 
-func TestSocialPostURLs(t *testing.T) {
-	for _, test := range []struct {
-		provider  socialProvider
-		raw, want string
-	}{
-		{blueskyProvider(), "https://bsky.app/profile/example.bsky.social/post/3kabc12345678?tracking=1#text", "https://bsky.app/profile/example.bsky.social/post/3kabc12345678"},
-		{blueskyProvider(), "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3kabc12345678/", "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3kabc12345678"},
-		{threadsProvider(), "http://threads.net/@user.name/post/Ab_cd-123/?x=1", "https://www.threads.com/@user.name/post/Ab_cd-123"},
-		{threadsProvider(), "https://threads.com/t/Ab_cd-123?x=1", "https://www.threads.com/t/Ab_cd-123"},
-		{facebookProvider(), "https://m.facebook.com/example/posts/pfbid0Abc123?mibextid=tracking", "https://www.facebook.com/example/posts/pfbid0Abc123"},
-		{facebookProvider(), "https://www.facebook.com/story.php?story_fbid=123&id=456&tracking=1", "https://www.facebook.com/permalink.php?id=456&story_fbid=123"},
-	} {
-		got, err := test.provider.postURL(test.raw)
-		if err != nil || got != test.want {
-			t.Fatalf("%s: got %q, %v, want %q", test.raw, got, err, test.want)
-		}
-	}
-	for _, test := range socialPostCases() {
-		t.Run(test.provider.Name, func(t *testing.T) {
-			for _, raw := range []string{"", "javascript:alert(1)", "https://example.test/post/123", strings.Replace(test.url, "https://", "https://user@", 1), strings.Replace(test.url, "/post", ":8443/post", 1), test.url + "/embed/", test.url + "%2Fscript", strings.Repeat("a", 2049)} {
-				if _, err := test.provider.postURL(raw); err == nil {
-					t.Fatal("invalid post URL accepted", raw)
-				}
-			}
-		})
-	}
-	for _, raw := range []string{"https://www.facebook.com/plugins/post.php?href=https://evil.test", "https://facebook.com/share/p/123", "https://facebook.com/permalink.php?story_fbid=123&id=456&id=789", "https://facebook.com/example/posts/javascript:alert(1)", "https://facebook.com/profile.php?id=123"} {
-		if _, err := facebookProvider().postURL(raw); err == nil {
-			t.Fatal("unsupported Facebook URL accepted", raw)
-		}
-	}
+func legacySocialPostCases() []socialPostCase {
+	return append(socialPostCases(), socialPostCase{"X", "x-post", "xPost", "https://x.com/user/status/123"})
 }
 
-func TestSocialPostComponents(t *testing.T) {
-	input := componentInput{"xPost": `{"url":"https://x.com/user/status/123"}`}
-	order := []string{"x-post"}
-	for _, test := range socialPostCases() {
-		value := postSocialPost{URL: test.url + "?tracking=1", Description: "A <script>post</script> & context.\nMore context.", ImageID: strings.Repeat("b", 64) + ".png"}
-		input[test.provider.Field] = componentJSON(value)
-		order = append(order, test.provider.Kind)
-		for _, raw := range []string{"null", "{}", `{"url":""}`, `{"url":false}`, componentJSON(postSocialPost{URL: test.url, Description: strings.Repeat("界", 1001)}), componentJSON(postSocialPost{URL: test.url, ImageID: "https://evil.test/image.png"}), componentJSON(value) + " {}", strings.TrimSuffix(componentJSON(value), "}") + `,"html"
- "errors":"<script>"}`} {
-			if _, err := parseSocialPost(raw); err == nil {
-				t.Fatal("invalid component accepted", test.provider.Name, raw)
-			}
-		}
-	}
-	input["componentOrder"] = componentJSON(order)
-	source, err := joinPostComponents("Body", input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, components, err := splitPostComponents(source)
-	if err != nil || body != "Body" || !slices.Equal(components.Order(), order) {
-		t.Fatal("component order did not round trip", body, components, err)
-	}
-	reader, err := markdown(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, test := range socialPostCases() {
-		if components.Components[i+1].Content.EditorSource() != input[test.provider.Field] {
-			t.Fatal("saved source changed", test.provider.Name)
-		}
-		for _, want := range []string{`data-social-provider="` + test.provider.Kind + `"`, `data-social-post="` + html.EscapeString(test.url) + `"`, "Open on " + test.provider.Name, "A &lt;script&gt;post&lt;/script&gt; &amp; context."} {
-			if !strings.Contains(string(reader), want) {
-				t.Fatal("missing safe reader output", want, reader)
-			}
-		}
-	}
-	feed, err := markdownAt(source, &url.URL{Scheme: "https", Host: "blog.example"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, forbidden := range []string{"<iframe", "<button", "data-social-post=", "<script"} {
-		if strings.Contains(string(feed), forbidden) {
-			t.Fatal("interactive content leaked into a static view", forbidden, feed)
-		}
-	}
-	if !strings.Contains(string(feed), `https://blog.example/images/`) || !strings.Contains(searchableWriting(source), "More context.") || strings.Contains(searchableWriting(source), "blueskyPost") {
-		t.Fatal("static media or authored search text missing", feed, searchableWriting(source))
-	}
-	refs, err := contentMediaReferences(source, "/post/s/social", "")
-	if err != nil || !slices.Contains(refs, "/images/"+strings.Repeat("b", 64)+".png") {
-		t.Fatal("fallback image reference missing", refs, err)
+func additionalSocialPostCases() []socialPostCase {
+	return []socialPostCase{
+		{"Reddit", "reddit-post", "", "https://www.reddit.com/r/reddit/comments/135shj5/making_it_easier_to_share/"},
+		{"Mastodon", "mastodon-post", "", "https://mastodon.social/@Mastodon/117625790631441803"},
+		{"Instagram", "instagram-post", "", "https://www.instagram.com/p/fA9uwTtkSN/"},
+		{"LinkedIn", "linkedin-post", "", "https://www.linkedin.com/feed/update/urn:li:activity:7062468048728842240"},
+		{"TikTok", "tiktok-post", "", "https://www.tiktok.com/@scout2015/video/6718335390845095173"},
 	}
 }
 
 func TestSocialPostFormsAndHistory(t *testing.T) {
 	for _, test := range append(socialPostCases(), additionalSocialPostCases()...) {
 		for _, hx := range []bool{false, true} {
-			t.Run(test.provider.Name+map[bool]string{false: "/ordinary", true: "/htmx"}[hx], func(t *testing.T) {
+			t.Run(test.name+map[bool]string{false: "/ordinary", true: "/htmx"}[hx], func(t *testing.T) {
 				h := registeredBrowserHarness(t)
 				h.login(t)
 				image := mediaUpload(t, h.blog, "Social screenshot").ID
-				input := componentJSON(postSocialPost{URL: test.url, Description: "Keep this context.", ImageID: image})
-				fields := url.Values{"title": {""}, "slug": {"social-review"}, "socialPost": {input}, "componentOrder": {componentJSON([]string{"social-post"})}}
+				input := writing.JSON(components.SocialPost{URL: test.url, Description: "Keep this context.", ImageID: image})
+				fields := url.Values{"title": {""}, "slug": {"social-review"}, "socialPost": {input}, "componentOrder": {writing.JSON([]string{"social-post"})}}
 				response := h.request("POST", "/post", fields, hx)
 				requireStatus(t, response, http.StatusUnprocessableEntity)
 				if !hx && !strings.Contains(html.UnescapeString(response.Body.String()), input) {
@@ -196,7 +141,7 @@ func TestSocialPostFormsAndHistory(t *testing.T) {
 
 func TestSocialPostPermissions(t *testing.T) {
 	for _, test := range append(socialPostCases(), additionalSocialPostCases()...) {
-		t.Run(test.provider.Name, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			h := usersHarness(t)
 			admin, err := h.app.Accounts.GetByEmail(t.Context(), "trentnix@gmail.com")
 			if err != nil {
@@ -207,7 +152,7 @@ func TestSocialPostPermissions(t *testing.T) {
 			if err := h.blog.mediaMetadata.RememberMedia(t.Context(), image, mediaMetadata{Filename: "private.png", UploadedBy: admin.ID}); err != nil {
 				t.Fatal(err)
 			}
-			fields := url.Values{"title": {"Poster social post"}, "socialPost": {componentJSON(postSocialPost{URL: test.url, ImageID: image})}, "componentOrder": {componentJSON([]string{"social-post"})}}
+			fields := url.Values{"title": {"Poster social post"}, "socialPost": {writing.JSON(components.SocialPost{URL: test.url, ImageID: image})}, "componentOrder": {writing.JSON([]string{"social-post"})}}
 			for _, hx := range []bool{false, true} {
 				requireStatus(t, h.request("POST", "/post", fields, hx), http.StatusUnprocessableEntity)
 			}
@@ -215,7 +160,7 @@ func TestSocialPostPermissions(t *testing.T) {
 			if err := h.blog.mediaMetadata.RememberMedia(t.Context(), ownImage, mediaMetadata{Filename: "own.png", UploadedBy: poster.ID}); err != nil {
 				t.Fatal(err)
 			}
-			fields.Set("socialPost", componentJSON(postSocialPost{URL: test.url, ImageID: ownImage}))
+			fields.Set("socialPost", writing.JSON(components.SocialPost{URL: test.url, ImageID: ownImage}))
 			requireStatus(t, h.request("POST", "/post", fields, false), http.StatusSeeOther)
 			post, err := h.blog.posts.GetBySlug(t.Context(), "poster-social-post", true)
 			if err != nil || post.AuthorID != poster.ID {
@@ -225,67 +170,20 @@ func TestSocialPostPermissions(t *testing.T) {
 	}
 }
 
-func TestUnifiedSocialPost(t *testing.T) {
-	cases := append(append(socialPostCases(), additionalSocialPostCases()...), struct {
-		provider socialProvider
-		url      string
-	}{xProvider(), "https://twitter.com/user/status/123?s=20"})
-	for _, test := range cases {
-		t.Run(test.provider.Name, func(t *testing.T) {
-			value := postSocialPost{URL: test.url, Description: "Keep this context.", ImageID: strings.Repeat("b", 64) + ".png"}
-			input := componentInput{"socialPost": componentJSON(value), "componentOrder": `["social-post"]`}
-			source, err := joinPostComponents("Body", input)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, components, err := splitPostComponents(source)
-			if err != nil || !slices.Equal(components.Order(), []string{"social-post"}) {
-				t.Fatal("all platforms must use the same component", components, err)
-			}
-			post := components.Components[0].Content.(*postSocialPost)
-			if post.provider.Kind != test.provider.Kind || post.EditorSource() != input["socialPost"] {
-				t.Fatal("the URL must determine the provider without changing authored input", post)
-			}
-			reader, err := markdown(source)
-			if err != nil || !strings.Contains(string(reader), "Open on "+test.provider.Name) {
-				t.Fatal("the URL must choose the correct reader", reader, err)
-			}
-			page := newComponentEditorForm(source, nil)
-			if page.fields["socialPost"] != input["socialPost"] {
-				t.Fatal("reopening lost the unified source")
-			}
-		})
-	}
-	for _, source := range []string{
-		`{"url":"https://example.test/post/123"}`,
-		`{"url":"https://x.com/user/status/123","provider":"facebook-post"}`,
-		`{"url":"https://bsky.app/profile/user.bsky.social"}`,
-		`{"url":"https://www.threads.com/@example/post/C1234567890","html"
- "errors":"<script>"}`,
-	} {
-		if _, err := parseSocialPost(source); err == nil {
-			t.Fatal("invalid unified social post accepted", source)
-		}
-	}
-}
-
 func TestLegacySocialPostEditor(t *testing.T) {
 	h := registeredBrowserHarness(t)
 	h.login(t)
-	cases := append(socialPostCases(), struct {
-		provider socialProvider
-		url      string
-	}{xProvider(), "https://x.com/user/status/123"})
+	cases := legacySocialPostCases()
 	for _, test := range cases {
-		t.Run(test.provider.Name, func(t *testing.T) {
-			source, err := joinPostComponents("Keep this writing.", componentInput{
-				test.provider.Field: componentJSON(postSocialPost{URL: test.url, Description: "Keep this context."}),
-				"componentOrder":    componentJSON([]string{test.provider.Kind}),
+		t.Run(test.name, func(t *testing.T) {
+			source, err := components.Join("Keep this writing.", components.Input{
+				test.field:       writing.JSON(components.SocialPost{URL: test.url, Description: "Keep this context."}),
+				"componentOrder": writing.JSON([]string{test.kind}),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			post, err := h.blog.persistPost(t.Context(), Post{Title: "Legacy " + test.provider.Name, Markdown: source, Draft: true})
+			post, err := h.blog.persistPost(t.Context(), Post{Title: "Legacy " + test.name, Markdown: source, Draft: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -296,36 +194,36 @@ func TestLegacySocialPostEditor(t *testing.T) {
 				t.Fatal("the picker must offer one Social post option")
 			}
 			for _, legacy := range cases {
-				if strings.Contains(body, `data-component-add="`+legacy.provider.Kind+`"`) {
+				if strings.Contains(body, `data-component-add="`+legacy.kind+`"`) {
 					t.Fatal("the picker must not offer a provider-specific component")
 				}
 			}
 			// A saved provider-specific component can now change platforms without
 			// changing its envelope key or losing context and revision history.
-			changedURL := "https://www.threads.com/@example/post/C1234567890"
-			if test.provider.Kind == "threads-post" {
-				changedURL = "https://x.com/user/status/123"
+			changedURL, platform := "https://www.threads.com/@example/post/C1234567890", "Threads"
+			if test.kind == "threads-post" {
+				changedURL, platform = "https://x.com/user/status/123", "X"
 			}
 			fields := url.Values{
 				"title": {post.Title}, "slug": {post.Slug}, "content": {"Keep this writing."}, "version": {strconv.FormatInt(post.Version, 10)},
-				test.provider.Field: {componentJSON(postSocialPost{URL: changedURL, Description: "Keep this context."})},
-				"componentOrder":    {componentJSON([]string{test.provider.Kind})},
+				test.field:       {writing.JSON(components.SocialPost{URL: changedURL, Description: "Keep this context."})},
+				"componentOrder": {writing.JSON([]string{test.kind})},
 			}
 			requireStatus(t, h.request("POST", "/post/"+post.ID, fields, true), http.StatusOK)
 			saved, err := h.blog.posts.GetByID(t.Context(), post.ID, true)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, components, err := splitPostComponents(saved.Markdown)
-			if err != nil || !slices.Equal(components.Order(), []string{test.provider.Kind}) {
-				t.Fatal("the existing stored kind must remain supported", components, err)
+			_, doc, err := components.Split(saved.Markdown)
+			if err != nil || !slices.Equal(doc.Order(), []string{test.kind}) {
+				t.Fatal("the existing stored kind must remain supported", doc, err)
 			}
-			value := components.Components[0].Content.(*postSocialPost)
+			value := doc.Components[0].Content.(*components.SocialPost)
 			if value.URL != changedURL || value.Description != "Keep this context." || saved.Version <= post.Version {
 				t.Fatal("changing platforms lost content or history", saved, value)
 			}
-			reader, err := markdown(saved.Markdown)
-			if err != nil || !strings.Contains(string(reader), "Open on "+value.provider.Name) {
+			reader, err := components.Render(saved.Markdown)
+			if err != nil || !strings.Contains(string(reader), "Open on "+platform) {
 				t.Fatal("legacy storage must render the newly detected platform", reader, err)
 			}
 		})
@@ -333,20 +231,17 @@ func TestLegacySocialPostEditor(t *testing.T) {
 }
 
 func TestSocialPostChoicesCoexist(t *testing.T) {
-	cases := append(socialPostCases(), struct {
-		provider socialProvider
-		url      string
-	}{xProvider(), "https://x.com/user/status/123"})
+	cases := legacySocialPostCases()
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
 			h := registeredBrowserHarness(t)
 			h.login(t)
 			for _, test := range cases {
-				t.Run(test.provider.Name, func(t *testing.T) {
-					canonical := componentJSON(postSocialPost{URL: "https://www.threads.com/@example/post/C1234567890", Description: "Replacement context."})
-					legacy := componentJSON(postSocialPost{URL: test.url, Description: "Original context."})
-					slug := "social-choices-" + test.provider.Kind
-					fields := url.Values{"title": {"Keep both inputs"}, "slug": {slug}, "content": {"Keep this writing."}, "socialPost": {canonical}, test.provider.Field: {legacy}, "componentOrder": {componentJSON([]string{test.provider.Kind, "social-post"})}}
+				t.Run(test.name, func(t *testing.T) {
+					canonical := writing.JSON(components.SocialPost{URL: "https://www.threads.com/@example/post/C1234567890", Description: "Replacement context."})
+					legacy := writing.JSON(components.SocialPost{URL: test.url, Description: "Original context."})
+					slug := "social-choices-" + test.kind
+					fields := url.Values{"title": {"Keep both inputs"}, "slug": {slug}, "content": {"Keep this writing."}, "socialPost": {canonical}, test.field: {legacy}, "componentOrder": {writing.JSON([]string{test.kind, "social-post"})}}
 					status := http.StatusSeeOther
 					if hx {
 						status = http.StatusOK
@@ -356,13 +251,81 @@ func TestSocialPostChoicesCoexist(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					_, components, err := splitPostComponents(saved.Markdown)
-					if err != nil || !slices.Equal(components.Order(), []string{test.provider.Kind, "social-post"}) ||
-						components.Components[0].Content.EditorSource() != legacy || components.Components[1].Content.EditorSource() != canonical {
+					_, doc, err := components.Split(saved.Markdown)
+					if err != nil || !slices.Equal(doc.Order(), []string{test.kind, "social-post"}) ||
+						doc.Components[0].Content.EditorSource() != legacy || doc.Components[1].Content.EditorSource() != canonical {
 						t.Fatal("both original and unified instances must save intact", saved, err)
 					}
 				})
 			}
 		})
 	}
+}
+
+func TestSocialPostPreview(t *testing.T) {
+	for _, hx := range []bool{false, true} {
+		h := registeredBrowserHarness(t)
+		input := components.SocialPost{URL: "https://x.com/user/status/123", Description: "Context <script> & text", ImageID: strings.Repeat("b", 64) + ".png"}
+		fields := url.Values{"socialPost": {writing.JSON(input)}}
+		signedOut := h.request("POST", "/post/social-preview", fields, hx)
+		if hx {
+			requireStatus(t, signedOut, http.StatusUnauthorized)
+			if !strings.Contains(signedOut.Body.String(), `data-social-post-preview-feedback`) ||
+				!strings.Contains(signedOut.Body.String(), `data-editor-feedback-sign-in href="/login" target="_blank"`) ||
+				signedOut.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("signed-out preview must offer sign-in without replacing the draft", signedOut.Body.String())
+			}
+		} else {
+			requireStatus(t, signedOut, http.StatusForbidden)
+		}
+		h.login(t)
+		cases := append(socialPostCases(), additionalSocialPostCases()...)
+		cases = append(cases, socialPostCase{url: input.URL})
+		for _, sample := range cases {
+			input.URL = sample.url
+			fields.Set("socialPost", writing.JSON(input))
+			response := h.request("POST", "/post/social-preview", fields, hx)
+			requireStatus(t, response, http.StatusOK)
+			source, err := components.Join("", components.Input{"socialPost": writing.JSON(input), "componentOrder": `["social-post"]`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			published, err := components.Render(source)
+			if err != nil || response.Body.String() != string(published) {
+				t.Fatal("the editor must use the published renderer", response.Body.String(), err)
+			}
+			if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Content-Type") != "text/html; charset=utf-8" || strings.Contains(response.Body.String(), "<script>") {
+				t.Fatal("preview output must remain safe and private", response.Header(), response.Body.String())
+			}
+		}
+		posts, err := h.blog.posts.ListMetadata(t.Context())
+		if err != nil || len(posts) != 0 {
+			t.Fatal("previewing must not create a post", posts, err)
+		}
+		for _, invalid := range []string{"", "null", "{}", `{"url":"javascript:alert(1)"}`, `{"url":"https://example.test/post/123"}`, `{"url":"https://localhost/@user/123"}`, `{"url":"https://x.com/user/status/123","imageID":"../../private"}`} {
+			fields.Set("socialPost", invalid)
+			requireStatus(t, h.request("POST", "/post/social-preview", fields, hx), http.StatusUnprocessableEntity)
+		}
+		fields.Set("socialPost", strings.Repeat("x", 8*1024+1))
+		requireStatus(t, h.request("POST", "/post/social-preview", fields, hx), http.StatusRequestEntityTooLarge)
+		fields.Set("socialPost", strings.Repeat("x", 32*1024))
+		requireStatus(t, h.request("POST", "/post/social-preview", fields, hx), http.StatusRequestEntityTooLarge)
+		fields.Set("socialPost", writing.JSON(input))
+		request := httptest.NewRequest("POST", "https://blog.example/post/social-preview", strings.NewReader(fields.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", "https://attacker.test")
+		for _, cookie := range h.cookies {
+			request.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		h.app.Handler.ServeHTTP(response, request)
+		requireStatus(t, response, http.StatusForbidden)
+	}
+}
+
+func TestPosterSocialPostPreview(t *testing.T) {
+	h := posterUploadBrowserHarness(t)
+	h.login(t)
+	fields := url.Values{"socialPost": {`{"url":"https://x.com/user/status/123"}`}}
+	requireStatus(t, h.request("POST", "/post/social-preview", fields, false), http.StatusOK)
 }

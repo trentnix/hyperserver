@@ -2,7 +2,7 @@
 
 Run commands from the repository root with the Go version in [go.mod](../go.mod). SQLite and race tests require CGO and a C compiler.
 
-Unit tests live beside the code. Framework HTTP integration tests use public APIs in [internal/test/web](../internal/test/web). Blog tests live in [modules/blog](../modules/blog).
+Unit tests live beside the code. Framework HTTP integration tests use public APIs in [internal/test/web](../internal/test/web). Run `go test ./modules/blog/...` to include the [blog](../modules/blog) and its internal packages.
 
 Run:
 
@@ -58,7 +58,7 @@ The blog's keyboard accessibility and component placement checks also run in Chr
 HS_TEST_CHROMIUM=google-chrome go test -count=1 ./modules/blog -run '^TestBrowser(Accessibility|ComponentPlacement)$'
 ```
 
-Blog scenarios use isolated data, not the running blog. Define new scenarios near the feature under test. [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) owns browser startup, reporting, and cleanup.
+Blog scenarios use isolated data. Group scenarios by workflow in `browser_*_test.go`, such as [reading](../modules/blog/browser_reading_test.go) and [editing](../modules/blog/browser_editor_test.go). [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) owns browser startup, reporting, and cleanup.
 
 The [browser dependency check](../.github/workflows/browser-dependencies.yml) flags version differences without updating assets. See the [library inventory](../modules/blog/static/lib/README.md).
 

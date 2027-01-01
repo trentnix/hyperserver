@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 )
 
 // mediaReferenceRepository includes private content and history. Without IDs,
@@ -38,12 +40,12 @@ type mediaRevision struct {
 // referencedMediaID conservatively retains matching uploads even for absolute URLs
 // on an old host. Cleanup must not mistake a domain change for an unused image.
 func referencedMediaID(reference string) string {
-	u, err := url.Parse(mediaReferenceURL(reference, "/"))
+	u, err := url.Parse(media.ReferenceURL(reference, "/"))
 	if err != nil {
 		return ""
 	}
 	id := path.Base(u.Path)
-	if !(u.Path == "/images/"+id && validImageID(id) || u.Path == "/files/"+id && validDownloadID(id)) {
+	if !(u.Path == "/images/"+id && media.ValidImageID(id) || u.Path == "/files/"+id && media.ValidDownloadID(id)) {
 		return ""
 	}
 	return id

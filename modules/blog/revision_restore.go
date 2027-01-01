@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
@@ -34,7 +35,7 @@ func (m *module) restoreRevision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = m.restoreRevisionContent(r.Context(), kind, id, version, selected)
-	var invalid contentError
+	var invalid writing.Error
 	switch {
 	case errors.Is(err, errAccessDenied):
 		m.app.ContentManager.HandleError(w, r, err.Error(), nil, http.StatusForbidden)

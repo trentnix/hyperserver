@@ -4,35 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-// contentError describes a writing error the author can correct.
-type contentError string
-
-// Error returns the author-facing validation message.
-func (e contentError) Error() string { return string(e) }
-
-// writingFieldError associates a writing failure with its editable field.
-type writingFieldError struct {
-	error
-	field string
-}
-
-func (e writingFieldError) Unwrap() error { return e.error }
-
-func validationFields(err error) []string {
-	var invalid writingFieldError
-	if errors.As(err, &invalid) {
-		if component, _, ok := strings.Cut(invalid.field, "."); ok {
-			return []string{component, invalid.field}
-		}
-		return []string{invalid.field}
-	}
-	return nil
-}
+const slugConflictMessage = "This URL slug is already in use. Choose a different one, or leave it blank to generate one from the title."
 
 // writePost authorizes the actor before validating and saving writing.
 func (m *module) writePost(ctx context.Context, p Post) (Post, error) {
@@ -85,14 +63,14 @@ func (m *module) persistPostWithSeries(ctx context.Context, p Post, update *seri
 	var err error
 	p.Tags, err = normalizeTags(p.Tags)
 	if err != nil {
-		return p, writingFieldError{err, "tags"}
+		return p, writing.At(err, "tags")
 	}
 	generated := p.Slug == ""
 	if generated {
-		p.Slug = slugFromTitle(p.Title)
+		p.Slug = writing.SlugFromTitle(p.Title)
 	}
 	if field, message := validatePostField(p); message != "" {
-		return p, writingFieldError{contentError(message), field}
+		return p, writing.At(writing.Error(message), field)
 	}
 	if p.ID != "" && p.Version < 1 {
 		return p, errEditConflict
@@ -115,7 +93,7 @@ func (m *module) persistPostWithSeries(ctx context.Context, p Post, update *seri
 			saved, err = m.posts.SaveWithSeries(ctx, p, refs, update)
 		}
 		if generated && errors.Is(err, errSlugTaken) {
-			p.Slug = numberedSlug(base, suffix)
+			p.Slug = writing.NumberedSlug(base, suffix)
 			continue
 		}
 		if err == nil {
@@ -143,14 +121,14 @@ func (m *module) persistPageRevision(ctx context.Context, p Page, revisionID int
 	var err error
 	p.Tags, err = normalizeTags(p.Tags)
 	if err != nil {
-		return p, writingFieldError{err, "tags"}
+		return p, writing.At(err, "tags")
 	}
 	generated := p.Slug == ""
 	if generated {
-		p.Slug = slugFromTitle(p.Title)
+		p.Slug = writing.SlugFromTitle(p.Title)
 	}
 	if field, message := validatePageField(p); message != "" {
-		return p, writingFieldError{contentError(message), field}
+		return p, writing.At(writing.Error(message), field)
 	}
 	if p.ID != "" && p.Version < 1 {
 		return p, errEditConflict
@@ -168,7 +146,7 @@ func (m *module) persistPageRevision(ctx context.Context, p Page, revisionID int
 		}
 		saved, err := m.pageStore.SavePage(ctx, p, refs)
 		if generated && errors.Is(err, errPageSlugTaken) {
-			p.Slug = numberedSlug(base, suffix)
+			p.Slug = writing.NumberedSlug(base, suffix)
 			continue
 		}
 		if err == nil && saved.Version != p.Version {
@@ -188,26 +166,26 @@ func (m *module) writingMedia(ctx context.Context, source, path, preview string)
 	if preview != "" {
 		image, err := m.images.Open(ctx, preview)
 		if errors.Is(err, errNotFound) {
-			return nil, writingFieldError{errMissingMedia, "previewImage"}
+			return nil, writing.At(errMissingMedia, "previewImage")
 		}
 		if err != nil {
 			return nil, err
 		}
 		image.Content.Close()
 	}
-	_, components, err := splitPostComponents(source)
+	_, doc, err := components.Split(source)
 	if err != nil {
-		return nil, writingFieldError{err, "content"}
+		return nil, writing.At(err, "content")
 	}
-	for _, component := range components.Components {
-		field := postComponentCatalog.field(component)
+	for _, component := range doc.Components {
+		field := components.Default().Field(component)
 		for _, entry := range component.Content.Media() {
 			if entry.Bytes == nil {
 				continue
 			}
 			file, err := m.downloads.Open(ctx, entry.ID)
 			if errors.Is(err, errNotFound) {
-				return nil, writingFieldError{errMissingMedia, field}
+				return nil, writing.At(errMissingMedia, field)
 			}
 			if err != nil {
 				return nil, err
@@ -218,16 +196,16 @@ func (m *module) writingMedia(ctx context.Context, source, path, preview string)
 				return nil, err
 			}
 			if info.Size() != *entry.Bytes {
-				return nil, writingFieldError{contentError("The file details are out of date. Remove the file and choose it again."), field}
+				return nil, writing.At(writing.Error("The file details are out of date. Remove the file and choose it again."), field)
 			}
 		}
 	}
-	refs, err := contentMediaReferences(source, path, preview)
+	refs, err := components.MediaReferences(source, path, preview)
 	if err != nil {
 		return nil, err
 	}
 	if err := m.checkMediaReferences(ctx, refs); err != nil {
-		return nil, writingFieldError{err, "content"}
+		return nil, writing.At(err, "content")
 	}
 	if account := user.GetUserFromContext(ctx); account != nil {
 		permission, err := m.access.Role(ctx, account)
@@ -251,7 +229,7 @@ func (m *module) writingMedia(ctx context.Context, source, path, preview string)
 					return nil, err
 				}
 				if !allowed {
-					return nil, writingFieldError{contentError("Choose media you uploaded, already used in your posts, or in public content."), "content"}
+					return nil, writing.At(writing.Error("Choose media you uploaded, already used in your posts, or in public content."), "content")
 				}
 			}
 		}

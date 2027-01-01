@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -24,7 +25,7 @@ func (m *module) writeSeries(ctx context.Context, value Series, ids []string) (*
 		return nil, err
 	}
 	if value.ID == "" && len(ids) == 0 {
-		return nil, contentError("Choose at least one post for a new series.")
+		return nil, writing.Error("Choose at least one post for a new series.")
 	}
 	store := m.series.(*sqliteRepository)
 	tx, err := store.db.BeginTx(ctx, nil)
@@ -254,7 +255,7 @@ func TestSeriesHTTPAndScheduling(t *testing.T) {
 			}
 			path := "/post/series/" + first.ID
 			requireStatus(t, h.request("GET", path+"?collection=new", nil, hx), http.StatusOK)
-			content := componentJSON(seriesContent{Title: "Shared series", Posts: []string{first.ID, second.ID}})
+			content := writing.JSON(seriesContent{Title: "Shared series", Posts: []string{first.ID, second.ID}})
 			fields := postFields(first, true)
 			fields.Set("seriesID", "new")
 			fields.Set("seriesVersion", "0")
@@ -404,7 +405,7 @@ func TestSeriesCapacityAndPrivateMetadata(t *testing.T) {
 	fields.Set("title", "Rejected post edit")
 	fields.Set("seriesID", value.ID)
 	fields.Set("seriesVersion", "1")
-	fields.Set("series", componentJSON(seriesContent{Title: "Forged", Posts: []string{own.ID}}))
+	fields.Set("series", writing.JSON(seriesContent{Title: "Forged", Posts: []string{own.ID}}))
 	w = h.request("POST", "/post/"+own.ID, fields, true)
 	requireStatus(t, w, http.StatusForbidden)
 	if stored, err := h.blog.posts.GetByID(t.Context(), own.ID, true); err != nil || !reflect.DeepEqual(stored, own) {
@@ -450,7 +451,7 @@ func TestSeriesJoinAndLeave(t *testing.T) {
 		fields := postFields(second, true)
 		fields.Set("seriesID", value.ID)
 		fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
-		fields.Set("series", componentJSON(seriesContent{Title: value.Title, Posts: ids}))
+		fields.Set("series", writing.JSON(seriesContent{Title: value.Title, Posts: ids}))
 		requireStatus(t, h.request("POST", "/post/"+second.ID, fields, true), http.StatusOK)
 		value, err = h.blog.series.SeriesForPost(t.Context(), second.ID, false)
 		if err != nil || (value == nil) != (len(ids) == 0) {
@@ -484,7 +485,7 @@ func TestSeriesLeaveDiscardsSeriesEdits(t *testing.T) {
 			fields := postFields(first, true)
 			fields.Set("seriesID", value.ID)
 			fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
-			fields.Set("series", componentJSON(staged))
+			fields.Set("series", writing.JSON(staged))
 			fields.Set("seriesRemovalIndex", "0")
 			fields.Set("title", "")
 			w := h.request("POST", "/post/"+first.ID, fields, false)
@@ -634,7 +635,7 @@ func TestRemovedSeriesConflictRetainsPostEdits(t *testing.T) {
 			fields.Set("title", "Retained post edit")
 			fields.Set("seriesID", value.ID)
 			fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
-			fields.Set("series", componentJSON(seriesContent{Title: "Retained series edit", Posts: []string{post.ID}}))
+			fields.Set("series", writing.JSON(seriesContent{Title: "Retained series edit", Posts: []string{post.ID}}))
 			w := h.request("POST", "/post/"+post.ID, fields, hx)
 			requireStatus(t, w, http.StatusConflict)
 			if !strings.Contains(w.Body.String(), "Neither the post nor the series was saved") || !hx && (!strings.Contains(w.Body.String(), "Retained post edit") || !strings.Contains(w.Body.String(), "Retained series edit")) {
@@ -669,7 +670,7 @@ func TestUnchangedSeriesLeavesSharedDataAlone(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					source := componentJSON(seriesSelection(value))
+					source := writing.JSON(seriesSelection(value))
 					fields.Set("seriesID", value.ID)
 					fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
 					fields.Set("seriesBaseline", seriesBaseline(value.ID, source))
@@ -736,8 +737,8 @@ func TestEditedSeriesStillChecksConcurrentChanges(t *testing.T) {
 			fields.Set("title", "My writing edit")
 			fields.Set("seriesID", value.ID)
 			fields.Set("seriesVersion", strconv.FormatInt(value.Version, 10))
-			fields.Set("seriesBaseline", seriesBaseline(value.ID, componentJSON(seriesSelection(value))))
-			fields.Set("series", componentJSON(seriesContent{Title: "My series edit", Posts: []string{post.ID}}))
+			fields.Set("seriesBaseline", seriesBaseline(value.ID, writing.JSON(seriesSelection(value))))
+			fields.Set("series", writing.JSON(seriesContent{Title: "My series edit", Posts: []string{post.ID}}))
 			value.Title = "Another editor's series edit"
 			if _, err := h.blog.writeSeries(ctx, *value, []string{post.ID}); err != nil {
 				t.Fatal(err)

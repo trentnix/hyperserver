@@ -3,155 +3,24 @@ package blog
 import (
 	"encoding/json"
 	"html"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/linkpreview"
 )
 
-func videoJSON(t *testing.T, video postVideo) string {
+func videoJSON(t *testing.T, video components.Video) string {
 	t.Helper()
 	data, err := json.Marshal(video)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-func TestVideoURLs(t *testing.T) {
-	for _, tc := range []struct {
-		url, provider, id, hash string
-		start                   int
-	}{
-		{"https://www.youtube.com/watch?v=M7lc1UVf-VE", "YouTube", "M7lc1UVf-VE", "", 0},
-		{"https://youtu.be/M7lc1UVf-VE?si=tracking&t=1m30s", "YouTube", "M7lc1UVf-VE", "", 90},
-		{"HTTP://m.youtube.com/shorts/M7lc1UVf-VE", "YouTube", "M7lc1UVf-VE", "", 0},
-		{"https://youtube.com/live/M7lc1UVf-VE", "YouTube", "M7lc1UVf-VE", "", 0},
-		{"https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?start=90&autoplay=0", "YouTube", "M7lc1UVf-VE", "", 90},
-		{"https://vimeo.com/76979871", "Vimeo", "76979871", "", 0},
-		{"https://www.vimeo.com/123456789/5e2d1c1e6d#t=1m30s", "Vimeo", "123456789", "5e2d1c1e6d", 90},
-		{"https://player.vimeo.com/video/123456789?h=5e2d1c1e6d#t=90s", "Vimeo", "123456789", "5e2d1c1e6d", 90},
-	} {
-		t.Run(tc.url, func(t *testing.T) {
-			source, err := videoURL(tc.url)
-			if err != nil || source.Provider != tc.provider || source.ID != tc.id || source.Hash != tc.hash || source.Start != tc.start {
-				t.Fatal("incorrect provider or video details", source, err)
-			}
-			for _, normalized := range []string{source.viewingURL(), source.embedURL()} {
-				roundTrip, err := videoURL(normalized)
-				if err != nil || roundTrip != source {
-					t.Fatal("canonical URLs must preserve the video and unlisted hash", normalized, roundTrip, err)
-				}
-			}
-			if strings.Contains(source.embedURL(), "tracking") || strings.Contains(source.viewingURL(), "tracking") {
-				t.Fatal("tracking parameters reached the player")
-			}
-		})
-	}
-	for _, raw := range []string{
-		"javascript:alert(1)", "https://youtube.com.attacker.test/watch?v=M7lc1UVf-VE", "https://attacker.test/youtube.com/M7lc1UVf-VE",
-		"https://user@youtube.com/watch?v=M7lc1UVf-VE", "https://youtube.com:8443/watch?v=M7lc1UVf-VE", "https://youtube.com/playlist?list=bad",
-		"https://youtube.com/watch?v=short", "https://youtube.com/watch?v=M7lc1UVf-VE&v=differentID", "https://youtu.be/M7lc1UVf-VE/extra",
-		"https://youtube.com/embed/%4D7lc1UVf-VE", "https://youtu.be/M7lc1UVf-VE?t=-1", "https://youtu.be/M7lc1UVf-VE?t=0.5s",
-		"https://youtu.be/M7lc1UVf-VE?t=9999999999999999999999", "https://youtu.be/M7lc1UVf-VE?t=1000h", "https://vimeo.com/not-a-video",
-		"https://vimeo.com/0", "https://vimeo.com/123/invalid-hash", "https://player.vimeo.com/video/123?h=one&h=two",
-		"https://vimeo.com/123/one?h=two", "https://player.vimeo.com/123", "https://vimeo.com/123/one/extra",
-		"https://x.com/user/status/123", "https://www.youtube.com\\@attacker.test/watch?v=M7lc1UVf-VE",
-	} {
-		if _, err := videoURL(raw); err == nil {
-			t.Errorf("accepted unsupported video URL %q", raw)
-		}
-	}
-}
-
-func TestVideoComponent(t *testing.T) {
-	video := postVideo{URL: "https://vimeo.com/76979871#t=1m30s", Title: `A <script>title</script>`, Caption: "A caption with <markup> & quotes.\nAnother line."}
-	link := postLink{URL: "https://example.test/article", Title: "Related link"}
-	source, err := joinPostComponents("Body", componentInput{"video": videoJSON(t, video), "link": linkSource(t, link), "componentOrder": `["video","link-preview"]`})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, components, err := splitPostComponents(source)
-	if err != nil || body != "Body" || components.Video() == nil || *components.Video() != video || components.Order()[0] != "video" {
-		t.Fatal("video did not round trip", components, err)
-	}
-	if got := newComponentEditorForm(source, nil).fields["video"]; got != videoJSON(t, video) {
-		t.Fatal("editor lost saved video details", got)
-	}
-	rendered, err := markdown(source)
-	if err != nil || strings.Contains(string(rendered), "<script>") || !strings.Contains(string(rendered), "<iframe") || !strings.Contains(string(rendered), html.EscapeString(video.Title)) || !strings.Contains(string(rendered), html.EscapeString(video.Caption)) || strings.Index(string(rendered), `class="video-component"`) > strings.Index(string(rendered), `class="link-preview"`) {
-		t.Fatal("unsafe or incorrect video rendering", rendered, err)
-	}
-	if !strings.Contains(string(rendered), `src="https://player.vimeo.com/video/76979871?autoplay=0&amp;dnt=1#t=90s"`) || strings.Contains(string(rendered), `href="https://vimeo.com/`) {
-		t.Fatal("the player must use a normalized URL without a redundant viewing link", rendered)
-	}
-	for _, want := range []string{`loading="lazy"`, `referrerpolicy="strict-origin"`, `allow="encrypted-media; fullscreen; picture-in-picture"`} {
-		if !strings.Contains(string(rendered), want) {
-			t.Fatal("player preview is missing its loading, referrer, or fullscreen settings", want)
-		}
-	}
-	if strings.Contains(string(rendered), "allowfullscreen") {
-		t.Fatal("fullscreen permission must not be declared twice", rendered)
-	}
-	if strings.Contains(string(rendered), "autoplay=1") || strings.Contains(string(rendered), "<button") {
-		t.Fatal("the provider preview must appear without an extra play button or autoplay", rendered)
-	}
-	refs, err := contentMediaReferences(source, "/post/s/video", "")
-	if err != nil || len(refs) != 0 {
-		t.Fatal("remote videos must not invent local file references", refs, err)
-	}
-	feed, err := markdownAt(source, &url.URL{Scheme: "https", Host: "blog.example", Path: "/post/s/video"})
-	if err != nil || !strings.Contains(string(feed), "Open on Vimeo") || !strings.Contains(string(feed), "Another line.") || strings.Contains(string(feed), "<iframe") {
-		t.Fatal("feeds need a useful title, link, and caption without a player", feed, err)
-	}
-	search := searchableWriting(source)
-	if !strings.Contains(search, video.Title) || !strings.Contains(search, video.Caption) || strings.Contains(search, "76979871") || strings.Contains(search, `"video"`) {
-		t.Fatal("search must index video text instead of serialized data", search)
-	}
-	for _, raw := range []string{`null`, `{"url":"","title":"Video"}`, `{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video","iframe":"bad"}`, `{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"} {}`} {
-		if _, err := joinPostComponents("Body", componentInput{"video": raw}); err == nil {
-			t.Fatal("invalid video accepted", raw)
-		}
-	}
-	for _, raw := range []string{
-		`{"version":2,"components":[{"type":"video"}]}`,
-		`{"version":2,"components":[{"type":"link-preview","link":{"url":"https://example.test/","title":"Link"},"video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}}]}`,
-		`{"version":2,"components":[{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}},{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}}]}`,
-	} {
-		if _, err := parseComponents(raw); err == nil {
-			t.Fatal("mixed or repeated components accepted", raw)
-		}
-	}
-}
-
-func TestVideoOptionalTitle(t *testing.T) {
-	for _, video := range []postVideo{
-		{URL: "https://youtu.be/M7lc1UVf-VE"},
-		{URL: "https://vimeo.com/76979871", Title: " \t\n"},
-	} {
-		source, err := joinPostComponents("", componentInput{"video": videoJSON(t, video)})
-		if err != nil {
-			t.Fatal("a video URL must be sufficient without a title or caption", err)
-		}
-		_, components, err := splitPostComponents(source)
-		if err != nil || components.Video() == nil || *components.Video() != video {
-			t.Fatal("an untitled video must round trip without adding a stored title", components, err)
-		}
-		provider, _ := videoURL(video.URL)
-		rendered, err := markdown(source)
-		if err != nil || strings.Contains(string(rendered), "<h3") || !strings.Contains(string(rendered), `title="`+provider.Provider+` video"`) || strings.Contains(string(rendered), "<a ") {
-			t.Fatal("an untitled player needs an accessibility label without an empty heading", rendered, err)
-		}
-		feed, err := markdownAt(source, &url.URL{Scheme: "https", Host: "blog.example"})
-		if err != nil || !strings.Contains(string(feed), "Open on "+provider.Provider) || strings.Contains(string(feed), "<iframe") {
-			t.Fatal("an untitled video needs a usable feed link", feed, err)
-		}
-	}
-	for _, title := range []string{strings.Repeat("a", 241), string([]byte{0xff})} {
-		if err := validateVideo(&postVideo{URL: "https://youtu.be/M7lc1UVf-VE", Title: title}); err == nil {
-			t.Fatal("optional titles must still satisfy length and encoding limits")
-		}
-	}
 }
 
 func TestVideoFormsAndHistory(t *testing.T) {
@@ -161,7 +30,7 @@ func TestVideoFormsAndHistory(t *testing.T) {
 			h.register(t)
 			h.verify(t)
 			h.login(t)
-			video := postVideo{URL: "https://youtu.be/M7lc1UVf-VE", Caption: "A saved caption"}
+			video := components.Video{URL: "https://youtu.be/M7lc1UVf-VE", Caption: "A saved caption"}
 			fields := url.Values{"title": {""}, "slug": {"video-review"}, "video": {videoJSON(t, video)}, "componentOrder": {`["video"]`}}
 			response := h.request("POST", "/post", fields, hx)
 			requireStatus(t, response, http.StatusUnprocessableEntity)
@@ -213,7 +82,7 @@ func TestVideoPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	poster := registeredPoster(t, h)
-	fields := url.Values{"title": {"Poster video"}, "video": {videoJSON(t, postVideo{URL: "https://vimeo.com/76979871", Title: "Video"})}}
+	fields := url.Values{"title": {"Poster video"}, "video": {videoJSON(t, components.Video{URL: "https://vimeo.com/76979871", Title: "Video"})}}
 	requireStatus(t, h.request("POST", "/post", fields, false), http.StatusSeeOther)
 	post, err := h.blog.posts.GetBySlug(t.Context(), "poster-video", true)
 	if err != nil || post.AuthorID != poster.ID {
@@ -222,4 +91,123 @@ func TestVideoPermissions(t *testing.T) {
 	// Video components use the same post authorization boundary as other content.
 	fields.Set("version", "1")
 	requireStatus(t, h.request("POST", "/post/"+other.ID, fields, false), http.StatusForbidden)
+}
+
+func installVideoFixture(t *testing.T, m *module) {
+	t.Helper()
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			t.Error("video requests must not forward credentials")
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		switch r.URL.Path {
+		case "/watch":
+			switch r.URL.Query().Get("v") {
+			case "ccccccccccc":
+				http.NotFound(w, r)
+			case "bbbbbbbbbbb":
+				http.Redirect(w, r, "https://blocked.test/private", http.StatusFound)
+			case "ddddddddddd":
+				io.WriteString(w, `<head><title>Title only</title></head>`)
+			case "eeeeeeeeeee":
+				io.WriteString(w, `<head></head><body>No metadata</body>`)
+			case "fffffffffff":
+				io.WriteString(w, `<head><meta property="og:title" content="`+strings.Repeat("x", linkpreview.MaxHTML)+`"></head>`)
+			case "ggggggggggg":
+				http.Redirect(w, r, "https://www.youtube.com/watch?v=M7lc1UVf-VE", http.StatusFound)
+			case "hhhhhhhhhhh":
+				io.WriteString(w, `<head><meta property="og:title" content="&quot;&lt;script&gt; &amp; title"><meta property="og:description" content="&lt;b&gt;Caption &amp; text&lt;/b&gt;"></head>`)
+			default:
+				io.WriteString(w, `<head><meta property="og:title" content="Source video title"><meta property="og:description" content="Source video description."><meta property="og:image" content="https://blocked.test/unused.png"></head><body>`)
+				io.WriteString(w, strings.Repeat("x", 2*linkpreview.MaxHTML))
+			}
+		case "/123456789/5e2d1c1e6d":
+			io.WriteString(w, `<head><meta property="og:title" content="Source Vimeo title"><meta name="description" content="Source Vimeo description."></head>`)
+		default:
+			t.Errorf("unexpected video metadata request: %s", r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	m.linkClient = previewTestClient(t, server)
+}
+
+func TestVideoDetailsFragment(t *testing.T) {
+	h := newHarness(t)
+	installVideoFixture(t, h.blog)
+	const path = "/post/video-details"
+	fields := url.Values{"url": {"https://youtu.be/hhhhhhhhhhh"}}
+	check := func(status int, want ...string) {
+		t.Helper()
+		w := h.request(http.MethodPost, path, fields, true)
+		requireStatus(t, w, status)
+		body := w.Body.String()
+		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") ||
+			w.Header().Get("HX-Redirect") != "" || !strings.HasPrefix(body, "<div data-video-details-result data-metadata-result") {
+			t.Fatalf("expected an uncached editor fragment, got %v: %s", w.Header(), body)
+		}
+		for _, fragment := range want {
+			if !strings.Contains(body, fragment) {
+				t.Fatalf("missing %q in %s", fragment, body)
+			}
+		}
+		if strings.Contains(body, "<script>") || status != http.StatusOK &&
+			(!strings.Contains(body, `class="form-error" role="alert"`) || strings.Contains(body, "data-metadata-values")) {
+			t.Fatalf("unexpected video details in response: %s", body)
+		}
+	}
+	check(http.StatusUnauthorized, `href="/login" target="_blank"`, "Sign in again")
+	h.register(t)
+	h.login(t)
+	check(http.StatusForbidden, `href="/auth/request/verify" target="_blank"`)
+	h.verify(t)
+	check(http.StatusOK, `data-title="&#34;&lt;script&gt; &amp; title"`, `data-description="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`,
+		`data-video-details-values data-caption="&lt;b&gt;Caption &amp; text&lt;/b&gt;"`, "Video details fetched.")
+	fields.Set("url", "https://youtu.be/ddddddddddd")
+	check(http.StatusOK, `data-title="Title only"`, `data-description=""`, "No description was available.")
+	fields.Set("url", "https://example.test/video")
+	check(http.StatusUnprocessableEntity, "Enter a YouTube or Vimeo video URL.")
+}
+
+func TestVideoFetchDetails(t *testing.T) {
+	h := newHarness(t)
+	installVideoFixture(t, h.blog)
+	fields := url.Values{"url": {"https://youtu.be/M7lc1UVf-VE?t=90"}}
+	requireStatus(t, h.request("POST", "/post/video-details", fields, false), http.StatusUnauthorized)
+	h.register(t)
+	h.verify(t)
+	h.login(t)
+	r := httptest.NewRequest("POST", "https://blog.example/post/video-details", strings.NewReader(fields.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "https://attacker.test")
+	for _, cookie := range h.cookies {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.app.Handler.ServeHTTP(w, r)
+	requireStatus(t, w, http.StatusForbidden)
+	for _, tc := range []struct{ url, title, caption string }{
+		{"https://youtu.be/M7lc1UVf-VE?t=90", "Source video title", "Source video description."},
+		{"https://www.youtube-nocookie.com/embed/M7lc1UVf-VE", "Source video title", "Source video description."},
+		{"https://player.vimeo.com/video/123456789?h=5e2d1c1e6d#t=45s", "Source Vimeo title", "Source Vimeo description."},
+		{"https://youtu.be/ddddddddddd", "Title only", ""},
+	} {
+		fields.Set("url", tc.url)
+		response := h.request("POST", "/post/video-details", fields, false)
+		requireStatus(t, response, http.StatusOK)
+		var result struct {
+			Video   components.Video
+			Warning string
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Video != (components.Video{URL: tc.url, Title: tc.title, Caption: tc.caption}) || (result.Warning != "") != (tc.caption == "") {
+			t.Fatal("video details must preserve the URL, copy available text, and report a missing description", response.Body.String(), err)
+		}
+	}
+	for _, raw := range []string{"https://attacker.test/video", "https://youtu.be/ccccccccccc", "https://youtu.be/bbbbbbbbbbb", "https://youtu.be/eeeeeeeeeee", "https://youtu.be/fffffffffff", "https://youtu.be/ggggggggggg"} {
+		fields.Set("url", raw)
+		requireStatus(t, h.request("POST", "/post/video-details", fields, false), http.StatusUnprocessableEntity)
+	}
+	// Video and link fetches share the same per-author budget.
+	requireStatus(t, h.request("POST", "/post/link-preview", fields, false), http.StatusTooManyRequests)
 }

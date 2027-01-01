@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 func TestRevisionEquivalentTags(t *testing.T) {
@@ -47,10 +50,10 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	links := []string{relatedPagePrefix + targetPage.ID, target.ID}
+	links := []string{components.RelatedPagePrefix + targetPage.ID, target.ID}
 	fields := pageFields("related-history-review", true)
 	fields.Set("componentOrder", `["related-posts"]`)
-	savedRelated := componentJSON(postRelated{Links: links})
+	savedRelated := writing.JSON(components.Related{Links: links})
 	fields.Set("related", savedRelated)
 	requireStatus(t, h.request(http.MethodPost, "/pages", fields, false), http.StatusSeeOther)
 	page, err := h.blog.pageStore.GetPageBySlug(ctx, fields.Get("slug"), true)
@@ -81,7 +84,7 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 	}
 	setVersion()
 	requireStatus(t, h.request(http.MethodPost, editor, fields, true), http.StatusUnprocessableEntity)
-	fields.Set("related", componentJSON(postRelated{Links: append(links, strings.Repeat("A", 26))}))
+	fields.Set("related", writing.JSON(components.Related{Links: append(links, strings.Repeat("A", 26))}))
 	requireStatus(t, h.request(http.MethodPost, editor+query, fields, true), http.StatusUnprocessableEntity)
 	fields.Set("related", savedRelated)
 	restore := "/history/page/" + page.ID + "/restore" + query
@@ -90,7 +93,7 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 	setVersion()
 	requireStatus(t, h.request(http.MethodPost, editor+query, fields, true), http.StatusOK)
 	current, err := h.blog.pageStore.GetPageByID(ctx, page.ID, true)
-	if ids := relatedReferences(current.Markdown); err != nil || !reflect.DeepEqual(ids, links) {
+	if ids := components.RelatedReferences(current.Markdown); err != nil || !reflect.DeepEqual(ids, links) {
 		t.Fatalf("historical reference was not retained: %v, %v", ids, err)
 	}
 	reader := h.request(http.MethodGet, page.URL(), nil, false)
@@ -107,7 +110,7 @@ func TestRestoreSavedRelatedReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields.Set("related", componentJSON(postRelated{Posts: []string{available.ID}}))
+	fields.Set("related", writing.JSON(components.Related{Posts: []string{available.ID}}))
 	fields.Set("content", "Writing saved after the original revision was deleted.")
 	setVersion()
 	requireStatus(t, h.request(http.MethodPost, editor+query, fields, false), http.StatusSeeOther)

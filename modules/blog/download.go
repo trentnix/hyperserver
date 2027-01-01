@@ -11,27 +11,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-func mediaURL(id string) string {
-	if validDownloadID(id) {
-		return "/files/" + id
-	}
-	return "/images/" + id
-}
-
 // imageFiles keeps file attachments out of every existing image chooser.
 func (m *module) imageFiles(ctx context.Context) ([]mediaFile, error) {
 	files, err := m.media.List(ctx)
-	return slices.DeleteFunc(files, func(f mediaFile) bool { return !validImageID(f.ID) }), err
+	return slices.DeleteFunc(files, func(f mediaFile) bool { return !media.ValidImageID(f.ID) }), err
 }
 
 // openMedia gives reference validation and cleanup one closeable representation.
 func (m *module) openMedia(ctx context.Context, id string) (storedMedia, error) {
-	if !validDownloadID(id) {
+	if !media.ValidDownloadID(id) {
 		return m.images.Open(ctx, id)
 	}
 	file, err := m.downloads.Open(ctx, id)
@@ -43,7 +39,7 @@ func (m *module) openMedia(ctx context.Context, id string) (storedMedia, error) 
 		file.Close()
 		return storedMedia{}, err
 	}
-	return storedMedia{Content: file, MediaType: downloadType(id), Modified: info.ModTime(), Digest: id[:64]}, nil
+	return storedMedia{Content: file, MediaType: media.DownloadType(id), Modified: info.ModTime(), Digest: id[:64]}, nil
 }
 
 // download authorizes before evaluating ranges or cache validators. A saved
@@ -52,7 +48,7 @@ func (m *module) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	preview := r.URL.Query().Get("preview") == "1"
-	if !validDownloadID(id) || preview && downloadType(id) != "application/pdf" && downloadType(id) != "audio/mpeg" {
+	if !media.ValidDownloadID(id) || preview && media.DownloadType(id) != "application/pdf" && media.DownloadType(id) != "audio/mpeg" {
 		m.storageError(w, r, errNotFound)
 		return
 	}
@@ -99,11 +95,11 @@ func (m *module) download(w http.ResponseWriter, r *http.Request) {
 	if preview {
 		disposition = "inline"
 	}
-	if preview && downloadType(id) == "application/pdf" {
+	if preview && media.DownloadType(id) == "application/pdf" {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 	}
-	w.Header().Set("Content-Type", downloadType(id))
+	w.Header().Set("Content-Type", media.DownloadType(id))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", strconv.Quote(id[:64]))
@@ -154,7 +150,7 @@ func (m *module) mediaActorWithFeedback(w http.ResponseWriter, r *http.Request, 
 }
 
 type fileUploadFeedback struct {
-	Entry         postDownload
+	Entry         components.Download
 	Feedback      editorFeedback
 	Message       string
 	Verify, Retry bool
@@ -215,10 +211,10 @@ func (m *module) uploadDownload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, entry)
 }
 
-func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID string, permission role, requiredExtension string) (postDownload, int, error) {
-	failed := func(err error) (postDownload, int, error) {
+func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID string, permission role, requiredExtension string) (components.Download, int, error) {
+	failed := func(err error) (components.Download, int, error) {
 		logger.LogRequestError(r, err)
-		return postDownload{}, http.StatusInternalServerError, errors.New("Unable to save the file. Retry the upload.")
+		return components.Download{}, http.StatusInternalServerError, errors.New("Unable to save the file. Retry the upload.")
 	}
 	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
 		if r.MultipartForm != nil {
@@ -229,34 +225,34 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 		if errors.As(err, &limit) {
 			status = http.StatusRequestEntityTooLarge
 		}
-		return postDownload{}, status, errors.New("Unable to read the file upload. Choose a file of at most 32 MiB.")
+		return components.Download{}, status, errors.New("Unable to read the file upload. Choose a file of at most 32 MiB.")
 	}
 	defer r.MultipartForm.RemoveAll()
 	files := r.MultipartForm.File["file"]
-	if len(files) != 1 || len(r.MultipartForm.File) != 1 || files[0].Size > maxDownloadBytes {
-		return postDownload{}, http.StatusUnprocessableEntity, contentError("Choose one PDF, ZIP, text, or MP3 file of at most 32 MiB.")
+	if len(files) != 1 || len(r.MultipartForm.File) != 1 || files[0].Size > media.MaxDownloadBytes {
+		return components.Download{}, http.StatusUnprocessableEntity, writing.Error("Choose one PDF, ZIP, text, or MP3 file of at most 32 MiB.")
 	}
 	if requiredExtension != "" && !strings.HasSuffix(strings.ToLower(files[0].Filename), requiredExtension) {
 		message := "Choose an MP3 file."
 		if requiredExtension == ".pdf" {
 			message = "Choose a PDF file."
 		}
-		return postDownload{}, http.StatusUnprocessableEntity, contentError(message)
+		return components.Download{}, http.StatusUnprocessableEntity, writing.Error(message)
 	}
 	file, err := files[0].Open()
 	if err != nil {
 		return failed(err)
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxDownloadBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, media.MaxDownloadBytes+1))
 	if err != nil {
 		return failed(err)
 	}
-	extension, err := validateDownload(data, files[0].Filename)
+	extension, err := media.ValidateDownload(data, files[0].Filename)
 	if err != nil {
-		return postDownload{}, http.StatusUnprocessableEntity, err
+		return components.Download{}, http.StatusUnprocessableEntity, err
 	}
-	id := downloadID(data, extension)
+	id := media.DownloadID(data, extension)
 	m.mediaMu.Lock()
 	defer m.mediaMu.Unlock()
 	metadata, err := m.mediaMetadata.GetMediaMetadata(r.Context(), id)
@@ -282,7 +278,7 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 			return failed(err)
 		}
 		if !allowed {
-			return postDownload{}, http.StatusConflict, contentError("This file belongs to another account. Ask an admin to add it to your post.")
+			return components.Download{}, http.StatusConflict, writing.Error("This file belongs to another account. Ask an admin to add it to your post.")
 		}
 	}
 	size := int64(len(data))
@@ -294,13 +290,13 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 			var quota uploadQuotaError
 			if errors.As(err, &quota) {
 				reportFullUploadStorage(w, storageFull)
-				return postDownload{}, http.StatusUnprocessableEntity, err
+				return components.Download{}, http.StatusUnprocessableEntity, err
 			}
 			return failed(err)
 		}
 	}
 	name := uploadFilename(files[0].Filename)
-	if err := m.mediaMetadata.RememberMedia(r.Context(), id, mediaMetadata{Filename: name, UploadedBy: accountID, ContentType: downloadType(id), SizeBytes: &size, Checksum: id[:64]}); err != nil {
+	if err := m.mediaMetadata.RememberMedia(r.Context(), id, mediaMetadata{Filename: name, UploadedBy: accountID, ContentType: media.DownloadType(id), SizeBytes: &size, Checksum: id[:64]}); err != nil {
 		return failed(err)
 	}
 	if !exists {
@@ -315,7 +311,7 @@ func (m *module) storeDownload(w http.ResponseWriter, r *http.Request, accountID
 	if metadata.Filename != "" {
 		name = metadata.Filename
 	}
-	return postDownload{ID: id, Label: name, Size: size}, http.StatusOK, nil
+	return components.Download{ID: id, Label: name, Size: size}, http.StatusOK, nil
 }
 
 func (m *module) canReadDownload(ctx context.Context, id, accountID string, permission role) (bool, error) {

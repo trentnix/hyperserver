@@ -7,10 +7,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -34,67 +35,6 @@ func embedTestHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	return h
-}
-
-func TestEmbedValidation(t *testing.T) {
-	for _, input := range []string{"http://widgets.example.test", "https://*.example.test", "https://widgets.example.test:8443",
-		"https://widgets.example.test/path", "https://widgets.example.test/?", "https://widgets.example.test/#", "https://user@widgets.example.test"} {
-		if _, err := parseEmbedOrigins([]string{input}); err == nil {
-			t.Errorf("accepted embed origin %q", input)
-		}
-	}
-	origins, err := parseEmbedOrigins([]string{"https://WIDGETS.example.test:443/", "https://widgets.example.test"})
-	if _, ok := origins["widgets.example.test"]; err != nil || len(origins) != 1 || !ok {
-		t.Fatalf("expected a single normalized origin, got %v, %v", origins, err)
-	}
-	for _, tc := range []struct {
-		url, title, field string
-	}{
-		{"http://widgets.example.test/demo", "Widget", "embed.url"},
-		{"https://foo@example.test/demo", "Widget", "embed.url"},
-		{"https://widgets.example.test:8080/demo", "Widget", "embed.url"},
-		{testEmbedURL, " ", "embed.title"},
-		{testEmbedURL, strings.Repeat("📊", 241), "embed.title"},
-	} {
-		if _, err := parseEmbed(componentJSON(postEmbed{URL: tc.url, Title: tc.title})); !slices.Equal(validationFields(err), []string{"embed", tc.field}) {
-			t.Errorf("expected %s validation for %q: %v", tc.field, tc.url, err)
-		}
-	}
-	if _, err := parseEmbed(`{"url":"https://widgets.example.test/demo","title":"Widget","html":"<iframe>"}`); err == nil {
-		t.Fatal("accepted unsupported embed fields")
-	}
-}
-
-func TestEmbedURLLength(t *testing.T) {
-	const prefix = "https://widgets.example.test/"
-	repeated := (maxEmbedURLBytes - len(prefix)) / len("%C3%A9")
-	tail := strings.Repeat("a", maxEmbedURLBytes-len(prefix)-repeated*len("%C3%A9"))
-	atLimit := prefix + strings.Repeat("é", repeated) + tail
-	e, err := parseEmbed(componentJSON(postEmbed{URL: atLimit, Title: "Chart"}))
-	if err != nil || len(e.URL) != maxEmbedURLBytes {
-		t.Fatalf("expected a normalized URL at the limit: %v", err)
-	}
-	if saved, err := parseEmbed(e.EditorSource()); err != nil || e.URL != saved.URL {
-		t.Fatalf("the accepted URL must survive a round trip: %v", err)
-	}
-	if _, err := parseEmbed(componentJSON(postEmbed{URL: atLimit + "a", Title: "Chart"})); !slices.Equal(validationFields(err), []string{"embed", "embed.url"}) {
-		t.Fatalf("expected a URL error after normalization: %v", err)
-	}
-}
-
-func TestEmbedDescription(t *testing.T) {
-	e := postEmbed{URL: testEmbedURL, Title: "Chart", Description: strings.Repeat("é", maxEmbedDescription)}
-	if saved, err := parseEmbed(e.EditorSource()); err != nil || saved.Description != e.Description || !strings.Contains(saved.SearchText(), e.Description) {
-		t.Fatalf("the description at the limit must survive a round trip and be searchable: %v", err)
-	}
-	e.Description += "é"
-	if _, err := parseEmbed(e.EditorSource()); !slices.Equal(validationFields(err), []string{"embed", "embed.description"}) {
-		t.Fatalf("expected a description length error: %v", err)
-	}
-	e.Description = "  \n  "
-	if saved, err := parseEmbed(e.EditorSource()); err != nil || saved.Description != "" {
-		t.Fatalf("a whitespace-only description must be treated as empty: %v", err)
-	}
 }
 
 func TestEmbedPreview(t *testing.T) {
@@ -171,7 +111,7 @@ func TestEmbedPreview(t *testing.T) {
 	requireStatus(t, h.request("POST", "/post/embed-preview", url.Values{"url": {strings.Repeat("濫", 3*1024)}, "title": {"Chart"}}, true), http.StatusRequestEntityTooLarge)
 	longURL := "https://widgets.example.test/" + strings.Repeat("é", 500)
 	form := url.Values{"title": {"Embed review"}, "published": {"on"},
-		"embed": {componentJSON(postEmbed{URL: longURL, Title: "Chart"})}, "componentOrder": {`["embed"]`}}
+		"embed": {writing.JSON(components.Embed{URL: longURL, Title: "Chart"})}, "componentOrder": {`["embed"]`}}
 	w := h.request("POST", "/post", form, true)
 	requireStatus(t, w, http.StatusUnprocessableEntity)
 	if !strings.Contains(w.Body.String(), `data-error-fields="embed embed.url"`) {
@@ -185,7 +125,7 @@ func TestEmbedFrameAndFallback(t *testing.T) {
 	const title = "A <chart> & controls"
 	const description = "Explore the **yearly changes** in the [chart notes](/chart-notes).\n\n<aside>Raw HTML</aside>"
 	frameQuery := "?" + url.Values{"url": {testEmbedURL}, "title": {title}}.Encode()
-	frame := h.request("GET", embedFramePath+frameQuery, nil, false)
+	frame := h.request("GET", components.EmbedFramePath+frameQuery, nil, false)
 	requireStatus(t, frame, http.StatusOK)
 	policy := frame.Header().Get("Content-Security-Policy")
 	if !strings.Contains(policy, "frame-src https://widgets.example.test;") || !strings.HasSuffix(policy, "frame-ancestors 'self'") ||
@@ -198,19 +138,19 @@ func TestEmbedFrameAndFallback(t *testing.T) {
 		}
 	}
 	other := "https://other.example.test/demo"
-	blocked := h.request("GET", embedFramePath+"?"+url.Values{"url": {other}, "title": {"Widget"}}.Encode(), nil, false)
+	blocked := h.request("GET", components.EmbedFramePath+"?"+url.Values{"url": {other}, "title": {"Widget"}}.Encode(), nil, false)
 	requireStatus(t, blocked, http.StatusForbidden)
 	if strings.Contains(blocked.Body.String(), "<iframe") || strings.Contains(blocked.Header().Get("Content-Security-Policy"), "frame-src") {
 		t.Fatal("unapproved embed received frame permissions")
 	}
-	requireStatus(t, h.request("GET", embedFramePath+frameQuery+"&title=duplicate", nil, false), http.StatusBadRequest)
+	requireStatus(t, h.request("GET", components.EmbedFramePath+frameQuery+"&title=duplicate", nil, false), http.StatusBadRequest)
 
 	for _, tc := range []struct {
 		slug, destination string
 		framed            bool
 	}{{"approved-embed", testEmbedURL, true}, {"link-only-embed", other, false}} {
 		form := url.Values{"title": {"Embed review"}, "slug": {tc.slug}, "published": {"on"},
-			"embed": {componentJSON(postEmbed{URL: tc.destination, Title: title, Description: description})}, "componentOrder": {`["embed"]`}}
+			"embed": {writing.JSON(components.Embed{URL: tc.destination, Title: title, Description: description})}, "componentOrder": {`["embed"]`}}
 		requireStatus(t, h.request("POST", "/post", form, false), http.StatusSeeOther)
 		page := h.request("GET", "/post/s/"+tc.slug, nil, false)
 		requireStatus(t, page, http.StatusOK)

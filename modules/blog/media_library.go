@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -24,18 +24,7 @@ const mediaPageSize = 24
 
 // SizeLabel formats total stored bytes for the media cards, not the download size.
 func (f mediaFile) SizeLabel() string {
-	return mediaSizeLabel(f.Size)
-}
-
-func mediaSizeLabel(size int64) string {
-	switch {
-	case size >= 1024*1024:
-		return fmt.Sprintf("%.1f MiB", float64(size)/(1024*1024))
-	case size >= 1024:
-		return fmt.Sprintf("%.1f KiB", float64(size)/1024)
-	default:
-		return fmt.Sprintf("%d B", size)
-	}
+	return media.SizeLabel(f.Size)
 }
 
 // mediaDetailPage pairs an upload with its current and historical references.
@@ -177,7 +166,7 @@ func (m *module) checkImageSelection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ids := r.PostForm["image"]
-	if len(ids) != 1 || !validImageID(ids[0]) {
+	if len(ids) != 1 || !media.ValidImageID(ids[0]) {
 		m.imageSelectionError(w, r, "Choose a valid image.", nil, http.StatusBadRequest)
 		return
 	}
@@ -316,7 +305,7 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 	if pick == "" {
 		usedBytes = fileStorageUsed(files)
 	}
-	files = slices.DeleteFunc(files, func(file mediaFile) bool { return !validImageID(file.ID) })
+	files = slices.DeleteFunc(files, func(file mediaFile) bool { return !media.ValidImageID(file.ID) })
 	var metadata map[string]mediaMetadata
 	if query.Search != "" {
 		metadata, err = m.mediaMetadata.ListMediaMetadata(r.Context())

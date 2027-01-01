@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
@@ -381,7 +382,7 @@ func TestPageValidation(t *testing.T) {
 	for _, tt := range []struct{ field, value string }{
 		{"title", ""}, {"title", strings.Repeat("a", 241)}, {"title", string([]byte{0xff})},
 		{"slug", "../bad"}, {"slug", "About"}, {"slug", strings.Repeat("a", 121)},
-		{"content", string([]byte{0xff})}, {"content", strings.Repeat("x", maxMarkdownBytes+1)}, {"published", "maybe"},
+		{"content", string([]byte{0xff})}, {"content", strings.Repeat("x", components.MaxMarkdownBytes+1)}, {"published", "maybe"},
 	} {
 		for _, hx := range []bool{false, true} {
 			fields := pageFields("valid", true)
@@ -436,7 +437,7 @@ func TestPageOversizedDraft(t *testing.T) {
 			for _, hx := range []bool{false, true} {
 				fields := pageFields("unsaved-page", published)
 				fields.Set("title", `Unsaved <title> & "notes"`)
-				fields.Set("content", "</textarea><script>alert(1)</script>"+strings.Repeat("x", maxMarkdownBytes))
+				fields.Set("content", "</textarea><script>alert(1)</script>"+strings.Repeat("x", components.MaxMarkdownBytes))
 				w := h.request("POST", path, fields, hx)
 				requireStatus(t, w, http.StatusUnprocessableEntity)
 				body := w.Body.String()
@@ -505,7 +506,7 @@ func TestPageRequestLimits(t *testing.T) {
 		t.Fatal("rejected request changed storage", pages, err)
 	}
 	fields := pageFields("boundary", true)
-	fields.Set("content", strings.Repeat("x", maxMarkdownBytes))
+	fields.Set("content", strings.Repeat("x", components.MaxMarkdownBytes))
 	requireStatus(t, h.request("POST", "/pages", fields, false), http.StatusSeeOther)
 	if saved, err := h.blog.pageStore.GetPageBySlug(t.Context(), "boundary", true); err != nil || saved.Markdown != fields.Get("content") {
 		t.Fatal("valid boundary content was not saved intact", err)

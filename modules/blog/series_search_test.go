@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 	xhtml "golang.org/x/net/html"
 )
@@ -245,7 +246,7 @@ func TestSeriesReloadCurrentMembership(t *testing.T) {
 	}
 	id, version, source := read()
 	var content seriesContent
-	err = decodeComponentJSON(source, &content)
+	err = writing.DecodeJSON(source, &content)
 	if err != nil || id != value.ID || version != value.Version || content.Title != "Updated name" || !slices.Equal(content.Posts, []string{post.ID}) {
 		t.Fatal("reload did not return the current content and version together", id, version, content, err)
 	}

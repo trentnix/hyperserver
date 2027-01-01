@@ -11,8 +11,18 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 )
+
+// revisionMissingMedia checks both the body and preview without changing the snapshot.
+func (m *module) revisionMissingMedia(ctx context.Context, revision Revision, contentPath string) (map[string]bool, error) {
+	refs, err := components.MediaReferences(revision.Markdown, contentPath, revision.PreviewImage)
+	if err != nil {
+		return nil, err
+	}
+	return m.missingMedia(ctx, refs)
+}
 
 var errEditConflict = errors.New("content changed since the editor was opened")
 var errCurrentRevision = errors.New("the current revision cannot be deleted")
@@ -101,7 +111,7 @@ func (m *module) selectRevision(r *http.Request, kind, id, contentPath string, c
 		"title": current.Title, "summary": current.Summary,
 		"previewImage": current.PreviewImage, "tags": current.Tags,
 	}
-	maps.Copy(fields, newComponentEditorForm(current.Markdown, nil).baseline())
+	maps.Copy(fields, components.NewEditorForm(current.Markdown, nil).Baseline())
 	baseline, err := json.Marshal(fields)
 	selection.LoadedRevision, selection.CurrentContent = &selected, string(baseline)
 	return selection, err
@@ -189,7 +199,7 @@ func (m *module) renderRevisions(w http.ResponseWriter, r *http.Request, message
 		previewPath = contentPath
 	}
 	if err == nil {
-		data.HTML, err = m.renderRevisionWriting(r.Context(), data.Selected.Markdown, relatedContentID(kind, id), &url.URL{Path: previewPath})
+		data.HTML, err = m.renderRevisionWriting(r.Context(), data.Selected.Markdown, components.RelatedContentID(kind, id), &url.URL{Path: previewPath})
 	}
 	if err == nil {
 		var missing map[string]bool
@@ -197,7 +207,7 @@ func (m *module) renderRevisions(w http.ResponseWriter, r *http.Request, message
 		if err == nil {
 			data.MissingImages = len(missing) > 0
 			data.MissingPreview = missing["/images/"+data.Selected.PreviewImage]
-			data.HTML, err = markMissingMedia(data.HTML, missing)
+			data.HTML, err = components.MarkMissingMedia(data.HTML, missing)
 		}
 	}
 	if err != nil {

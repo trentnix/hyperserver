@@ -1,111 +1,90 @@
 package blog
 
 import (
-	"fmt"
-	"html"
+	"net/http"
+	"slices"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/renderer"
-	"github.com/yuin/goldmark/util"
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
+	"github.com/trentnix/hyperserver/pkg/services/logger"
+	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
-type postAudio struct {
-	ID           string `json:"id"`
-	Size         int64  `json:"size"`
-	Title        string `json:"title,omitempty"`
-	Description  string `json:"description,omitempty"`
-	Transcript   string `json:"transcript,omitempty"`
-	HideDownload bool   `json:"hideDownload,omitempty"`
-}
-
-func parseAudio(source string) (*postAudio, error) {
-	if strings.TrimSpace(source) == "" {
-		return nil, nil
-	}
-	var audio postAudio
-	if err := decodeComponentJSON(source, &audio); err != nil || !utf8.ValidString(source) {
-		return nil, contentError("Unable to read the audio. Check the component source before saving.")
-	}
-	return &audio, validateAudio(&audio)
-}
-
-func validateAudio(audio *postAudio) error {
-	if !validDownloadID(audio.ID) || downloadType(audio.ID) != "audio/mpeg" || audio.Size <= 0 || audio.Size > maxDownloadBytes {
-		return contentError("Choose one uploaded MP3 of at most 32 MiB.")
-	}
-	for _, field := range []struct {
-		value string
-		limit int
-		error string
-	}{
-		{audio.Title, 240, "Keep the audio title under 240 characters."},
-		{audio.Description, 1000, "Keep the audio description under 1,000 characters."},
-		{audio.Transcript, 20000, "Keep the audio transcript under 20,000 characters."},
-	} {
-		if !utf8.ValidString(field.value) || utf8.RuneCountInString(field.value) > field.limit {
-			return contentError(field.error)
+// audioFilenames resolves only the recordings in the editor. On failure, the
+// editor can still use its generic label and keep all submitted fields.
+func (m *module) audioFilenames(r *http.Request, fields components.Input) map[string]string {
+	var ids []string
+	for field, source := range fields {
+		if field != "audio" && !strings.HasPrefix(field, "audio:") {
+			continue
+		}
+		if audio, err := components.ParseAudio(source); err == nil && audio != nil {
+			ids = append(ids, audio.ID)
 		}
 	}
-	return nil
-}
-
-func (p postComponents) Audio() *postAudio {
-	for _, component := range p.Components {
-		if component.Type == "audio" {
-			value, _ := component.Content.(*postAudio)
-			return value
-		}
+	if len(ids) == 0 {
+		return nil
 	}
-	return nil
-}
-
-type audioNode struct {
-	ast.BaseBlock
-	Audio postAudio
-}
-
-var audioKind = ast.NewNodeKind("Audio")
-
-func (*audioNode) Kind() ast.NodeKind              { return audioKind }
-func (n *audioNode) Dump(source []byte, level int) { ast.DumpHelper(n, source, level, nil, nil) }
-
-type audioRenderer struct{}
-
-func (audioRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
-	register.Register(audioKind, func(writer util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		audio := node.(*audioNode).Audio
-		label := strings.TrimSpace(audio.Title)
-		if label == "" {
-			label = "Audio recording"
-		}
-		writer.WriteString(`<section class="audio-component" aria-label="Audio"><h2>Audio</h2>`)
-		if strings.TrimSpace(audio.Title) != "" {
-			fmt.Fprintf(writer, `<h3 class="audio-title">%s</h3>`, html.EscapeString(audio.Title))
-		}
-		if strings.TrimSpace(audio.Description) != "" {
-			fmt.Fprintf(writer, `<p class="audio-description">%s</p>`, html.EscapeString(audio.Description))
-		}
-		// Keep a fallback link inside the player for feed readers and browsers
-		// without audio support, even when the separate download action is hidden.
-		fmt.Fprintf(writer, `<audio controls preload="none" src="/files/%s?preview=1" aria-label="%s"><a href="/files/%s?preview=1" hx-boost="false">Listen to %s</a></audio>`, audio.ID, html.EscapeString(label), audio.ID, html.EscapeString(label))
-		if !audio.HideDownload {
-			fmt.Fprintf(writer, `<a class="audio-download" href="/files/%s" hx-boost="false" download>Download MP3 <span>(%s)</span></a>`, audio.ID, (mediaFile{Size: audio.Size}).SizeLabel())
-		}
-		if strings.TrimSpace(audio.Transcript) != "" {
-			writer.WriteString(`<details class="audio-transcript"><summary>Transcript</summary><div>`)
-			// Use plain Goldmark, without component transformers. A transcript
-			// cannot recursively embed components or introduce raw HTML.
-			if err := writeComponentMarkdown([]byte(audio.Transcript), writer); err != nil {
-				return ast.WalkStop, err
+	account := user.GetUserFromContext(r.Context())
+	permission := m.requestRole(r)
+	if account == nil || !permission.valid() {
+		return nil
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	metadata, err := m.mediaMetadata.ListMediaMetadata(r.Context(), ids...)
+	if err != nil {
+		logger.LogRequestError(r, err)
+		return nil
+	}
+	names := make(map[string]string, len(metadata))
+	for _, id := range ids {
+		if name := metadata[id].Filename; name != "" {
+			allowed, err := m.canReadDownload(r.Context(), id, account.ID, permission)
+			if err != nil {
+				logger.LogRequestError(r, err)
+			} else if allowed {
+				names[id] = name
 			}
-			writer.WriteString(`</div></details>`)
 		}
-		writer.WriteString(`</section>`)
-		return ast.WalkSkipChildren, nil
-	})
+	}
+	return names
+}
+
+// audioFilename serves one filename for a recording restored from a browser copy.
+func (m *module) audioFilename(w http.ResponseWriter, r *http.Request) {
+	account, permission, ok := m.mediaActor(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if !media.ValidDownloadID(id) || !strings.HasSuffix(id, ".mp3") {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	allowed, err := m.canReadDownload(ctx, id, account.ID, permission)
+	if err != nil {
+		m.storageError(w, r, err)
+		return
+	}
+	if !allowed {
+		http.NotFound(w, r)
+		return
+	}
+	file, err := m.downloads.Open(ctx, id)
+	if err != nil {
+		m.storageError(w, r, err)
+		return
+	}
+	file.Close()
+	metadata, err := m.mediaMetadata.GetMediaMetadata(ctx, id)
+	if err != nil {
+		m.storageError(w, r, err)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, struct {
+		Name string `json:"name"`
+	}{metadata.Filename})
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/routing"
@@ -33,7 +35,7 @@ type postPage struct {
 type editorPage struct {
 	Post
 	revisionSelection
-	ContentEditor              componentEditorForm
+	ContentEditor              components.EditorForm
 	NoLibrary                  bool
 	Error                      string
 	ErrorFields                string
@@ -105,7 +107,7 @@ func (m *module) renderPost(w http.ResponseWriter, r *http.Request, p Post) {
 	if m.renderAlbumViewer(w, r, p.Markdown) {
 		return
 	}
-	html, err := m.renderWriting(r.Context(), p.Markdown, p.ID, albumRenderer{URL: "/post/id/" + p.ID})
+	html, err := m.renderWriting(r.Context(), p.Markdown, p.ID, components.AlbumRenderer{URL: "/post/id/" + p.ID})
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this post.", err, http.StatusInternalServerError)
 		return
@@ -173,7 +175,7 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request) {
 		data.Title, data.Summary, data.Markdown, data.PreviewImage, data.Tags = selected.Title, selected.Summary, selected.Markdown, selected.PreviewImage, selected.Tags
 	}
 	data.ContentEditor = m.prepareContentEditor(r, data.Markdown, nil)
-	data.ContentEditor.RequireBody, data.ContentEditor.noLibrary = true, data.NoLibrary
+	data.ContentEditor.RequireBody, data.ContentEditor.NoLibrary = true, data.NoLibrary
 	page := m.views["editor"].Content(r, data)
 	page.Title = "New post"
 	if p.ID != "" {
@@ -207,9 +209,9 @@ func (m *module) save(w http.ResponseWriter, r *http.Request) {
 		p.Version = version
 	}
 	var componentError error
-	p.Markdown, componentError = joinPostComponents(p.Markdown, componentForm(r.PostForm))
+	p.Markdown, componentError = components.Join(p.Markdown, components.Form(r.PostForm))
 	if componentError != nil {
-		fields := validationFields(componentError)
+		fields := writing.Fields(componentError)
 		if len(fields) == 0 {
 			fields = []string{"content"}
 		}
@@ -231,7 +233,7 @@ func (m *module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := m.writePostWithSeries(r.Context(), p, update, editorRevision(r, "post", p.ID).RevisionID)
-	if errors.Is(err, errAccessDenied) && slices.Contains(validationFields(err), "series") {
+	if errors.Is(err, errAccessDenied) && slices.Contains(writing.Fields(err), "series") {
 		m.editorError(w, r, p, "You don't have permission to change this series or one of its posts.", http.StatusForbidden, "series")
 		return
 	}
@@ -239,9 +241,9 @@ func (m *module) save(w http.ResponseWriter, r *http.Request) {
 		m.app.ContentManager.HandleError(w, r, err.Error(), nil, http.StatusForbidden)
 		return
 	}
-	var invalid contentError
+	var invalid writing.Error
 	if errors.As(err, &invalid) || errors.Is(err, errMissingMedia) {
-		m.editorError(w, r, p, err.Error(), http.StatusUnprocessableEntity, validationFields(err)...)
+		m.editorError(w, r, p, err.Error(), http.StatusUnprocessableEntity, writing.Fields(err)...)
 		return
 	}
 	if errors.Is(err, errSlugTaken) {
@@ -249,7 +251,7 @@ func (m *module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, errEditConflict) {
-		if slices.Contains(validationFields(err), "series") {
+		if slices.Contains(writing.Fields(err), "series") {
 			m.editorError(w, r, p, "This series changed in another editor. Neither the post nor the series was saved.", http.StatusConflict, "series")
 		} else {
 			m.editorError(w, r, p, editConflictMessage, http.StatusConflict)
@@ -294,8 +296,8 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 	if page.IsHtmx() {
 		page = m.views["postError"].Content(r, data)
 	} else {
-		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, componentForm(r.PostForm))
-		data.ContentEditor.RequireBody, data.ContentEditor.noLibrary = true, data.NoLibrary
+		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, components.Form(r.PostForm))
+		data.ContentEditor.RequireBody, data.ContentEditor.NoLibrary = true, data.NoLibrary
 		data.UploadStorageFull = m.uploadStorageFull(r)
 		data.TagSuggestions = m.tagSuggestions(r)
 		var seriesError error
@@ -313,7 +315,7 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 				data.SaveActions = publication.SaveActions
 				data.PublishedSlug, data.CanSchedule = publication.PublishedSlug, publication.CanSchedule
 				data.ScheduledSlug, data.ScheduledAt = publication.ScheduledSlug, publication.ScheduledAt
-				baseline, _ := json.Marshal(newComponentEditorForm(stored.Markdown, nil).baseline())
+				baseline, _ := json.Marshal(components.NewEditorForm(stored.Markdown, nil).Baseline())
 				data.CurrentContent = string(baseline)
 			}
 		}
@@ -359,7 +361,7 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, message, status)
 		}
 	}
-	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {
+	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: components.MaxMarkdownBytes}); err != nil {
 		fail(err.Message, err.StatusCode)
 		return
 	}
@@ -371,16 +373,16 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 	var rendered template.HTML
 	var err error
 	if r.PostForm.Has("imageSettings") {
-		rendered, err = markdownImagePreview(text)
+		rendered, err = components.ImagePreview(text)
 	} else {
 		if r.PostForm.Has("componentOrder") {
-			text, err = joinPostComponents(text, componentForm(r.PostForm))
+			text, err = components.Join(text, components.Form(r.PostForm))
 			if err != nil {
 				fail(err.Error(), http.StatusUnprocessableEntity)
 				return
 			}
 		}
-		rendered, err = m.renderWriting(r.Context(), text, "", albumRenderer{Preview: true})
+		rendered, err = m.renderWriting(r.Context(), text, "", components.AlbumRenderer{Preview: true})
 	}
 	if err != nil {
 		fail("Unable to preview this content.", http.StatusInternalServerError)
@@ -422,12 +424,12 @@ func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Reques
 	fail := func(message string, status int) {
 		m.writeEditorPartial(w, r, "componentSettingsError", status, editorFeedback{Error: message})
 	}
-	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: maxMarkdownBytes}); err != nil {
+	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: components.MaxMarkdownBytes}); err != nil {
 		fail(err.Message, err.StatusCode)
 		return
 	}
 	id := r.PostForm.Get("id")
-	definition, ok := postComponentCatalog.instance(id)
+	definition, ok := components.Default().Instance(id)
 	if !ok {
 		fail("Unknown component. Reopen the editor and try again.", http.StatusBadRequest)
 		return
@@ -436,7 +438,7 @@ func (m *module) validateComponentSettings(w http.ResponseWriter, r *http.Reques
 	if id == definition.Kind {
 		field = definition.Field
 	}
-	if _, err := postComponentCatalog.requiredComponent(id, componentInput{field: r.PostForm.Get("source")}); err != nil {
+	if _, err := components.Default().RequiredComponent(id, components.Input{field: r.PostForm.Get("source")}); err != nil {
 		fail(err.Error(), http.StatusUnprocessableEntity)
 		return
 	}

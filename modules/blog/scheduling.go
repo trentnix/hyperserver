@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 // currentTime supplies the publication clock. Tests can advance it without sleeping.
@@ -30,7 +32,7 @@ func (m *module) postEditorData(p Post) editorPage {
 	if p.Scheduled(now) {
 		at := p.Published.In(zone)
 		// UTC can represent an existing instant whose local clock time repeats.
-		if repeatedLocalTime(at) {
+		if writing.RepeatedLocalTime(at) {
 			at = at.UTC()
 			data.ScheduleZone = "UTC"
 		}
@@ -49,7 +51,7 @@ func (m *module) scheduleZone(name string) (*time.Location, error) {
 	if name == "" || name == zone.String() {
 		return zone, nil
 	}
-	return loadTimeZone(name)
+	return writing.LoadTimeZone(name)
 }
 
 // readPublication interprets the schedule as a local clock time. Storage separately
@@ -67,14 +69,14 @@ func (m *module) readPublication(r *http.Request, p *Post) string {
 		}
 		value := strings.TrimSpace(r.PostForm.Get("publishDate")) + " " + strings.ToUpper(strings.TrimSpace(r.PostForm.Get("publishTime")))
 		var date time.Time
-		for _, layout := range []string{localTimeLayout, "2006-01-02 3:04 PM", "2006-01-02 3:04PM"} {
+		for _, layout := range []string{writing.LocalTimeLayout, "2006-01-02 3:04 PM", "2006-01-02 3:04PM"} {
 			date, err = time.Parse(layout, value)
 			if err == nil {
 				break
 			}
 		}
 		if err == nil && date.Year() > 0 {
-			at, err := parseLocalTime(date.Format(localTimeLayout), zone)
+			at, err := writing.ParseLocalTime(date.Format(writing.LocalTimeLayout), zone)
 			if err != nil {
 				return err.Error() + " Choose another publication time."
 			}
@@ -88,4 +90,11 @@ func (m *module) readPublication(r *http.Request, p *Post) string {
 		return "Choose whether to publish the post."
 	}
 	return ""
+}
+
+func (m *module) siteTimeZone() *time.Location {
+	if m.location == nil {
+		return time.UTC
+	}
+	return m.location
 }

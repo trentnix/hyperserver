@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 // TestNormalizeTags covers optional input, canonical labels, duplicate prevention, and bounds.
@@ -35,7 +37,7 @@ func TestNormalizeTags(t *testing.T) {
 		many = append(many, fmt.Sprint(i))
 	}
 	for _, invalid := range []string{strings.Join(many, ","), strings.Repeat("é", 51), strings.Repeat("a", 4097), "a\nb", "a\x00b", string([]byte{0xff})} {
-		var message contentError
+		var message writing.Error
 		if _, err := normalizeTags(invalid); !errors.As(err, &message) {
 			t.Fatalf("invalid tags accepted: %q", invalid)
 		}

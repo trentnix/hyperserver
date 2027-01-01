@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -87,7 +88,7 @@ func TestPickerImageUpload(t *testing.T) {
 		t.Fatal("invalid images must prompt for a replacement, not a retry", body)
 	}
 	data := testPNG(t)
-	id := imageUploadID(testImageUpload("image/png", data))
+	id := media.ImageID(testImageUpload("image/png", data))
 	success := requestImageUpload(t, h, path, data, true)
 	requireStatus(t, success, http.StatusOK)
 	if body := success.Body.String(); !strings.HasPrefix(body, `<span data-image-upload-result data-image-id="`+id+`">`) || !strings.Contains(body, "Save to apply.") {
@@ -216,7 +217,7 @@ func TestSharedUploadQuota(t *testing.T) {
 			}
 		}
 	}
-	id := imageUploadID(testImageUpload("image/png", data))
+	id := media.ImageID(testImageUpload("image/png", data))
 	metadata, err := h.blog.mediaMetadata.GetMediaMetadata(t.Context(), id)
 	if err != nil || metadata.Version != 0 {
 		t.Fatal("rejected upload reserved metadata", metadata, err)
@@ -344,7 +345,7 @@ func TestImageHTTPResponses(t *testing.T) {
 
 type failingImageStore struct{}
 
-func (failingImageStore) Put(context.Context, imageUpload, func(int64) error) (string, error) {
+func (failingImageStore) Put(context.Context, media.Image, func(int64) error) (string, error) {
 	return "", errors.New("private image storage failure")
 }
 

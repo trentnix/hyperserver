@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -24,7 +26,7 @@ func adminWritingContext(ctx context.Context) context.Context {
 // savePostFixture lets storage tests supply rendered references without applying
 // HTTP validation to deliberately incomplete or invalid content fixtures.
 func savePostFixture(store repository, ctx context.Context, p Post) (Post, error) {
-	refs, err := contentMediaReferences(p.Markdown, "/post/s/"+p.Slug, p.PreviewImage)
+	refs, err := components.MediaReferences(p.Markdown, "/post/s/"+p.Slug, p.PreviewImage)
 	if err != nil {
 		return p, err
 	}
@@ -33,7 +35,7 @@ func savePostFixture(store repository, ctx context.Context, p Post) (Post, error
 
 // savePageFixture supplies references for storage-level page fixtures.
 func savePageFixture(store pageRepository, ctx context.Context, p Page) (Page, error) {
-	refs, err := contentMediaReferences(p.Markdown, p.URL(), p.PreviewImage)
+	refs, err := components.MediaReferences(p.Markdown, p.URL(), p.PreviewImage)
 	if err != nil {
 		return p, err
 	}
@@ -75,7 +77,7 @@ func TestPostOversizedDraft(t *testing.T) {
 			fields.Set("title", `Unsaved <title> & "notes"`)
 			fields.Set("slug", "")
 			fields.Set("summary", "Unsaved summary")
-			fields.Set("content", "</textarea><script>alert(1)</script>"+strings.Repeat("x", maxMarkdownBytes))
+			fields.Set("content", "</textarea><script>alert(1)</script>"+strings.Repeat("x", components.MaxMarkdownBytes))
 			w := h.request(http.MethodPost, path, fields, hx)
 			requireStatus(t, w, http.StatusUnprocessableEntity)
 			if w.Header().Get("HX-Trigger") != "" || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
@@ -138,8 +140,8 @@ func TestRestoreValidatesWriting(t *testing.T) {
 		} else {
 			version = before.(Page).Version
 		}
-		err := h.blog.restoreRevisionContent(adminWritingContext(t.Context()), kind, id, version, Revision{Title: "Invalid saved writing", Markdown: strings.Repeat("x", maxMarkdownBytes+1)})
-		var invalid contentError
+		err := h.blog.restoreRevisionContent(adminWritingContext(t.Context()), kind, id, version, Revision{Title: "Invalid saved writing", Markdown: strings.Repeat("x", components.MaxMarkdownBytes+1)})
+		var invalid writing.Error
 		if !errors.As(err, &invalid) {
 			t.Fatalf("%s restore bypassed writing validation: %v", kind, err)
 		}

@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 var (
@@ -113,10 +116,10 @@ func validatePostField(p Post) (string, string) {
 	if !utf8.ValidString(p.Summary) || utf8.RuneCountInString(p.Summary) > 2000 {
 		return "summary", "Keep the summary under 2,000 characters."
 	}
-	if strings.TrimSpace(p.Markdown) == "" || len(p.Markdown) > maxMarkdownBytes || !utf8.ValidString(p.Markdown) {
+	if strings.TrimSpace(p.Markdown) == "" || len(p.Markdown) > components.MaxMarkdownBytes || !utf8.ValidString(p.Markdown) {
 		return "content", "Enter valid Markdown of at most 256 KiB."
 	}
-	if !validSlug(p.Slug) {
+	if !writing.ValidSlug(p.Slug) {
 		return "slug", "Use a slug of at most 120 lowercase letters, numbers, and single hyphens."
 	}
 	return "", ""

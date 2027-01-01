@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -142,7 +143,7 @@ func TestPagePreviewValidation(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			for _, hx := range []bool{false, true} {
 				fields := previewFields(h, "valid", true)
-				bad := map[string]string{"title": "", "summary": strings.Repeat("x", 2001), "content": strings.Repeat("x", maxMarkdownBytes+1), "slug": "../bad", "displayOrder": "-1", "previewImage": "../../private", "published": "maybe"}
+				bad := map[string]string{"title": "", "summary": strings.Repeat("x", 2001), "content": strings.Repeat("x", components.MaxMarkdownBytes+1), "slug": "../bad", "displayOrder": "-1", "previewImage": "../../private", "published": "maybe"}
 				fields.Set(field, bad[field])
 				w := h.request("POST", "/pages", fields, hx)
 				if w.Code < 400 || w.Code >= 500 || w.Header().Get("HX-Redirect") != "" {

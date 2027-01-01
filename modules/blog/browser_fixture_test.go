@@ -18,6 +18,15 @@ import (
 	"github.com/trentnix/hyperserver/pkg/components/messages"
 )
 
+func requireFirefox(t *testing.T) string {
+	t.Helper()
+	browser := os.Getenv("HS_TEST_FIREFOX")
+	if browser == "" {
+		t.Skip("set HS_TEST_FIREFOX=firefox to run this browser scenario")
+	}
+	return browser
+}
+
 // A nil setup uses a registered, verified administrator. Optional hooks prepare
 // scenario data and endpoints before the server starts. The runner owns browser startup,
 // reporting, framing, and cleanup.

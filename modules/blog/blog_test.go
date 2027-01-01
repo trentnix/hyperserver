@@ -28,6 +28,8 @@ import (
 	_ "github.com/trentnix/hyperserver/auth/modules/email"
 	_ "github.com/trentnix/hyperserver/auth/modules/google"
 	"github.com/trentnix/hyperserver/config"
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/application"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
@@ -747,7 +749,7 @@ func TestPublishingAndRecoveryPaths(t *testing.T) {
 	if feed.Channel.Items[0].Link != "https://blog.example/post/s/first-post" {
 		t.Fatal("incorrect public feed URL")
 	}
-	requireStatus(t, h.request("POST", "/post/preview", url.Values{"content": {strings.Repeat("x", maxMarkdownBytes+1)}}, false), http.StatusRequestEntityTooLarge)
+	requireStatus(t, h.request("POST", "/post/preview", url.Values{"content": {strings.Repeat("x", components.MaxMarkdownBytes+1)}}, false), http.StatusRequestEntityTooLarge)
 	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	requireStatus(t, h.request("POST", "/post/"+id, post, false), http.StatusNotFound)
 	requireStatus(t, h.request("GET", "/post/id/"+id, nil, false), http.StatusNotFound)
@@ -770,7 +772,7 @@ func TestImageUpload(t *testing.T) {
 		{"valid", pngData.Bytes(), http.StatusOK},
 		{"svg", []byte(`<svg onload="alert(1)"></svg>`), http.StatusUnprocessableEntity},
 		{"truncated", pngData.Bytes()[:len(pngData.Bytes())-8], http.StatusUnprocessableEntity},
-		{"oversized", make([]byte, maxImageBytes+1), http.StatusUnprocessableEntity},
+		{"oversized", make([]byte, media.MaxImageBytes+1), http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var body bytes.Buffer
@@ -814,7 +816,7 @@ func TestImageUpload(t *testing.T) {
 			if err != nil || !bytes.Equal(original, tc.data) {
 				t.Fatalf("original changed: %v", err)
 			}
-			prepared, err := prepareImage(t.Context(), tc.data)
+			prepared, err := media.PrepareImage(t.Context(), tc.data)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -935,7 +937,7 @@ func TestImagePixelLimit(t *testing.T) {
 	binary.BigEndian.PutUint32(data[16:20], 5000)
 	binary.BigEndian.PutUint32(data[20:24], 5000)
 	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
-	if _, err := prepareImage(t.Context(), data); err == nil || !strings.Contains(err.Error(), "20 million") {
+	if _, err := media.PrepareImage(t.Context(), data); err == nil || !strings.Contains(err.Error(), "20 million") {
 		t.Fatalf("pixel limit not enforced: %v", err)
 	}
 }

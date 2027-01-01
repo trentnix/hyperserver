@@ -1,49 +1,18 @@
 package blog
 
 import (
-	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-)
 
-func TestPostComponentsRoundTrip(t *testing.T) {
-	photo := strings.Repeat("a", 64) + ".jpeg"
-	file := postDownload{ID: strings.Repeat("b", 64) + ".pdf", Label: `A <script> & "guide"`, Description: "Long description\nwith another line", Size: 1024}
-	album := `![Caption \[brackets\] \\ slash](/images/` + photo + `)`
-	source, err := joinPostComponents("Writing before components", componentInput{"album": album, "downloads": downloadSource(t, file)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := newComponentEditorForm(source, nil)
-	if page.BodyMarkdown != "Writing before components" || strings.TrimSpace(page.fields["album"]) != album {
-		t.Fatal("component source changed", page.BodyMarkdown, page.fields["album"])
-	}
-	files, err := parseDownloads(page.fields["downloads"])
-	if err != nil || len(files) != 1 || files[0] != file {
-		t.Fatal("download changed", files, err)
-	}
-	rendered, err := markdown(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(rendered), "&lt;script&gt;") || strings.Contains(string(rendered), "<script>") || !strings.Contains(string(rendered), `hx-boost="false" download`) {
-		t.Fatal("unsafe download markup", rendered)
-	}
-	refs, err := contentMediaReferences(source, "/post/s/round-trip", "")
-	if err != nil || len(refs) != 2 {
-		t.Fatal("component reference extraction", refs, err)
-	}
-	// Removing downloads converts the album back to the existing readable format.
-	legacy, err := joinPostComponents(page.BodyMarkdown, componentInput{"album": page.fields["album"]})
-	if err != nil || !strings.Contains(legacy, "```photo-album") || strings.Contains(legacy, "post-components") {
-		t.Fatal("legacy album regression", legacy, err)
-	}
-}
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+)
 
 func TestComponentOrderFormsAndHistory(t *testing.T) {
 	for _, hx := range []bool{false, true} {
@@ -66,9 +35,9 @@ func TestComponentOrderFormsAndHistory(t *testing.T) {
 			}
 			check := func(writing string, order []string) {
 				t.Helper()
-				_, components, err := splitPostComponents(writing)
-				if err != nil || !slices.Equal(components.Order(), order) {
-					t.Fatal("saved order changed", components.Order(), err)
+				_, doc, err := components.Split(writing)
+				if err != nil || !slices.Equal(doc.Order(), order) {
+					t.Fatal("saved order changed", doc.Order(), err)
 				}
 			}
 			check(post.Markdown, []string{"file-downloads", "photo-album"})
@@ -119,112 +88,76 @@ func TestComponentOrderFormsAndHistory(t *testing.T) {
 	}
 }
 
-func TestComponentOrderCompatibility(t *testing.T) {
-	photo := albumPhoto{ID: strings.Repeat("a", 64) + ".jpeg", Caption: "A saved photo"}
-	file := postDownload{ID: strings.Repeat("b", 64) + ".txt", Label: "A saved file", Size: 17}
-	legacy, err := json.Marshal(map[string]any{"version": 1, "album": []albumPhoto{photo}, "downloads": []postDownload{file}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldSource := "Body\n\n```post-components\n" + string(legacy) + "\n```\n"
-	page := newComponentEditorForm(oldSource, nil)
-	if page.ComponentOrderJSON() != `["photo-album","file-downloads"]` {
-		t.Fatal("legacy order changed", page.ComponentOrderJSON())
-	}
-	for _, order := range []string{`["file-downloads","photo-album"]`, `["photo-album","file-downloads"]`, ""} {
-		source, err := joinPostComponents(page.BodyMarkdown, componentInput{"album": page.fields["album"], "downloads": page.fields["downloads"], "componentOrder": order})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, components, err := splitPostComponents(source)
-		if err != nil || components.Version != 2 || !slices.Equal(components.Album(), []albumPhoto{photo}) || !slices.Equal(components.Downloads(), []postDownload{file}) {
-			t.Fatal("component upgrade lost content", components, err)
-		}
-		rendered, err := markdown(source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files := strings.Index(string(rendered), `class="file-downloads"`)
-		album := strings.Index(string(rendered), `class="photo-album"`)
-		if files < 0 || album < 0 || (files < album) != (order == `["file-downloads","photo-album"]`) {
-			t.Fatal("rendered order differs", order, rendered)
-		}
-		search := searchableWriting(source)
-		if (strings.Index(search, file.Label) < strings.Index(search, photo.Caption)) != (files < album) {
-			t.Fatal("search text order differs from reader order")
-		}
-		reopened := newComponentEditorForm(source, nil)
-		editors := reopened.EditorComponents()
-		if len(editors) != len(postComponentCatalog) || !slices.Equal(editors[:len(components.Order())], components.Order()) {
-			t.Fatal("editor order differs from reader")
-		}
-	}
-	for _, order := range []string{`["unknown"]`, `["photo-album","photo-album"]`, `{"type":"photo-album"}`, `[1]`, `[] trailing`} {
-		if _, err := joinPostComponents("Body", componentInput{"album": page.fields["album"], "downloads": page.fields["downloads"], "componentOrder": order}); err == nil {
-			t.Fatal("invalid order accepted", order)
-		}
-	}
-}
-
-func TestUnknownOrderedComponentsPreserved(t *testing.T) {
-	for _, envelope := range []string{
-		`{"version":99,"components":[]}`,
-		`{"version":2,"components":[{"type":"video","url":"keep this source"}]}`,
-		`{"version":2,"components":[{"type":"photo-album","photos":[{"id":"invalid"}]}]}`,
-		`{"version":2,"components":[{"type":"file-downloads","files":[],"extra":"keep"}]}`,
-	} {
-		source := "```post-components\n" + envelope + "\n```\n"
-		page := newComponentEditorForm(source, nil)
-		if page.BodyMarkdown != source || page.fields["album"] != "" || page.fields["downloads"] != "" {
-			t.Fatal("unsupported component source was discarded")
-		}
-		if _, err := joinPostComponents(source, componentInput{}); err == nil {
-			t.Fatal("unsupported component saved silently")
-		}
-	}
-}
-
-func TestPostComponentsMalformedAndNested(t *testing.T) {
-	entry := postDownload{ID: strings.Repeat("a", 64) + ".txt", Label: "Download", Size: 10}
-	valid, err := joinPostComponents("Body", componentInput{"downloads": downloadSource(t, entry)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, source := range []string{
-		"```post-components\n{\"version\":2,\"unknown\":\"must stay\"}\n```\n",
-		"```post-components\nnot JSON\n```\n",
-		"```post-components\n{\"version\":1,\"extra\":true}\n```\n",
-		"```photo-album\nmalformed legacy photo source\n```\n",
-	} {
-		page := newComponentEditorForm(source, nil)
-		if page.BodyMarkdown != source || page.fields["downloads"] != "" || page.fields["album"] != "" {
-			t.Fatal("unsupported data discarded")
-		}
-		if _, err := joinPostComponents(source, componentInput{}); err == nil {
-			t.Fatal("unsupported components saved silently")
-		}
-		rendered, err := markdown(source)
-		if err != nil || !strings.Contains(string(rendered), "<pre><code") {
-			t.Fatal("unsafe reader fallback", rendered, err)
-		}
-	}
-	for _, source := range []string{
-		"````markdown\n" + valid + "````\n",
-		"> " + strings.ReplaceAll(strings.TrimSpace(valid), "\n", "\n> ") + "\n",
-		valid + "\nWriting after a component example",
-	} {
-		body, components, err := splitPostComponents(source)
-		if err != nil || body != source || len(components.Downloads()) != 0 {
-			t.Fatal("ordinary example treated as component", err)
-		}
-		refs, err := contentMediaReferences(source, "/", "")
-		if err != nil || len(refs) != 0 {
-			t.Fatal("example indexed as attachment", refs, err)
-		}
-	}
-	for _, body := range []string{"```go\nunfinished", "<script>\nunclosed"} {
-		if _, err := joinPostComponents(body, componentInput{"downloads": downloadSource(t, entry)}); err == nil {
-			t.Fatal("component swallowed by body")
-		}
+func TestEmptyComponentsCannotBeSaved(t *testing.T) {
+	for _, hx := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
+			h := registeredBrowserHarness(t)
+			h.login(t)
+			for _, component := range []struct{ kind, field string }{
+				{"photo-album", "album"}, {"file-downloads", "downloads"}, {"pdf-preview", "pdf"},
+				{"related-posts", "related"},
+				{"embed", "embed"},
+				{"expandable-details", "details"},
+				{"callout", "callout"},
+				{"table-of-contents", "tableOfContents"},
+				{"link-preview", "link"}, {"video", "video"}, {"audio", "audio"}, {"social-post", "socialPost"}, {"x-post", "xPost"}, {"bluesky-post", "blueskyPost"}, {"threads-post", "threadsPost"}, {"facebook-post", "facebookPost"}, {"image-comparison", "comparison"},
+			} {
+				t.Run(component.kind, func(t *testing.T) {
+					fields := url.Values{
+						"title": {"Empty component review"}, "slug": {"empty-" + component.kind}, "content": {"Keep this writing."},
+						"componentOrder": {`["` + component.kind + `"]`}, component.field: {""},
+					}
+					checkError := func(path string) {
+						t.Helper()
+						w := h.request("POST", path, fields, hx)
+						requireStatus(t, w, http.StatusUnprocessableEntity)
+						if !strings.Contains(w.Body.String(), `data-error-fields="`+component.field+`"`) || !strings.Contains(w.Body.String(), "remove") || w.Header().Get("HX-Trigger") != "" {
+							t.Fatal("empty component must identify the field without reporting a save", w.Body.String())
+						}
+						if !hx {
+							page := html.UnescapeString(w.Body.String())
+							if !strings.Contains(page, `name="componentOrder" value='`+fields.Get("componentOrder")+`'`) && !strings.Contains(page, `name="componentOrder" value="`+fields.Get("componentOrder")+`"`) {
+								t.Fatal("ordinary error lost the added empty component")
+							}
+							if !strings.Contains(page, fields.Get("content")) {
+								t.Fatal("ordinary error lost submitted writing")
+							}
+						}
+					}
+					checkError("/post")
+					if _, err := h.blog.posts.GetBySlug(t.Context(), fields.Get("slug"), true); !errors.Is(err, errNotFound) {
+						t.Fatal("empty component created a post", err)
+					}
+					// Removing the component allows the same writing to save.
+					fields.Set("componentOrder", `[]`)
+					status := http.StatusSeeOther
+					if hx {
+						status = http.StatusOK
+					}
+					requireStatus(t, h.request("POST", "/post", fields, hx), status)
+					post, err := h.blog.posts.GetBySlug(t.Context(), fields.Get("slug"), true)
+					if err != nil || post.Markdown != fields.Get("content") {
+						t.Fatal("removing an empty component must save only the body", post, err)
+					}
+					versions, err := h.blog.history.ListRevisions(t.Context(), "post", post.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					fields.Set("version", "1")
+					fields.Set("content", "Keep these unsaved edits.")
+					fields.Set("published", "on")
+					fields.Set("componentOrder", `["`+component.kind+`"]`)
+					checkError("/post/" + post.ID)
+					current, err := h.blog.posts.GetByID(t.Context(), post.ID, true)
+					if err != nil || current != post {
+						t.Fatal("empty component changed saved content or publication", current, err)
+					}
+					history, err := h.blog.history.ListRevisions(t.Context(), "post", post.ID)
+					if err != nil || !reflect.DeepEqual(history, versions) {
+						t.Fatal("empty component created a revision", history, err)
+					}
+				})
+			}
+		})
 	}
 }

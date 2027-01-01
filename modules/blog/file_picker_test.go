@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -87,7 +88,7 @@ func TestFilePickerPermissions(t *testing.T) {
 	if err := h.blog.persistProfile(t.Context(), profile); err != nil {
 		t.Fatal(err)
 	}
-	source, err := joinPostComponents("", componentInput{"downloads": downloadSource(t, public)})
+	source, err := components.Join("", components.Input{"downloads": downloadSource(t, public)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestFilePickerPermissions(t *testing.T) {
 		}
 	}
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
-	source, err = joinPostComponents("", componentInput{"downloads": downloadSource(t, private)})
+	source, err = components.Join("", components.Input{"downloads": downloadSource(t, private)})
 	if err != nil {
 		t.Fatal(err)
 	}

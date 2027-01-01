@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"golang.org/x/net/html"
 )
 
@@ -51,9 +53,9 @@ func readPostPickerChoices(t *testing.T, w *httptest.ResponseRecorder) postPicke
 	return result
 }
 
-func relatedSource(t *testing.T, value postRelated) string {
+func relatedSource(t *testing.T, value components.Related) string {
 	t.Helper()
-	source, err := joinPostComponents("Body", componentInput{"related": componentJSON(value), "componentOrder": `["related-posts"]`})
+	source, err := components.Join("Body", components.Input{"related": writing.JSON(value), "componentOrder": `["related-posts"]`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func TestRepeatedRelatedPosts(t *testing.T) {
 	h := registeredBrowserHarness(t)
 	ctx := t.Context()
 	var ids []string
-	for i := range maxRelatedLinks + 1 {
+	for i := range components.MaxRelatedLinks + 1 {
 		number := strconv.Itoa(i)
 		post, err := savePostFixture(h.blog.posts, ctx, Post{Slug: "other-post-" + number, Title: "Other post " + number, Markdown: "Body"})
 		if err != nil {
@@ -73,10 +75,10 @@ func TestRepeatedRelatedPosts(t *testing.T) {
 		ids = append(ids, post.ID)
 	}
 	extra := "related-posts:" + strings.Repeat("1", 32)
-	source, err := joinPostComponents("Body", componentInput{
-		"related":        componentJSON(postRelated{Title: "First group", Posts: ids[:maxRelatedLinks]}),
-		extra:            componentJSON(postRelated{Title: "Second group", Posts: ids[maxRelatedLinks:]}),
-		"componentOrder": componentJSON([]string{"related-posts", extra}),
+	source, err := components.Join("Body", components.Input{
+		"related":        writing.JSON(components.Related{Title: "First group", Posts: ids[:components.MaxRelatedLinks]}),
+		extra:            writing.JSON(components.Related{Title: "Second group", Posts: ids[components.MaxRelatedLinks:]}),
+		"componentOrder": writing.JSON([]string{"related-posts", extra}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -87,53 +89,6 @@ func TestRepeatedRelatedPosts(t *testing.T) {
 		strings.Contains(first, `href="/post/s/other-post-12"`) || !strings.Contains(second, `href="/post/s/other-post-12"`) ||
 		strings.Contains(second, `href="/post/s/other-post-0"`) {
 		t.Fatalf("related links must render in their own component: %s, %v", output, err)
-	}
-}
-
-func TestRelatedComponent(t *testing.T) {
-	id := strings.Repeat("A", 26)
-	value := postRelated{Title: `More <script> & reading`, Posts: []string{id}}
-	source := relatedSource(t, value)
-	page := newComponentEditorForm(source, nil)
-	if page.fields["related"] != componentJSON(value) || !strings.Contains(searchableWriting(source), value.Title) || strings.Contains(searchableWriting(source), id) {
-		t.Fatal("component must preserve its content and index authored text only")
-	}
-	if refs, err := contentMediaReferences(source, "/post/s/example", ""); err != nil || len(refs) != 0 {
-		t.Fatal("post links must not become media references", refs, err)
-	}
-	for _, invalid := range []string{"{}", "null", `{"posts":[]}`, `{"posts":["../bad"]}`, `{"posts":["` + id + `","` + id + `"]}`, `{"posts":["` + id + `"],"unknown":true}`, componentJSON(postRelated{Title: strings.Repeat("x", 241), Posts: value.Posts})} {
-		if _, err := parseRelated(invalid); err == nil {
-			t.Fatalf("accepted invalid component: %s", invalid)
-		}
-	}
-	for _, invalid := range []postRelated{
-		{Posts: []string{id}, Links: []string{relatedPagePrefix + id}},
-		{Posts: []string{relatedPagePrefix + id}},
-		{Links: []string{"post:" + id}},
-		{Links: []string{relatedPagePrefix + id, relatedPagePrefix + id}},
-	} {
-		if _, err := parseRelated(componentJSON(invalid)); err == nil {
-			t.Fatalf("accepted invalid related links: %+v", invalid)
-		}
-	}
-	bounded := postRelated{}
-	for i := range maxRelatedLinks + 1 {
-		bounded.Posts = append(bounded.Posts, strings.Repeat(string(rune('A'+i)), 26))
-	}
-	if _, err := parseRelated(componentJSON(bounded)); err == nil {
-		t.Fatal("accepted more than 12 posts")
-	}
-	bounded.Posts = bounded.Posts[:maxRelatedLinks]
-	if _, err := parseRelated(componentJSON(bounded)); err != nil {
-		t.Fatal("rejected the selection limit", err)
-	}
-	reader := relatedRenderer{links: map[string]relatedLink{id: {title: `A <b>title</b>`, path: "/post/s/target"}}}
-	rendered, err := markdownComponents(source, postComponentCatalog, reader)
-	if err != nil || !strings.Contains(string(rendered), "A &lt;b&gt;title&lt;/b&gt;") || strings.Contains(string(rendered), "<script>") || strings.Contains(string(rendered), "<b>") {
-		t.Fatal("unsafe link rendering", rendered, err)
-	}
-	if rendered, err := markdown(source); err != nil || strings.Contains(string(rendered), "related-posts") {
-		t.Fatal("pure rendering must omit unresolved references", rendered, err)
 	}
 }
 
@@ -158,7 +113,7 @@ func TestRelatedPageLinksFollowPublication(t *testing.T) {
 	}
 	fields := pageFields("related-links-source", true)
 	fields.Set("componentOrder", `["related-posts"]`)
-	fields.Set("related", componentJSON(postRelated{Links: []string{relatedPagePrefix + child.ID, post.ID}}))
+	fields.Set("related", writing.JSON(components.Related{Links: []string{components.RelatedPagePrefix + child.ID, post.ID}}))
 	requireStatus(t, h.request(http.MethodPost, "/pages", fields, true), http.StatusOK)
 	source, err := h.blog.pageStore.GetPageBySlug(ctx, "related-links-source", false)
 	if err != nil {
@@ -204,11 +159,11 @@ func TestRelatedPageLinksFollowPublication(t *testing.T) {
 	check(false)
 	source.Summary = "Edit with a deleted link."
 	source = save(source)
-	if got := relatedReferences(source.Markdown); !slices.Equal(got, []string{relatedPagePrefix + child.ID, post.ID}) {
+	if got := components.RelatedReferences(source.Markdown); !slices.Equal(got, []string{components.RelatedPagePrefix + child.ID, post.ID}) {
 		t.Fatalf("page link changed after deletion: %v", got)
 	}
 	fields.Set("version", strconv.FormatInt(source.Version, 10))
-	fields.Set("related", componentJSON(postRelated{Links: []string{relatedPagePrefix + source.ID}}))
+	fields.Set("related", writing.JSON(components.Related{Links: []string{components.RelatedPagePrefix + source.ID}}))
 	w := h.request(http.MethodPost, "/pages/"+source.ID, fields, true)
 	requireStatus(t, w, http.StatusUnprocessableEntity)
 	if !strings.Contains(w.Body.String(), `data-error-fields="related"`) {
@@ -228,7 +183,7 @@ func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := h.blog.persistPost(ctx, Post{Title: "Related source", Markdown: relatedSource(t, postRelated{Posts: []string{second.ID, first.ID}})})
+	source, err := h.blog.persistPost(ctx, Post{Title: "Related source", Markdown: relatedSource(t, components.Related{Posts: []string{second.ID, first.ID}})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +220,7 @@ func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
 	}
 	source.Summary = "Source can still be edited."
 	source, err = h.blog.persistPost(ctx, source)
-	if err != nil || !slices.Contains(relatedReferences(source.Markdown), second.ID) {
+	if err != nil || !slices.Contains(components.RelatedReferences(source.Markdown), second.ID) {
 		t.Fatal("editing source must preserve a hidden target", err)
 	}
 	second.Draft = false
@@ -282,7 +237,7 @@ func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
 		t.Fatal("a component with no public targets must disappear")
 	}
 	source.Summary = "Deleted references remain stored."
-	if saved, err := h.blog.persistPost(ctx, source); err != nil || len(relatedReferences(saved.Markdown)) != 2 {
+	if saved, err := h.blog.persistPost(ctx, source); err != nil || len(components.RelatedReferences(saved.Markdown)) != 2 {
 		t.Fatal("deleted targets must not prevent source edits or lose references", err)
 	}
 }
@@ -296,8 +251,8 @@ func TestRelatedFormsAndHistory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			value := postRelated{Posts: []string{target.ID}}
-			fields := url.Values{"title": {"Related form"}, "slug": {"related-form"}, "related": {componentJSON(value)}, "componentOrder": {`["related-posts"]`}}
+			value := components.Related{Posts: []string{target.ID}}
+			fields := url.Values{"title": {"Related form"}, "slug": {"related-form"}, "related": {writing.JSON(value)}, "componentOrder": {`["related-posts"]`}}
 			status := http.StatusSeeOther
 			if hx {
 				status = http.StatusOK
@@ -316,7 +271,7 @@ func TestRelatedFormsAndHistory(t *testing.T) {
 				t.Fatal("revision lost related references", err)
 			}
 			fields.Set("version", strconv.FormatInt(post.Version, 10))
-			for _, source := range []string{"", componentJSON(postRelated{Posts: []string{post.ID}}), componentJSON(postRelated{Posts: []string{strings.Repeat("Z", 26)}})} {
+			for _, source := range []string{"", writing.JSON(components.Related{Posts: []string{post.ID}}), writing.JSON(components.Related{Posts: []string{strings.Repeat("Z", 26)}})} {
 				fields.Set("related", source)
 				w := h.request("POST", "/post/"+post.ID, fields, hx)
 				requireStatus(t, w, http.StatusUnprocessableEntity)
@@ -324,14 +279,14 @@ func TestRelatedFormsAndHistory(t *testing.T) {
 					t.Fatal("validation did not identify the component")
 				}
 			}
-			fields.Set("related", componentJSON(value))
+			fields.Set("related", writing.JSON(value))
 			fields.Set("title", "")
 			w := h.request("POST", "/post/"+post.ID, fields, hx)
 			requireStatus(t, w, http.StatusUnprocessableEntity)
 			if !hx && !strings.Contains(w.Body.String(), target.ID) {
 				t.Fatal("ordinary validation discarded submitted links")
 			}
-			post.Markdown = relatedSource(t, postRelated{Title: "Changed heading", Posts: value.Posts})
+			post.Markdown = relatedSource(t, components.Related{Title: "Changed heading", Posts: value.Posts})
 			post, err = h.blog.persistPost(t.Context(), post)
 			if err != nil {
 				t.Fatal(err)
@@ -371,30 +326,30 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 	child := save(Page{Title: "Page choice child", Slug: "private-child", ParentID: parent.ID, Published: true})
 	grandchild := save(Page{Title: "Locked grandchild", Slug: "private-grandchild", ParentID: child.ID, Published: true})
 	public := save(Page{Title: "Page choice public", Slug: "public-page", Published: true, ParentID: h.projectsID})
-	query := "/post/related?" + url.Values{"q": {"Page choice"}, "ids": {relatedPagePrefix + child.ID}}.Encode()
+	query := "/post/related?" + url.Values{"q": {"Page choice"}, "ids": {components.RelatedPagePrefix + child.ID}}.Encode()
 	response := h.request(http.MethodGet, query, nil, true)
 	result := readPostPickerChoices(t, response)
-	if len(result.Selected) != 0 || len(result.Choices) != 1 || result.Choices[0].ID != relatedPagePrefix+public.ID || strings.Contains(response.Body.String(), child.Title) {
+	if len(result.Selected) != 0 || len(result.Choices) != 1 || result.Choices[0].ID != components.RelatedPagePrefix+public.ID || strings.Contains(response.Body.String(), child.Title) {
 		t.Fatalf("poster must see only public pages: %+v", result)
 	}
-	fields := url.Values{"title": {"Link to a hidden page"}, "componentOrder": {`["related-posts"]`}, "related": {componentJSON(postRelated{Links: []string{relatedPagePrefix + child.ID}})}}
+	fields := url.Values{"title": {"Link to a hidden page"}, "componentOrder": {`["related-posts"]`}, "related": {writing.JSON(components.Related{Links: []string{components.RelatedPagePrefix + child.ID}})}}
 	requireStatus(t, h.request(http.MethodPost, "/post", fields, false), http.StatusUnprocessableEntity)
 	w := h.request("GET", "/post/related?q=does-not-match&ids="+private.ID+","+own.ID, nil, true)
 	choices := readPostPickerChoices(t, w)
 	if len(choices.Selected) != 1 || choices.Selected[0].ID != own.ID || len(choices.Choices) != 0 || strings.Contains(w.Body.String(), private.Title) {
 		t.Fatalf("picker leaked private metadata or lost a selection during search: %+v", choices)
 	}
-	selected := []string{private.ID, own.ID, relatedPagePrefix + parent.ID, relatedPagePrefix + grandchild.ID, relatedPagePrefix + public.ID}
+	selected := []string{private.ID, own.ID, components.RelatedPagePrefix + parent.ID, components.RelatedPagePrefix + grandchild.ID, components.RelatedPagePrefix + public.ID}
 	selectionPath := "/post/related?" + url.Values{"ids": {strings.Join(selected, ",")}}.Encode()
 	result = readPostPickerChoices(t, h.request(http.MethodGet, selectionPath, nil, true))
-	if len(result.Choices) != 0 || len(result.Selected) != 2 || result.Selected[0].ID != own.ID || result.Selected[1].ID != relatedPagePrefix+public.ID {
+	if len(result.Choices) != 0 || len(result.Selected) != 2 || result.Selected[0].ID != own.ID || result.Selected[1].ID != components.RelatedPagePrefix+public.ID {
 		t.Fatalf("selected labels exposed private content or missed visible descendants: %+v", result)
 	}
 	for _, test := range []struct {
 		id     string
 		status int
 	}{{private.ID, http.StatusUnprocessableEntity}, {own.ID, http.StatusSeeOther}} {
-		fields := url.Values{"title": {"Related private review"}, "related": {componentJSON(postRelated{Posts: []string{test.id}})}, "componentOrder": {`["related-posts"]`}}
+		fields := url.Values{"title": {"Related private review"}, "related": {writing.JSON(components.Related{Posts: []string{test.id}})}, "componentOrder": {`["related-posts"]`}}
 		requireStatus(t, h.request("POST", "/post", fields, false), test.status)
 	}
 	for _, query := range []string{"ids=bad", "exclude=bad", "q=" + strings.Repeat("x", 241)} {
@@ -412,7 +367,7 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 	for _, choice := range result.Selected {
 		states[choice.ID] = choice.State
 	}
-	if len(states) != len(selected) || states[private.ID] != "Draft" || states[relatedPagePrefix+parent.ID] != "Draft" || states[relatedPagePrefix+grandchild.ID] != "Hidden" || states[relatedPagePrefix+public.ID] != "" {
+	if len(states) != len(selected) || states[private.ID] != "Draft" || states[components.RelatedPagePrefix+parent.ID] != "Draft" || states[components.RelatedPagePrefix+grandchild.ID] != "Hidden" || states[components.RelatedPagePrefix+public.ID] != "" {
 		t.Fatalf("selected labels returned incorrect visibility: %+v", result)
 	}
 	requireStatus(t, h.request(http.MethodPost, "/post", fields, false), http.StatusSeeOther)
@@ -435,7 +390,7 @@ func TestRelatedSchedulingAndFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := relatedSource(t, postRelated{Title: "Scheduled links", Posts: []string{target.ID}})
+	source := relatedSource(t, components.Related{Title: "Scheduled links", Posts: []string{target.ID}})
 	if _, err := h.blog.posts.Save(t.Context(), Post{Title: "Source", Slug: "source", Markdown: source}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -515,7 +470,7 @@ func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
 	}
 	w := h.request(http.MethodGet, "/post/related?q=GUIDE", nil, true)
 	result := readPostPickerChoices(t, w)
-	if len(result.Choices) != 30 || result.Choices[0].ID != relatedPagePrefix+page.ID {
+	if len(result.Choices) != 30 || result.Choices[0].ID != components.RelatedPagePrefix+page.ID {
 		t.Fatalf("the exact page title must lead the capped matches: %+v", result)
 	}
 }
@@ -544,5 +499,5 @@ func TestRelatedSelectionResolvesOnlySelectedKinds(t *testing.T) {
 	h.blog.pageStore = unavailablePages{}
 	check(post.ID)
 	h.blog.pageStore = unavailablePageNavigation{pageStore}
-	check(relatedPagePrefix + page.ID)
+	check(components.RelatedPagePrefix + page.ID)
 }

@@ -2,202 +2,14 @@ package blog
 
 import (
 	"fmt"
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
-
-func TestAlbumMarkdown(t *testing.T) {
-	id := strings.Repeat("a", 64) + ".jpeg"
-	line := `![A \[photo\] & <script> "caption"](/images/` + id + `)`
-	source, err := joinPostAlbum("Before\n\nAfter", line)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, album := splitPostAlbum(source)
-	if body != "Before\n\nAfter" || strings.TrimSpace(album) != line {
-		t.Fatalf("album did not round trip: %q %q", body, album)
-	}
-	rendered, err := markdown(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	output := string(rendered)
-	if !strings.Contains(output, `class="photo-album-grid"`) || !strings.Contains(output, `?variant=thumbnail`) || !strings.Contains(output, `A [photo] &amp; &lt;script&gt; &#34;caption&#34;`) || strings.Contains(output, `<script>`) {
-		t.Fatal("album must render safe captions and thumbnails", output)
-	}
-	if !strings.Contains(output, `<figure><img`) || !strings.Contains(output, `</figcaption></figure></a>`) {
-		t.Fatal("the photo and caption must share one linked figure", output)
-	}
-	if strings.Index(output, "After") > strings.Index(output, `class="photo-album"`) {
-		t.Fatal("album must appear after the writing", output)
-	}
-	refs, err := contentMediaReferences(source, "/post/s/album", "")
-	if err != nil || !slices.Contains(refs, "/images/"+id) {
-		t.Fatal("album photos must participate in image tracking", refs, err)
-	}
-	for _, source := range []string{"~~~\n```photo-album\n" + line + "\n```\n~~~", "> ```photo-album\n> " + line + "\n> ```", "```go\n" + line + "\n```"} {
-		body, album := splitPostAlbum(source)
-		if body != source || album != "" {
-			t.Fatal("ordinary code and quoted examples must remain writing", source)
-		}
-	}
-	base, _ := url.Parse("https://blog.example/post/s/album")
-	feed, err := markdownAt(source, base)
-	if err != nil || !strings.Contains(string(feed), `href="https://blog.example/images/`+id) {
-		t.Fatal("feeds must resolve album links", feed, err)
-	}
-}
-
-func TestAlbumGridTemplate(t *testing.T) {
-	first, second := strings.Repeat("a", 64)+".png", strings.Repeat("b", 64)+".jpeg"
-	source, err := joinPostAlbum("Writing", `![A & <photo> "caption"](/images/`+first+")\n![](/images/"+second+")")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"", "/post/id/album-test"} {
-		t.Run("reader="+path, func(t *testing.T) {
-			rendered, err := markdownComponents(source, postComponentCatalog, albumRenderer{URL: path})
-			if err != nil {
-				t.Fatal(err)
-			}
-			output := string(rendered)
-			for _, want := range []string{
-				`data-album-id="photo-album"`,
-				`href="/images/` + first + `"`,
-				`data-caption="A &amp; &lt;photo&gt; &#34;caption&#34;"`,
-				`alt="A &amp; &lt;photo&gt; &#34;caption&#34;"`,
-				`<figcaption>A &amp; &lt;photo&gt; &#34;caption&#34;</figcaption>`,
-				`alt="Photo 2"`,
-			} {
-				if !strings.Contains(output, want) {
-					t.Fatalf("missing %q in %s", want, output)
-				}
-			}
-			if strings.Count(output, "<figcaption>") != 1 {
-				t.Fatal("uncaptioned photos must not render an empty caption", output)
-			}
-			if path == "" {
-				if strings.Contains(output, "hx-get=") || strings.Contains(output, "data-album-reader") {
-					t.Fatal("plain Markdown and feeds must keep ordinary image links", output)
-				}
-			} else {
-				for _, id := range []string{first, second} {
-					if !strings.Contains(output, `hx-get="`+path+`?album=photo-album&amp;photo=`+id+`"`) {
-						t.Fatal("saved album photos must request their viewer fragment", output)
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestAlbumGridPreviewPayload(t *testing.T) {
-	photos := []albumPhoto{{ID: strings.Repeat("a", 64) + ".png", Caption: `[Caption] & "quoted" <script> \\ path`}}
-	payload := albumSource(photos)
-	source, err := joinPostAlbum("Writing", payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rendered, err := markdownComponents(source, postComponentCatalog, albumRenderer{Preview: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`name="albumPreview" value="` + html.EscapeString(payload) + `" form="album-preview-payload"`,
-		`hx-include="closest .photo-album"`,
-		`hx-target="#album-reader-content"`,
-	} {
-		if !strings.Contains(string(rendered), want) {
-			t.Fatalf("missing %q in %s", want, rendered)
-		}
-	}
-	for _, renderer := range []albumRenderer{{}, {URL: "/post/id/example"}} {
-		rendered, err := markdownComponents(source, postComponentCatalog, renderer)
-		if err != nil || strings.Contains(string(rendered), `name="albumPreview"`) {
-			t.Fatalf("saved albums and feeds must not carry a preview payload: %s, %v", rendered, err)
-		}
-	}
-}
-
-func TestAlbumValidation(t *testing.T) {
-	id := strings.Repeat("a", 64) + ".png"
-	valid := "![](/images/" + id + ")"
-	for name, source := range map[string]string{
-		"external":     "![External](https://example.com/photo.png)",
-		"unsafe":       "![Unsafe](javascript:alert(1))",
-		"attributes":   `![Caption](/images/` + id + `" onerror="alert(1))`,
-		"duplicate":    valid + "\n" + valid,
-		"caption":      "![" + strings.Repeat("é", 501) + "](/images/" + id + ")",
-		"invalid UTF8": "![\xff](/images/" + id + ")",
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := parseAlbum(source); err == nil {
-				t.Fatal("expected album validation failure")
-			}
-		})
-	}
-	var lines []string
-	for index := range 51 {
-		lines = append(lines, fmt.Sprintf("![](/images/%064x.png)", index))
-	}
-	if _, err := parseAlbum(strings.Join(lines, "\n")); err == nil {
-		t.Fatal("more than 50 photos accepted")
-	}
-	for _, source := range []string{"", valid, "\r\n" + valid + "\r\n"} {
-		if _, err := parseAlbum(source); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, body := range []string{"```go\nUnfinished code", "<script>\nUnfinished HTML", "~~~\nUnfinished code"} {
-		if _, err := joinPostAlbum(body, valid); err == nil {
-			t.Fatal("an unfinished block swallowed the album", body)
-		}
-	}
-}
-
-func TestAlbumFinalBlock(t *testing.T) {
-	var earlier []string
-	for index := range maxAlbumPhotos {
-		earlier = append(earlier, fmt.Sprintf("![Earlier %d](/images/%064x.png)", index, index))
-	}
-	body := "Writing\n\n```photo-album\n" + strings.Join(earlier, "\n") + "\n```\n\nFinal paragraph"
-	id := strings.Repeat("f", 64) + ".jpeg"
-	line := "![Managed photo](/images/" + id + ")"
-	source, err := joinPostAlbum(body, line)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotBody, gotAlbum := splitPostAlbum(source)
-	if gotBody != body || strings.TrimSpace(gotAlbum) != line {
-		t.Fatal("editing must preserve earlier blocks as writing and expose only the final album")
-	}
-	rendered, err := markdown(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(string(rendered), "data-album-photo") != 1 || !strings.Contains(string(rendered), `data-caption="Managed photo"`) || !strings.Contains(string(rendered), "![Earlier 0]") {
-		t.Fatal("earlier blocks must stay code without consuming the managed album limit", rendered)
-	}
-	refs, err := contentMediaReferences(source, "/post/s/album", "")
-	if err != nil || !slices.Equal(refs, []string{"/images/" + id}) {
-		t.Fatal("only the final album can protect or publish images", refs, err)
-	}
-	for _, source := range []string{body, "```photo-album\ninvalid album\n```", "> ```photo-album\n> " + line + "\n> ```", "~~~~\n```photo-album\n" + line + "\n```\n~~~~", "[Example][ref]\n\n```photo-album\n" + line + "\n```\n\n[ref]: https://example.com/"} {
-		rendered, err := markdown(source)
-		if err != nil || strings.Contains(string(rendered), "data-album-photo") {
-			t.Fatal("non-final, invalid, or nested albums must remain writing", rendered, err)
-		}
-	}
-	trailing := "[Example][ref]\n\n```photo-album\n" + line + "\n```\n\n[ref]: https://example.com/"
-	if body, album := splitPostAlbum(trailing); body != trailing || album != "" {
-		t.Fatal("extracting an album must not discard trailing link definitions")
-	}
-}
 
 func TestAlbumAuthoringAndVisibility(t *testing.T) {
 	for _, hx := range []bool{false, true} {
@@ -293,4 +105,180 @@ func TestAlbumFormErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAlbumOrder(t *testing.T) {
+	h := registeredBrowserHarness(t)
+	h.login(t)
+	const path = "/post/album-order"
+	photos := []components.AlbumPhoto{{ID: strings.Repeat("a", 64) + ".png", Caption: `Unsaved [caption] \\ "<script>"`}, {ID: strings.Repeat("b", 64) + ".png"}}
+	source := components.AlbumSource(photos)
+	for _, hx := range []bool{false, true} {
+		response := h.request("POST", path, url.Values{"albumOrder": {source}}, hx)
+		requireStatus(t, response, http.StatusOK)
+		body := response.Body.String()
+		for _, want := range []string{`data-album-order-list`, `data-album-index="0"`, `data-album-index="1"`, `aria-describedby="album-order-instructions album-order-caption-0"`, `class="album-order-caption" hidden`, `method="dialog"`, "&lt;script&gt;", `data-album-order-done`} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("missing %s: %s", want, body)
+			}
+		}
+		if strings.Contains(body, "<script>") || strings.Index(body, photos[0].ID) > strings.Index(body, photos[1].ID) || response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("reordering must preserve the submitted order and escape non-cacheable output")
+		}
+	}
+	for _, test := range []struct {
+		name   string
+		values url.Values
+		status int
+	}{
+		{"missing", nil, http.StatusBadRequest},
+		{"duplicate field", url.Values{"albumOrder": {source, source}}, http.StatusBadRequest},
+		{"empty", url.Values{"albumOrder": {""}}, http.StatusUnprocessableEntity},
+		{"single photo", url.Values{"albumOrder": {components.AlbumSource(photos[:1])}}, http.StatusUnprocessableEntity},
+		{"external image", url.Values{"albumOrder": {"![](https://example.com/photo.png)"}}, http.StatusUnprocessableEntity},
+		{"duplicate image", url.Values{"albumOrder": {source + "\n" + source}}, http.StatusUnprocessableEntity},
+		{"long caption", url.Values{"albumOrder": {components.AlbumSource([]components.AlbumPhoto{{ID: photos[0].ID, Caption: strings.Repeat("x", 501)}, photos[1]})}}, http.StatusUnprocessableEntity},
+	} {
+		t.Run(test.name, func(t *testing.T) { requireStatus(t, h.request("POST", path, test.values, true), test.status) })
+	}
+	var full []components.AlbumPhoto
+	for i := range 51 {
+		full = append(full, components.AlbumPhoto{ID: fmt.Sprintf("%064x.png", i), Caption: strings.Repeat("🌳", 500)})
+	}
+	response := h.request("POST", path, url.Values{"albumOrder": {components.AlbumSource(full[:50])}}, true)
+	requireStatus(t, response, http.StatusOK)
+	if strings.Count(response.Body.String(), "<li ") != 50 {
+		t.Fatal("a full album must render every photo")
+	}
+	requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {components.AlbumSource(full)}}, true), http.StatusUnprocessableEntity)
+	requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {strings.Repeat("x", 1024*1024)}}, true), http.StatusRequestEntityTooLarge)
+	requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {source}, "title": {"Must not save"}, "slug": {"must-not-save"}}, true), http.StatusOK)
+	requireStatus(t, h.request("GET", "/post/s/must-not-save", nil, false), http.StatusNotFound)
+	r := httptest.NewRequest("POST", "https://blog.example"+path, strings.NewReader(url.Values{"albumOrder": {source}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "https://attacker.example")
+	for _, cookie := range h.cookies {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.app.Handler.ServeHTTP(w, r)
+	requireStatus(t, w, http.StatusForbidden)
+	h.cookies = nil
+	requireStatus(t, h.request("POST", path, url.Values{"albumOrder": {source}}, false), http.StatusForbidden)
+	signedOut := h.request("POST", path, url.Values{"albumOrder": {source}}, true)
+	requireStatus(t, signedOut, http.StatusUnauthorized)
+	if !strings.Contains(signedOut.Body.String(), `data-album-order-error`) || !strings.Contains(signedOut.Body.String(), `href="/login" target="_blank"`) {
+		t.Fatal("expected scoped sign-in feedback", signedOut.Body.String())
+	}
+}
+
+func TestAlbumOrderDoesNotGrantImageAccess(t *testing.T) {
+	h := usersHarness(t)
+	private := mediaUpload(t, h.blog, "Private admin upload")
+	registeredPoster(t, h)
+	source := components.AlbumSource([]components.AlbumPhoto{{ID: private.ID}, {ID: strings.Repeat("c", 64) + ".png"}})
+	requireStatus(t, h.request("POST", "/post/album-order", url.Values{"albumOrder": {source}}, true), http.StatusOK)
+	for _, variant := range []string{"", "?variant=thumbnail", "?variant=original"} {
+		requireStatus(t, h.request("GET", "/images/"+private.ID+variant, nil, false), http.StatusNotFound)
+	}
+}
+
+func TestAlbumSelection(t *testing.T) {
+	h := registeredBrowserHarness(t)
+	h.login(t)
+	first := mediaUpload(t, h.blog, "First")
+	second := mediaUpload(t, h.blog, "Second")
+	missing := strings.Repeat("f", 64) + ".png"
+	const path = "/post/album-selection"
+	for _, hx := range []bool{false, true} {
+		response := h.request("POST", path, url.Values{"image": {second.ID, first.ID}}, hx)
+		requireStatus(t, response, http.StatusOK)
+		body := response.Body.String()
+		if !strings.Contains(body, "data-album-selection-ready") || strings.Index(body, second.ID) > strings.Index(body, first.ID) || strings.Count(body, "data-album-selection-image") != 2 || response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("selection must preserve order and return non-cacheable confirmation", body)
+		}
+		response = h.request("POST", path, url.Values{"image": {first.ID, missing}}, hx)
+		requireStatus(t, response, http.StatusOK)
+		body = response.Body.String()
+		if strings.Contains(body, "data-album-selection-ready") || !strings.Contains(body, `data-album-selection-missing value="`+missing+`"`) || strings.Contains(body, "data-album-selection-image") {
+			t.Fatal("a stale selection must identify missing images without applying a partial batch", body)
+		}
+	}
+	for _, values := range []url.Values{
+		nil, {"image": {first.ID, first.ID}}, {"image": {"../private"}}, {"image": {first.ID, "<script>"}},
+		{"image": make([]string, components.MaxAlbumPhotos+1)},
+	} {
+		requireStatus(t, h.request("POST", path, values, true), http.StatusBadRequest)
+	}
+	var full []string
+	for i := range components.MaxAlbumPhotos {
+		full = append(full, fmt.Sprintf("%064x.png", i))
+	}
+	response := h.request("POST", path, url.Values{"image": full}, true)
+	requireStatus(t, response, http.StatusOK)
+	if strings.Count(response.Body.String(), "data-album-selection-missing") != components.MaxAlbumPhotos {
+		t.Fatal("the full batch must be checked, including every missing photo")
+	}
+	requireStatus(t, h.request("POST", path, url.Values{"image": {strings.Repeat("x", 17000)}}, true), http.StatusRequestEntityTooLarge)
+	r := httptest.NewRequest("POST", "https://blog.example"+path, strings.NewReader(url.Values{"image": {first.ID}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "https://attacker.example")
+	for _, cookie := range h.cookies {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.app.Handler.ServeHTTP(w, r)
+	requireStatus(t, w, http.StatusForbidden)
+	h.blog.images = failingImageStore{}
+	response = h.request("POST", path, url.Values{"image": {first.ID}}, true)
+	requireStatus(t, response, http.StatusInternalServerError)
+	if strings.Contains(response.Body.String(), "private image storage failure") || strings.Contains(response.Body.String(), "data-album-selection-ready") {
+		t.Fatal("storage failures must not expose internals or confirm a selection")
+	}
+	h.cookies = nil
+	for _, hx := range []bool{false, true} {
+		requireStatus(t, h.request("POST", path, url.Values{"image": {first.ID}}, hx), http.StatusForbidden)
+	}
+}
+
+func TestAlbumSelectionRejectsPoster(t *testing.T) {
+	h := usersHarness(t)
+	photo := mediaUpload(t, h.blog, "Private admin image")
+	registeredPoster(t, h)
+	for _, hx := range []bool{false, true} {
+		response := h.request("POST", "/post/album-selection", url.Values{"image": {photo.ID}}, hx)
+		requireStatus(t, response, http.StatusForbidden)
+		if strings.Contains(response.Body.String(), photo.ID) {
+			t.Fatal("the Admin-only picker must not disclose images to Posters")
+		}
+	}
+}
+
+func TestImageSelection(t *testing.T) {
+	h := usersHarness(t)
+	photo := mediaUpload(t, h.blog, "Private image")
+	const path = "/media/select"
+	fields := url.Values{"image": {photo.ID}}
+	check := func(values url.Values, status int, want string) {
+		t.Helper()
+		response := h.request(http.MethodPost, path, values, true)
+		requireStatus(t, response, status)
+		body := response.Body.String()
+		if response.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(body, "<span data-image-selection-result ") ||
+			!strings.Contains(body, want) || status != http.StatusOK && strings.Contains(body, `data-image-id=`) {
+			t.Fatalf("expected selection feedback, got %v: %s", response.Header(), body)
+		}
+	}
+	check(fields, http.StatusOK, `data-image-id="`+photo.ID+`"`)
+	check(url.Values{"image": {strings.Repeat("f", 64) + ".png"}}, http.StatusNotFound, "no longer available")
+	check(url.Values{"image": {photo.ID, photo.ID}}, http.StatusBadRequest, "Choose a valid image")
+	check(url.Values{"image": {"../private"}}, http.StatusBadRequest, "Choose a valid image")
+	h.blog.images = failingImageStore{}
+	check(fields, http.StatusInternalServerError, "Unable to check this image. Try again.")
+	adminCookies := h.cookies
+	h.cookies = nil
+	check(fields, http.StatusUnauthorized, `href="/login" target="_blank"`)
+	h.cookies = adminCookies
+	registeredPoster(t, h)
+	check(fields, http.StatusForbidden, "don&#39;t have permission")
 }

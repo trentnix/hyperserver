@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 const postColumns = "id, slug, title, summary, markdown, published, draft, preview_image, version, tags, author_id"
@@ -250,22 +251,22 @@ func (s *sqliteRepository) SaveWithSeries(ctx context.Context, p Post, refs []st
 			return p, err
 		}
 		if current != "" && current != update.Series.ID {
-			return p, writingFieldError{errEditConflict, "series"}
+			return p, writing.At(errEditConflict, "series")
 		}
 		if current == "" && !slices.Contains(ids, saved.ID) {
-			return p, writingFieldError{contentError("Include this post when choosing its series."), "series"}
+			return p, writing.At(writing.Error("Include this post when choosing its series."), "series")
 		}
 		var saveErr error
 		if update.leaves(p.ID) {
 			saveErr = s.removeSeriesMember(ctx, tx, update.Series, saved.ID, update.AuthorID)
 		} else {
 			if len(ids) > maxSeriesPosts {
-				return p, writingFieldError{contentError("Choose up to 100 posts for the series."), "series"}
+				return p, writing.At(writing.Error("Choose up to 100 posts for the series."), "series")
 			}
 			_, saveErr = s.saveSeries(ctx, tx, update.Series, ids, update.AuthorID)
 		}
 		if saveErr != nil {
-			return p, writingFieldError{saveErr, "series"}
+			return p, writing.At(saveErr, "series")
 		}
 	}
 	return saved, tx.Commit()

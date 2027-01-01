@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -25,7 +27,7 @@ type seriesEditorData struct {
 	Version                         int64
 	Baseline                        string
 	Value                           *Series
-	Picker                          postPickerData
+	Picker                          components.PickerData
 	CanEdit                         bool
 }
 
@@ -34,12 +36,12 @@ type seriesEditorData struct {
 func seriesBaseline(id, source string) string {
 	var value seriesContent
 	if id != "" {
-		if err := decodeComponentJSON(source, &value); err != nil {
+		if err := writing.DecodeJSON(source, &value); err != nil {
 			return ""
 		}
 		value.Title = strings.TrimSpace(value.Title)
 	}
-	sum := sha256.Sum256([]byte(id + "\x00" + componentJSON(value)))
+	sum := sha256.Sum256([]byte(id + "\x00" + writing.JSON(value)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -79,7 +81,7 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 	if postID != "" {
 		path += "/" + postID
 	}
-	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: postPickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", SearchURL: path, SignInURL: loginURL, MaxPosts: maxSeriesPosts}}
+	data := &seriesEditorData{PostID: postID, CanEdit: true, Picker: components.PickerData{ID: "series-content", Name: "series", TitleLabel: "Series name", SearchURL: path, SignInURL: loginURL, MaxPosts: maxSeriesPosts}}
 	data.Baseline = seriesBaseline("", "")
 	var current *Series
 	var err error
@@ -98,8 +100,8 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 		data.Value = &Series{}
 	case "":
 	default:
-		if !validRelatedID(selection) {
-			return nil, contentError("Choose a valid series.")
+		if !writing.ValidID(selection) {
+			return nil, writing.Error("Choose a valid series.")
 		}
 		if current != nil && current.ID != selection {
 			return nil, errSeriesMembership
@@ -127,13 +129,13 @@ func (m *module) loadSeriesEditor(r *http.Request, postID, selection string) (*s
 	content := seriesSelection(data.Value)
 	if current == nil {
 		if len(content.Posts) >= maxSeriesPosts {
-			return nil, contentError("This series already has 100 posts. Remove one before adding another.")
+			return nil, writing.Error("This series already has 100 posts. Remove one before adding another.")
 		}
 		if postID != "" {
 			content.Posts = append(content.Posts, postID)
 		}
 	}
-	data.Picker.Source = componentJSON(content)
+	data.Picker.Source = writing.JSON(content)
 	data.Baseline = seriesBaseline(data.Selection, data.Picker.Source)
 	return data, nil
 }
@@ -150,7 +152,7 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request, current Po
 	}
 	data, err := m.loadSeriesEditor(r, current.ID, r.URL.Query().Get("collection"))
 	if err != nil {
-		var invalid contentError
+		var invalid writing.Error
 		if errors.Is(err, errAccessDenied) {
 			http.Error(w, "You don't have permission to access this series.", http.StatusForbidden)
 		} else if errors.As(err, &invalid) {
@@ -214,12 +216,12 @@ func readSeriesUpdate(r *http.Request) (*seriesUpdate, error) {
 	}
 	source := r.PostForm.Get("series")
 	var value seriesContent
-	if err := decodeComponentJSON(source, &value); err != nil || !utf8.ValidString(source) {
-		return nil, writingFieldError{contentError("Unable to read the series. Check its source before saving."), "series"}
+	if err := writing.DecodeJSON(source, &value); err != nil || !utf8.ValidString(source) {
+		return nil, writing.At(writing.Error("Unable to read the series. Check its source before saving."), "series")
 	}
 	version, err := strconv.ParseInt(r.PostForm.Get("seriesVersion"), 10, 64)
-	if err != nil || id != "new" && (!validRelatedID(id) || version < 1) || id == "new" && version != 0 {
-		return nil, writingFieldError{contentError("Reload the series settings before saving."), "series"}
+	if err != nil || id != "new" && (!writing.ValidID(id) || version < 1) || id == "new" && version != 0 {
+		return nil, writing.At(writing.Error("Reload the series settings before saving."), "series")
 	}
 	if id == "new" {
 		id = ""
@@ -242,15 +244,15 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 	}
 	copy.Series.Title = strings.TrimSpace(copy.Series.Title)
 	if err := validateSeriesContent(seriesContent{Title: copy.Series.Title, Posts: copy.Posts}, copy.leaves(postID)); err != nil {
-		return nil, writingFieldError{err, "series"}
+		return nil, writing.At(err, "series")
 	}
 	if copy.Series.ID == "" {
 		if copy.Series.Version != 0 {
-			return nil, writingFieldError{errEditConflict, "series"}
+			return nil, writing.At(errEditConflict, "series")
 		}
 		copy.Series.AuthorID = account.ID
-	} else if !validRelatedID(copy.Series.ID) || copy.Series.Version < 1 {
-		return nil, writingFieldError{errEditConflict, "series"}
+	} else if !writing.ValidID(copy.Series.ID) || copy.Series.Version < 1 {
+		return nil, writing.At(errEditConflict, "series")
 	}
 	copy.AuthorID = ""
 	if permission != roleAdmin {
@@ -261,15 +263,15 @@ func (m *module) authorizeSeriesUpdate(ctx context.Context, update *seriesUpdate
 
 func validateSeriesContent(value seriesContent, leaving bool) error {
 	if !leaving && (value.Title == "" || !utf8.ValidString(value.Title) || utf8.RuneCountInString(value.Title) > 240) {
-		return contentError("Enter a series name of at most 240 characters.")
+		return writing.Error("Enter a series name of at most 240 characters.")
 	}
 	if value.Posts == nil || len(value.Posts) > maxSeriesPosts {
-		return contentError("Choose up to 100 posts for the series.")
+		return writing.Error("Choose up to 100 posts for the series.")
 	}
 	seen := make(map[string]bool)
 	for _, id := range value.Posts {
-		if !validRelatedID(id) || seen[id] {
-			return contentError("Choose each post only once using a valid post ID.")
+		if !writing.ValidID(id) || seen[id] {
+			return writing.Error("Choose each post only once using a valid post ID.")
 		}
 		seen[id] = true
 	}
@@ -282,12 +284,12 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("ids") == "" {
 		ids = nil
 	}
-	if !utf8.ValidString(query) || utf8.RuneCountInString(query) > 240 || len(ids) > maxSeriesPosts || collection != "" && !validRelatedID(collection) {
+	if !utf8.ValidString(query) || utf8.RuneCountInString(query) > 240 || len(ids) > maxSeriesPosts || collection != "" && !writing.ValidID(collection) {
 		http.Error(w, "Invalid post search.", http.StatusBadRequest)
 		return
 	}
 	for _, id := range ids {
-		if !validRelatedID(id) {
+		if !writing.ValidID(id) {
 			http.Error(w, "Invalid post selection.", http.StatusBadRequest)
 			return
 		}

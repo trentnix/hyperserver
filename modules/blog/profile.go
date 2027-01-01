@@ -11,6 +11,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -36,27 +38,27 @@ func (p Profile) sameContent(other Profile) bool {
 // validate rejects incomplete text, unknown themes, and unsafe image URLs.
 func (p Profile) validate() error {
 	if strings.TrimSpace(p.Name) == "" || !utf8.ValidString(p.Name) || utf8.RuneCountInString(p.Name) > 240 {
-		return writingFieldError{errors.New("Enter a name of 1–240 characters."), "name"}
+		return writing.At(errors.New("Enter a name of 1–240 characters."), "name")
 	}
 	if !utf8.ValidString(p.Bio) || utf8.RuneCountInString(p.Bio) > 500 {
-		return writingFieldError{errors.New("Keep the short bio under 500 characters."), "bio"}
+		return writing.At(errors.New("Keep the short bio under 500 characters."), "bio")
 	}
 	if p.ThemeLabel() == "" {
-		return writingFieldError{errors.New("Choose an available theme."), "theme"}
+		return writing.At(errors.New("Choose an available theme."), "theme")
 	}
 	for _, image := range []struct{ name, value, field string }{
 		{"Portrait", p.ImageURL, "imageURL"},
 		{"Favicon", p.FaviconURL, "faviconURL"},
 	} {
 		if !utf8.ValidString(image.value) || len(image.value) > 2048 {
-			return writingFieldError{errors.New(image.name + " URL must contain at most 2,048 UTF-8 bytes."), image.field}
+			return writing.At(errors.New(image.name+" URL must contain at most 2,048 UTF-8 bytes."), image.field)
 		}
 		if image.value == "" || util.SafeRedirectURL(image.value, "") == image.value {
 			continue
 		}
 		u, err := url.Parse(image.value)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
-			return writingFieldError{errors.New(image.name + " URL must be a local absolute path or HTTPS URL."), image.field}
+			return writing.At(errors.New(image.name+" URL must be a local absolute path or HTTPS URL."), image.field)
 		}
 	}
 	return nil
@@ -169,7 +171,7 @@ func (p profileEditorData) ImageFields() []profileImageField {
 		{Name: "faviconURL", Label: "Favicon", Value: p.FaviconURL, DefaultURL: (Profile{}).IconURL()},
 	}
 	for i := range fields {
-		fields[i].Missing = p.MissingImages[mediaReferenceURL(fields[i].Value, "/")]
+		fields[i].Missing = p.MissingImages[media.ReferenceURL(fields[i].Value, "/")]
 	}
 	return fields
 }
@@ -228,7 +230,7 @@ func (m *module) saveProfile(w http.ResponseWriter, r *http.Request) {
 // Failed restores open the editor so missing images or stale content can be addressed.
 func (m *module) saveProfileContent(w http.ResponseWriter, r *http.Request, p Profile, restore bool) {
 	if err := p.validate(); err != nil {
-		m.renderProfileEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, validationFields(err)...)
+		m.renderProfileEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, writing.Fields(err)...)
 		return
 	}
 	destination := "/"
@@ -245,7 +247,7 @@ func (m *module) saveProfileContent(w http.ResponseWriter, r *http.Request, p Pr
 			return
 		}
 		if errors.Is(err, errMissingMedia) {
-			m.renderProfileEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, validationFields(err)...)
+			m.renderProfileEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, writing.Fields(err)...)
 			return
 		}
 		logger.LogRequestError(r, err)
@@ -279,7 +281,7 @@ func (m *module) persistProfile(ctx context.Context, p Profile) error {
 	defer m.profile.saveMu.Unlock()
 	for _, image := range []struct{ field, value string }{{"imageURL", p.ImageURL}, {"faviconURL", p.FaviconURL}} {
 		if err := m.checkMediaReferences(ctx, []string{image.value}); err != nil {
-			return writingFieldError{err, image.field}
+			return writing.At(err, image.field)
 		}
 	}
 	if err := m.profileStore.SaveProfile(ctx, p); errors.Is(err, errProfileUnchanged) {

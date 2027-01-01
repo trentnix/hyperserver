@@ -5,6 +5,9 @@ import (
 	"errors"
 	"time"
 	"unicode/utf8"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 var (
@@ -81,10 +84,10 @@ func validatePageField(p Page) (string, string) {
 	if p.Title == "" || !utf8.ValidString(p.Title) || utf8.RuneCountInString(p.Title) > 240 {
 		return "title", "Enter a title of at most 240 characters."
 	}
-	if !validSlug(p.Slug) {
+	if !writing.ValidSlug(p.Slug) {
 		return "slug", "Use a slug of at most 120 lowercase letters, numbers, and single hyphens."
 	}
-	if !utf8.ValidString(p.Markdown) || len(p.Markdown) > maxMarkdownBytes {
+	if !utf8.ValidString(p.Markdown) || len(p.Markdown) > components.MaxMarkdownBytes {
 		return "content", "Enter valid Markdown of at most 256 KiB."
 	}
 	if !utf8.ValidString(p.Summary) || utf8.RuneCountInString(p.Summary) > 2000 {

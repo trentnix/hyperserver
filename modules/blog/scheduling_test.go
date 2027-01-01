@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 func TestPublicationTimeInput(t *testing.T) {
@@ -108,7 +110,7 @@ func TestSiteTimeZone(t *testing.T) {
 }
 
 func TestPublicationTimeZoneTransitions(t *testing.T) {
-	zone, err := loadTimeZone("America/Chicago")
+	zone, err := writing.LoadTimeZone("America/Chicago")
 	if err != nil {
 		t.Fatal(err)
 	}

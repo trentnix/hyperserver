@@ -9,12 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 )
 
 type rejectedHistoryLookup struct{ mediaAccessRepository }
@@ -26,7 +27,7 @@ type countedImageWrites struct {
 	storedAt time.Time
 }
 
-func (s *countedImageWrites) Put(ctx context.Context, upload imageUpload, beforePublish func(int64) error) (string, error) {
+func (s *countedImageWrites) Put(ctx context.Context, upload media.Image, beforePublish func(int64) error) (string, error) {
 	id, err := s.imageStore.Put(ctx, upload, func(size int64) error {
 		if beforePublish != nil {
 			if err := beforePublish(size); err != nil {
@@ -132,22 +133,6 @@ func TestPublicReuseDoesNotGrantOriginal(t *testing.T) {
 	}
 }
 
-func TestBrowserPosterUpload(t *testing.T) {
-	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check Poster image controls")
-	}
-	for _, width := range []string{"320", "1100"} {
-		t.Run(width, func(t *testing.T) {
-			testBrowser(t, browser, width, browserScenario{
-				scriptFile: "testdata/poster-upload.js",
-				startPath:  "/login",
-				setup:      posterUploadBrowserHarness,
-			})
-		})
-	}
-}
-
 func TestPosterImageUploads(t *testing.T) {
 	h := usersHarness(t)
 	images := &countedImageWrites{imageStore: h.blog.images}
@@ -218,7 +203,7 @@ func TestPosterImageUploads(t *testing.T) {
 	h.blog.mediaMetadata = metadataStore
 	images.fail = true
 	upload(http.StatusInternalServerError)
-	pendingID := imageUploadID(testImageUpload("image/png", image))
+	pendingID := media.ImageID(testImageUpload("image/png", image))
 	pending, err := metadataStore.GetMediaMetadata(t.Context(), pendingID)
 	if err != nil || pending.UploadedBy != first.ID || pending.UploadedAt != nil {
 		t.Fatal("failed file write lost ownership or recorded completion", pending, err)

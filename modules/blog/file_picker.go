@@ -11,13 +11,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 )
 
 const filePickerLimit = 24
 
 type filePickerResults struct {
-	Files                []postDownload
+	Files                []components.Download
 	Query                string
 	Extension            string
 	Page, Previous, Next int
@@ -78,15 +80,16 @@ func (m *module) findPickerFiles(ctx context.Context, actor string, permission r
 	if permission != roleAdmin {
 		profile := m.profile.Current()
 		for _, raw := range []string{profile.ImageURL, profile.FaviconURL} {
-			if id := referencedMediaID(raw); validDownloadID(id) && slices.Contains(m.mediaLookupReferences(id), mediaReferenceURL(raw, "/")) {
+			if id := referencedMediaID(raw); media.ValidDownloadID(id) && slices.Contains(m.mediaLookupReferences(id), media.ReferenceURL(raw, "/")) {
 				profileFiles = append(profileFiles, id)
 			}
 		}
 	}
 	query := strings.ToLower(view.Query)
 	skip := (view.Page - 1) * filePickerLimit
-	return m.mediaMetadata.visitDownloads(ctx, actor, permission, view.Extension, prefixes, profileFiles, func(entry postDownload) (bool, error) {
-		if !validDownloadID(entry.ID) || !strings.Contains(strings.ToLower(entry.Label+" "+entry.TypeLabel()), query) {
+	return m.mediaMetadata.visitDownloads(ctx, actor, permission, view.Extension, prefixes, profileFiles, func(id, label string) (bool, error) {
+		entry := components.Download{ID: id, Label: label}
+		if !media.ValidDownloadID(entry.ID) || !strings.Contains(strings.ToLower(entry.Label+" "+entry.TypeLabel()), query) {
 			return true, nil
 		}
 		info, err := m.downloads.Stat(ctx, entry.ID)
@@ -113,7 +116,7 @@ func (m *module) findPickerFiles(ctx context.Context, actor string, permission r
 
 // visitDownloads streams attachments, including their current access decision,
 // from one query. The visitor may check files but must not query this SQLite pool.
-func (s *sqliteRepository) visitDownloads(ctx context.Context, actor string, permission role, extension string, prefixes, profileFiles []string, visit func(postDownload) (bool, error)) error {
+func (s *sqliteRepository) visitDownloads(ctx context.Context, actor string, permission role, extension string, prefixes, profileFiles []string, visit func(id, label string) (bool, error)) error {
 	query := `SELECT m.id, coalesce(nullif(m.filename,''), m.id) FROM blog_media m
  WHERE length(m.id)=68 AND substr(m.id,65) IN ('.mp3','.pdf','.txt','.zip')`
 	var args []any
@@ -146,11 +149,11 @@ func (s *sqliteRepository) visitDownloads(ctx context.Context, actor string, per
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var entry postDownload
-		if err := rows.Scan(&entry.ID, &entry.Label); err != nil {
+		var id, label string
+		if err := rows.Scan(&id, &label); err != nil {
 			return err
 		}
-		if next, err := visit(entry); !next || err != nil {
+		if next, err := visit(id, label); !next || err != nil {
 			return err
 		}
 	}

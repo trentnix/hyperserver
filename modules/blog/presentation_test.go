@@ -3,12 +3,39 @@ package blog
 import (
 	"context"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
+
+func TestComponentCatalogMetadata(t *testing.T) {
+	kinds, fields := make(map[string]bool), make(map[string]bool)
+	for _, definition := range components.Default().Definitions() {
+		if definition.Kind == "" || kinds[definition.Kind] || definition.Field == "" || fields[definition.Field] || definition.Field == "componentOrder" {
+			t.Fatal("component kinds and fields must be unique", definition)
+		}
+		kinds[definition.Kind], fields[definition.Field] = true, true
+		if definition.Payload == "" || definition.Payload == "type" || definition.Template == "" || definition.Icon == "" || definition.Script == "" || definition.EmptyMessage == "" || definition.Parse == nil || definition.Renderer == nil {
+			t.Fatal("incomplete component definition", definition)
+		}
+		if definition.AliasFor != "" {
+			canonical, ok := components.Default().Find(definition.AliasFor)
+			if !ok || canonical.Kind == definition.Kind || canonical.AliasFor != "" {
+				t.Fatal("component aliases must name a canonical definition", definition)
+			}
+		}
+		for _, path := range []string{definition.TemplateFile, "static/js/" + definition.Script} {
+			if _, err := fs.Stat(blogModuleFS, path); err != nil {
+				t.Fatal(definition.Kind, err)
+			}
+		}
+	}
+}
 
 // TestHomeNavigation keeps Home first in each menu, including HTMX updates,
 // without adding another Home link inside nested page lists.

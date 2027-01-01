@@ -15,6 +15,9 @@ import (
 
 	"github.com/trentnix/hyperserver/auth"
 	"github.com/trentnix/hyperserver/modules/analytics"
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/linkpreview"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/handlers"
@@ -25,7 +28,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed templates static
+//go:embed templates static internal/components/*.html
 var blogModuleFS embed.FS
 
 const (
@@ -132,7 +135,7 @@ type module struct {
 	site             *Site
 	settings         *Settings
 	location         *time.Location
-	embedOrigins     embedOrigins
+	embedOrigins     components.EmbedOrigins
 	access           *Access
 	accounts         user.AccountRepository
 	administration   user.AdministrationRepository
@@ -149,7 +152,7 @@ type module struct {
 	downloads        downloadStore
 	downloadUploadMu sync.Mutex
 	linkClient       *http.Client
-	linkBudget       linkFetchBudget
+	linkBudget       linkpreview.Budget
 	linkProcessing   chan struct{}
 	media            mediaStore
 	mediaReferences  mediaReferenceRepository
@@ -224,12 +227,12 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	}
 	m.location = time.UTC
 	if m.settings.TimeZone != "" {
-		m.location, err = loadTimeZone(m.settings.TimeZone)
+		m.location, err = writing.LoadTimeZone(m.settings.TimeZone)
 		if err != nil {
 			return fmt.Errorf("blog.timeZone must name an IANA time zone: %w", err)
 		}
 	}
-	m.embedOrigins, err = parseEmbedOrigins(m.settings.EmbedOrigins)
+	m.embedOrigins, err = components.ParseEmbedOrigins(m.settings.EmbedOrigins)
 	if err != nil {
 		return err
 	}
@@ -381,7 +384,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	}
 	m.posts, m.images = store, images
 	m.imageProcessing = make(chan struct{}, 1)
-	m.linkClient = newLinkClient()
+	m.linkClient = linkpreview.NewClient()
 	m.linkProcessing = make(chan struct{}, 2)
 	downloads, err = openDownloadStore(images.root)
 	if err != nil {

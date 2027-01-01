@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 const (
@@ -14,7 +16,7 @@ const (
 	seriesSearchLimit = 20
 )
 
-var errSeriesMembership = contentError("A selected post already belongs to another series. Remove it from that series first.")
+var errSeriesMembership = writing.Error("A selected post already belongs to another series. Remove it from that series first.")
 
 // A series is shared metadata. Its order and membership never enter post Markdown.
 type Series struct {
@@ -279,7 +281,7 @@ func (s *sqliteRepository) saveSeries(ctx context.Context, tx *sql.Tx, value Ser
 		var owner, collection string
 		err := tx.QueryRowContext(ctx, `SELECT p.author_id,coalesce(c.collection_id,'') FROM blog_current_posts p LEFT JOIN blog_collection_content c ON c.post_id=p.id WHERE p.id=?`, id).Scan(&owner, &collection)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, contentError("A selected post is unavailable. Remove it before saving the series.")
+			return nil, writing.Error("A selected post is unavailable. Remove it before saving the series.")
 		}
 		if err != nil {
 			return nil, err

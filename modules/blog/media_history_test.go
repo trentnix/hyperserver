@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 func TestMediaHistoryDeduplicatesEachVersion(t *testing.T) {
@@ -204,11 +206,11 @@ func TestRevisionMissingMedia(t *testing.T) {
 	if err != nil || len(missing) != 1 {
 		t.Fatal(missing, err)
 	}
-	rendered, err := markdownAt(revision.Markdown, &url.URL{Path: path})
+	rendered, err := h.blog.renderRevisionWriting(t.Context(), revision.Markdown, "", &url.URL{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
-	marked, err := markMissingMedia(rendered, missing)
+	marked, err := components.MarkMissingMedia(rendered, missing)
 	if err != nil || strings.Count(string(marked), `class="missing-image"`) != 1 || !strings.Contains(string(marked), `src="https://remote.example/images/`) || strings.Contains(string(marked), "<script>") {
 		t.Fatal("incorrect or unsafe placeholders", marked, err)
 	}

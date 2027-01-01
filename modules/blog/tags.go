@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
@@ -36,26 +37,26 @@ func (m *module) tagSuggestions(r *http.Request) []string {
 // and normalization prevent equivalent labels from becoming separate tags.
 func normalizeTags(value string) (string, error) {
 	if !utf8.ValidString(value) || len(value) > 4096 {
-		return "", contentError("Keep tags under 4 KiB of valid text.")
+		return "", writing.Error("Keep tags under 4 KiB of valid text.")
 	}
 	fold := cases.Fold()
 	seen := make(map[string]bool)
 	var tags []string
 	for _, tag := range strings.Split(value, ",") {
 		if strings.ContainsFunc(tag, unicode.IsControl) {
-			return "", contentError("Tags cannot contain control characters or line breaks.")
+			return "", writing.Error("Tags cannot contain control characters or line breaks.")
 		}
 		tag = norm.NFC.String(fold.String(strings.Join(strings.Fields(tag), " ")))
 		if tag == "" || seen[tag] {
 			continue
 		}
 		if utf8.RuneCountInString(tag) > 50 {
-			return "", contentError("Keep each tag to 50 characters or fewer.")
+			return "", writing.Error("Keep each tag to 50 characters or fewer.")
 		}
 		seen[tag] = true
 		tags = append(tags, tag)
 		if len(tags) > 20 {
-			return "", contentError("Use at most 20 tags.")
+			return "", writing.Error("Use at most 20 tags.")
 		}
 	}
 	slices.Sort(tags)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 func TestVersionRelativeLinksFollowURL(t *testing.T) {
@@ -19,13 +21,14 @@ func TestVersionRelativeLinksFollowURL(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := &sqliteRepository{db: db, now: time.Now}
-			body := "[Other](other) [Section](#section)"
-			var id, path string
+			body := "[Other](?view=all) [Section](#section)"
+			var id, path, oldPath string
 			if kind == "post" {
 				p, err := savePostFixture(s, t.Context(), Post{Slug: "old", Title: "Title", Markdown: body, Draft: true})
 				if err != nil {
 					t.Fatal(err)
 				}
+				oldPath = "/post/s/old"
 				p.Slug = "new"
 				p, err = savePostFixture(s, t.Context(), p)
 				if err != nil {
@@ -37,6 +40,7 @@ func TestVersionRelativeLinksFollowURL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				oldPath = p.URL()
 				p.Slug = "about"
 				p, err = savePageFixture(s, t.Context(), p)
 				if err != nil {
@@ -53,12 +57,21 @@ func TestVersionRelativeLinksFollowURL(t *testing.T) {
 				t.Fatal(current, err)
 			}
 			previous, err := s.GetRevision(t.Context(), kind, id, versions[1].ID)
-			if err != nil || previous.ContentPath == path {
+			if err != nil || previous.ContentPath != oldPath {
 				t.Fatal(previous, err)
 			}
-			rendered, err := markdownAt(current.Markdown, &url.URL{Path: current.ContentPath})
-			if err != nil || !strings.Contains(string(rendered), `href="`+path+`#section"`) {
-				t.Fatal(rendered, err)
+			m := &module{}
+			for _, revision := range []Revision{previous, current} {
+				base := &url.URL{Path: revision.ContentPath}
+				rendered, err := m.renderRevisionWriting(t.Context(), revision.Markdown, components.RelatedContentID(kind, id), base)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, href := range []string{revision.ContentPath + "?view=all", "#section"} {
+					if !strings.Contains(string(rendered), `href="`+href+`"`) {
+						t.Fatalf("missing link %q in %s", href, rendered)
+					}
+				}
 			}
 		})
 	}

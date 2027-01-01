@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/ratelimit"
 	"github.com/trentnix/hyperserver/pkg/routing"
@@ -43,9 +45,9 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.Handle("GET /assets/", http.StripPrefix("/assets/", assetFiles))
 	versioned := "/assets/" + m.site.editorVersion + "/"
 	routes.Handle("GET "+versioned+"js/", http.StripPrefix(versioned, assetFiles))
-	routes.Handle("GET "+versioned+"js/component-editors.js", postComponentCatalog.editorScript())
+	routes.Handle("GET "+versioned+"js/component-editors.js", components.Default().EditorScript())
 	routes.HandleFunc("GET /assets/js/htmx-errors.js", htmx.ServeErrorScript)
-	routes.Handle("GET /assets/js/component-editors.js", postComponentCatalog.editorScript())
+	routes.Handle("GET /assets/js/component-editors.js", components.Default().EditorScript())
 	if m.localAssets != nil {
 		routes.HandleFunc("GET /local-assets/{name}", m.requireSetup(m.localAsset))
 	}
@@ -62,7 +64,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleFunc("GET /images/{id}", m.requireSetup(m.image))
 	routes.HandleFunc("GET /files/{id}", m.requireSetup(m.download))
 	routes.HandleFunc("GET /social/mastodon", m.requireSetup(m.mastodonEmbed))
-	routes.HandleFunc("GET "+embedFramePath, m.requireSetup(m.embedFrame))
+	routes.HandleFunc("GET "+components.EmbedFramePath, m.requireSetup(m.embedFrame))
 	routes.HandleFunc("GET /post/files/pick", m.filePicker)
 	routes.HandleFunc("GET /post/files/{id}/name", m.audioFilename)
 	routes.Handle("GET /post/related", m.requirePicker(m.relatedChoices))
@@ -71,7 +73,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleWithBodyLimit("POST /post/social-preview", m.requireEditorFeedback(m.previewSocialPost, "socialPreviewFeedback"), 32*1024)
 	// Let the validator see the entire input even at nine form-encoded bytes per UTF-16 code unit.
 	routes.HandleWithBodyLimit("POST /post/embed-preview", m.requireSetup(m.previewEmbed), 24*1024)
-	routes.HandleWithBodyLimit("POST /post/files/upload", http.HandlerFunc(m.uploadDownload), (maxDownloadBytes + 2*routing.MiB))
+	routes.HandleWithBodyLimit("POST /post/files/upload", http.HandlerFunc(m.uploadDownload), (media.MaxDownloadBytes + 2*routing.MiB))
 	routes.HandleFunc("GET /rss", m.requireSetup(m.rss))
 	routes.HandleFunc("GET /sitemap.xml", m.requireSetup(m.sitemap))
 	routes.HandleFunc("GET /robots.txt", m.requireSetup(m.robots))
@@ -110,7 +112,7 @@ func (m *module) Routes(routes *routing.Routes) error {
 	routes.HandleFunc("GET /projects", m.publicReading(m.page))
 	routes.HandleFunc("GET /project/s/{slug}", m.publicReading(m.page)) // Retain published project links.
 	routes.Handle("GET /post/create", m.requirePostOwner(m.currentEditor(m.editor)))
-	routes.HandleWithBodyLimit("POST /post/markdown-import", m.requireWriter(m.prepareMarkdownImport), maxMarkdownBytes)
+	routes.HandleWithBodyLimit("POST /post/markdown-import", m.requireWriter(m.prepareMarkdownImport), components.MaxMarkdownBytes)
 	routes.Handle("GET /post/manage", m.requireWriter(m.managePosts))
 	routes.Handle("GET /post/update/{id}", m.requirePostOwner(m.currentEditor(m.editor)))
 	seriesEditor := m.requirePicker(m.ownedPost(m.seriesEditor))

@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"strings"
 	"sync"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 const (
@@ -96,7 +98,7 @@ func (s *sqliteRepository) matchBody(ctx context.Context, tx *sql.Tx, match *con
 		if err := tx.QueryRowContext(ctx, query, id).Scan(&text); err != nil {
 			return false, err
 		}
-		text = string(match.normalize(searchableWriting(text)))
+		text = string(match.normalize(components.SearchText(text)))
 		s.searchBodies.put(searchBody{key: key, version: version, text: text})
 	}
 	return strings.Contains(text, match.query), nil

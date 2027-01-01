@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 )
@@ -86,7 +87,7 @@ func parseMediaDeleteBatch(values []string) ([]mediaFile, error) {
 	for _, value := range values {
 		id, rawVersion, ok := strings.Cut(value, ":")
 		version, err := strconv.ParseInt(rawVersion, 10, 64)
-		if !ok || (!validImageID(id) && !validDownloadID(id)) || err != nil || seen[id] {
+		if !ok || (!media.ValidImageID(id) && !media.ValidDownloadID(id)) || err != nil || seen[id] {
 			return nil, errors.New("invalid media batch entry")
 		}
 		seen[id] = true

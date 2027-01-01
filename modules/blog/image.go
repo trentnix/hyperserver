@@ -9,13 +9,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
-	"github.com/trentnix/hyperserver/pkg/imaging"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
-
-const maxImageBytes = 8 * 1024 * 1024
 
 // previewImageField supplies content-specific copy to the shared editor picker.
 type previewImageField struct {
@@ -23,32 +21,6 @@ type previewImageField struct {
 	Description, Help               string
 	Optional                        bool
 	NoLibrary                       bool
-}
-
-// imageUpload groups the original and generated copies stored as one upload.
-type imageUpload = imaging.Result
-
-// prepareImage applies blog limits and translates processing failures into editor messages.
-func prepareImage(ctx context.Context, data []byte) (imageUpload, error) {
-	upload, err := imaging.Process(ctx, data, imaging.Options{
-		MaxBytes: maxImageBytes, MaxPixels: 20_000_000,
-		DisplaySize: 2048, ThumbnailSize: 480, JPEGQuality: 85,
-	})
-	switch {
-	case errors.Is(err, imaging.ErrByteLimit):
-		err = errors.New("Choose an image of at most 8 MiB.")
-	case errors.Is(err, imaging.ErrPixelLimit):
-		err = errors.New("Images must contain at most 20 million pixels.")
-	case errors.Is(err, imaging.ErrFormat):
-		err = errors.New("Choose a valid PNG, JPEG, or GIF.")
-	case errors.Is(err, imaging.ErrInvalidImage):
-		err = errors.New("The image is incomplete or damaged.")
-	case errors.Is(err, imaging.ErrOrientation):
-		err = errors.New("Unable to read image orientation. Export the image without metadata and try again.")
-	case errors.Is(err, imaging.ErrAnimation):
-		err = errors.New("Animated PNGs are not supported. Use an animated GIF instead.")
-	}
-	return upload, err
 }
 
 type imageUploadFeedback struct {
@@ -152,7 +124,7 @@ func (m *module) storeUpload(w http.ResponseWriter, r *http.Request, permission 
 	}
 	defer r.MultipartForm.RemoveAll()
 	files := r.MultipartForm.File["image"]
-	if len(files) != 1 || len(r.MultipartForm.File) != 1 || files[0].Size > maxImageBytes {
+	if len(files) != 1 || len(r.MultipartForm.File) != 1 || files[0].Size > media.MaxImageBytes {
 		return "", http.StatusUnprocessableEntity, errors.New("Choose one PNG, JPEG, or GIF of at most 8 MiB.")
 	}
 	file, err := files[0].Open()
@@ -160,8 +132,8 @@ func (m *module) storeUpload(w http.ResponseWriter, r *http.Request, permission 
 		return "", http.StatusBadRequest, errors.New("Unable to open the image.")
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxImageBytes+1))
-	if err != nil || len(data) > maxImageBytes {
+	data, err := io.ReadAll(io.LimitReader(file, media.MaxImageBytes+1))
+	if err != nil || len(data) > media.MaxImageBytes {
 		return "", http.StatusUnprocessableEntity, errors.New("Unable to read the image, or it exceeds 8 MiB.")
 	}
 	return m.storeImageData(r.Context(), w, data, files[0].Filename, permission)
@@ -173,13 +145,13 @@ func (m *module) storeImageData(ctx context.Context, w http.ResponseWriter, data
 	if account == nil || !permission.valid() {
 		return "", http.StatusForbidden, errors.New("You don't have permission to upload images.")
 	}
-	upload, err := prepareImage(ctx, data)
+	upload, err := media.PrepareImage(ctx, data)
 	if err != nil {
 		return "", http.StatusUnprocessableEntity, err
 	}
 	m.mediaMu.Lock()
 	defer m.mediaMu.Unlock()
-	id := imageUploadID(upload)
+	id := media.ImageID(upload)
 	if permission == rolePoster {
 		metadata, err := m.mediaMetadata.GetMediaMetadata(ctx, id)
 		allowed := err == nil && metadata.UploadedBy == account.ID

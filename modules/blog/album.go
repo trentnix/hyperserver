@@ -1,187 +1,175 @@
 package blog
 
 import (
+	"errors"
 	"fmt"
-	"html/template"
+	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
-	"sync"
-	"unicode/utf8"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/renderer"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
+	"github.com/trentnix/hyperserver/pkg/components/form"
 )
 
-const maxAlbumPhotos = 50
-
-// Albums remain part of the writing, so existing revisions, backups, image
-// permissions, and cleanup use the same content and reference transaction.
-var albumLine = regexp.MustCompile(`^!\[((?:\\.|[^\]\\])*)\]\(/images/([a-f0-9]{64}\.(?:png|jpeg|gif))\)$`)
-
-type albumPhoto struct {
-	ID      string `json:"id"`
-	Caption string `json:"caption,omitempty"`
-}
-
-func parseAlbum(source string) ([]albumPhoto, error) {
-	var photos []albumPhoto
-	seen := make(map[string]bool)
-	for line := range strings.SplitSeq(strings.ReplaceAll(source, "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		match := albumLine.FindStringSubmatch(line)
-		if match == nil {
-			return nil, contentError("Choose uploaded images for the album, one Markdown image per line.")
-		}
-		caption := unescapeAlbumCaption(match[1])
-		if !utf8.ValidString(match[1]) || utf8.RuneCountInString(caption) > 500 {
-			return nil, contentError("Keep each album caption under 500 characters.")
-		}
-		if seen[match[2]] {
-			return nil, contentError("Each photo can appear only once in the album.")
-		}
-		seen[match[2]] = true
-		photos = append(photos, albumPhoto{match[2], caption})
-		if len(photos) > maxAlbumPhotos {
-			return nil, contentError("Choose at most 50 photos for the album.")
-		}
+// Reordering renders an unsaved snapshot. Done applies the order in the editor,
+// and the normal save operation checks permissions and image references.
+func (m *module) renderAlbumOrder(w http.ResponseWriter, r *http.Request) {
+	fail := func(message string, status int) {
+		m.writeEditorPartial(w, r, "albumOrderError", status, editorFeedback{Error: message})
 	}
-	return photos, nil
-}
-
-func unescapeAlbumCaption(value string) string {
-	var result strings.Builder
-	escaped := false
-	for _, character := range value {
-		if character == '\\' && !escaped {
-			escaped = true
-			continue
-		}
-		result.WriteRune(character)
-		escaped = false
+	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: components.MaxMarkdownBytes}); err != nil {
+		fail(err.Message, err.StatusCode)
+		return
 	}
-	return result.String()
-}
-
-// finalAlbumBlock is the format boundary shared by editing and rendering.
-// Earlier blocks, nested code, and blockquotes remain ordinary writing.
-func finalAlbumBlock(document ast.Node, source []byte) *ast.FencedCodeBlock {
-	block, ok := document.LastChild().(*ast.FencedCodeBlock)
-	if !ok || string(block.Language(source)) != "photo-album" {
-		return nil
+	if len(r.PostForm["albumOrder"]) != 1 {
+		fail("Provide one album to reorder.", http.StatusBadRequest)
+		return
 	}
-	return block
-}
-
-func splitPostAlbum(source string) (string, string) {
-	data := []byte(source)
-	document := goldmark.New().Parser().Parse(text.NewReader(data))
-	block := finalAlbumBlock(document, data)
-	if block == nil {
-		return source, ""
-	}
-	start := strings.LastIndex(source[:block.Info.Segment.Start], "\n") + 1
-	return strings.TrimRight(source[:start], "\r\n"), string(block.Lines().Value(data))
-}
-
-func joinPostAlbum(body, source string) (string, error) {
-	photos, err := parseAlbum(source)
+	photos, err := components.ParseAlbum(r.PostForm.Get("albumOrder"))
 	if err != nil {
-		return body, err
-	}
-	if len(photos) == 0 {
-		return body, nil
-	}
-	combined := strings.TrimRight(body, "\r\n") + "\n\n```photo-album\n" + strings.TrimSpace(source) + "\n```\n"
-	_, appended := splitPostAlbum(combined)
-	if strings.TrimSpace(appended) != strings.TrimSpace(source) {
-		return body, writingFieldError{contentError("Close any unfinished code or HTML blocks before adding a photo album."), "content"}
-	}
-	return combined, nil
-}
-
-var albumKind = ast.NewNodeKind("PhotoAlbum")
-
-type albumNode struct {
-	ast.BaseBlock
-	Photos []albumPhoto
-	ID     string
-}
-
-func (*albumNode) Kind() ast.NodeKind              { return albumKind }
-func (n *albumNode) Dump(source []byte, level int) { ast.DumpHelper(n, source, level, nil, nil) }
-
-type albumTransformer struct{}
-
-func (albumTransformer) Transform(document *ast.Document, reader text.Reader, _ parser.Context) {
-	block := finalAlbumBlock(document, reader.Source())
-	if block == nil {
+		fail(err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	photos, err := parseAlbum(string(block.Lines().Value(reader.Source())))
-	if err != nil || len(photos) == 0 {
+	if len(photos) < 2 {
+		fail("Add at least two photos to reorder.", http.StatusUnprocessableEntity)
 		return
 	}
-	document.ReplaceChild(document, block, &albumNode{Photos: photos})
+	m.writeEditorPartial(w, r, "albumOrder", http.StatusOK, photos)
 }
 
-type albumRenderer struct {
-	URL     string
-	Preview bool
+type albumSelection struct {
+	IDs, Missing []string
 }
 
-type albumGridPhoto struct {
-	albumPhoto
-	Label, ViewerURL string
-}
-
-type albumGrid struct {
-	ID            string
-	Photos        []albumGridPhoto
-	Preview       bool
-	PreviewSource string
-}
-
-// Reuse the immutable template across Markdown renders, including editor previews.
-var albumGridTemplate = sync.OnceValues(func() (*template.Template, error) {
-	return template.ParseFS(blogModuleFS, "templates/album-grid.html")
-})
-
-func (r albumRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
-	register.Register(albumKind, func(writer util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
+// Checking a selection does not reserve images. Saving checks references again.
+// The route is Admin-only, like the image library it serves.
+func (m *module) checkAlbumSelection(w http.ResponseWriter, r *http.Request) {
+	if err := form.Parse(r); err != nil {
+		http.Error(w, err.Message, err.StatusCode)
+		return
+	}
+	ids := r.PostForm["image"]
+	if len(ids) == 0 || len(ids) > components.MaxAlbumPhotos {
+		http.Error(w, "Choose between 1 and 50 photos.", http.StatusBadRequest)
+		return
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !media.ValidImageID(id) || seen[id] {
+			http.Error(w, "Invalid photo selection.", http.StatusBadRequest)
+			return
 		}
-		tmpl, err := albumGridTemplate()
+		seen[id] = true
+	}
+	data := albumSelection{IDs: ids}
+	for _, id := range ids {
+		err := m.checkSelectableImage(r.Context(), id)
+		if errors.Is(err, errNotFound) {
+			data.Missing = append(data.Missing, id)
+			continue
+		}
 		if err != nil {
-			return ast.WalkStop, err
+			m.storageError(w, r, err)
+			return
 		}
-		album := node.(*albumNode)
-		grid := albumGrid{ID: album.ID, Photos: make([]albumGridPhoto, 0, len(album.Photos)), Preview: r.Preview}
-		if r.Preview {
-			grid.PreviewSource = albumSource(album.Photos)
+	}
+	m.writeEditorPartial(w, r, "albumSelection", http.StatusOK, data)
+}
+
+type albumViewerPhoto struct {
+	ID, Caption, Label, URL string
+	Number                  int
+	Selected                bool
+}
+
+type albumViewer struct {
+	Photos         []albumViewerPhoto
+	Photo          albumViewerPhoto
+	Previous, Next string
+	HasCaptions    bool
+	PreviewSource  string
+}
+
+// Saved album requests use the reading handler's content and authorization. They never
+// accept photo lists or captions from the browser and never change stored data.
+func (m *module) renderAlbumViewer(w http.ResponseWriter, r *http.Request, source string) bool {
+	query := r.URL.Query()
+	if !query.Has("album") {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if len(query["album"]) != 1 || len(query["photo"]) != 1 || !media.ValidImageID(query.Get("photo")) {
+		http.Error(w, "Invalid album selection.", http.StatusBadRequest)
+		return true
+	}
+	_, doc, err := components.Split(source)
+	if err != nil {
+		m.storageError(w, r, err)
+		return true
+	}
+	var photos components.Album
+	for _, component := range doc.Components {
+		if component.Key() == query.Get("album") {
+			photos, _ = component.Content.(components.Album)
+			break
 		}
-		if grid.ID == "" {
-			grid.ID = "photo-album"
+	}
+	m.writeAlbumViewer(w, r, photos, query.Get("photo"), query.Get("album"), "")
+	return true
+}
+
+// Previews render only the submitted snapshot. Image requests still enforce
+// media access. Nothing is saved or looked up from an album supplied by a client.
+func (m *module) previewAlbum(w http.ResponseWriter, r *http.Request) {
+	if err := form.ParseWithOptions(r, form.ParseOptions{MaxFieldBytes: components.MaxMarkdownBytes}); err != nil {
+		http.Error(w, err.Message, err.StatusCode)
+		return
+	}
+	query := r.URL.Query()
+	if len(r.PostForm["albumPreview"]) != 1 || len(query["photo"]) != 1 || !media.ValidImageID(query.Get("photo")) {
+		http.Error(w, "Invalid album selection.", http.StatusBadRequest)
+		return
+	}
+	photos, err := components.ParseAlbum(r.PostForm.Get("albumPreview"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	m.writeAlbumViewer(w, r, photos, query.Get("photo"), "", components.AlbumSource(photos))
+}
+
+func (m *module) writeAlbumViewer(w http.ResponseWriter, r *http.Request, photos []components.AlbumPhoto, selectedID, albumID, previewSource string) {
+	w.Header().Set("Cache-Control", "no-store")
+	selected := -1
+	view := albumViewer{PreviewSource: previewSource}
+	for i, photo := range photos {
+		label := fmt.Sprintf("Photo %d", i+1)
+		if photo.Caption != "" {
+			label += ": " + photo.Caption
+			view.HasCaptions = true
 		}
-		for index, photo := range album.Photos {
-			item := albumGridPhoto{albumPhoto: photo, Label: photo.Caption}
-			if item.Label == "" {
-				item.Label = fmt.Sprintf("Photo %d", index+1)
-			}
-			if r.URL != "" {
-				item.ViewerURL = r.URL + "?" + url.Values{"album": {grid.ID}, "photo": {photo.ID}}.Encode()
-			} else if r.Preview {
-				item.ViewerURL = "/post/album-preview?" + url.Values{"photo": {photo.ID}}.Encode()
-			}
-			grid.Photos = append(grid.Photos, item)
+		query := url.Values{"photo": {photo.ID}}
+		if albumID != "" {
+			query.Set("album", albumID)
 		}
-		return ast.WalkSkipChildren, tmpl.Execute(writer, grid)
-	})
+		path := r.URL.Path + "?" + query.Encode()
+		item := albumViewerPhoto{ID: photo.ID, Caption: photo.Caption, Label: label, URL: path, Number: i + 1, Selected: photo.ID == selectedID}
+		view.Photos = append(view.Photos, item)
+		if item.Selected {
+			selected, view.Photo = i, item
+		}
+	}
+	if selected < 0 {
+		m.storageError(w, r, errNotFound)
+		return
+	}
+	view.Previous = view.Photos[(selected+len(photos)-1)%len(photos)].URL
+	view.Next = view.Photos[(selected+1)%len(photos)].URL
+	body, err := m.views["albumViewer"].RenderFragment(r, view)
+	if err != nil {
+		m.app.ContentManager.HandleError(w, r, "Unable to display this album.", err, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(body))
 }

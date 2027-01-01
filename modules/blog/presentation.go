@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	contentservice "github.com/trentnix/hyperserver/pkg/services/content"
@@ -110,7 +111,7 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 // prepareTemplates parses the blog's feature templates together at startup so
 // named components can be shared without rereading files for each request.
 func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templates, error) {
-	if _, err := albumGridTemplate(); err != nil {
+	if err := components.PrepareTemplates(); err != nil {
 		return nil, err
 	}
 	files := []content.TemplatePath{
@@ -137,7 +138,7 @@ func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templa
 		{FS: blogModuleFS, Path: "templates/editor-components.html"},
 	}
 	seen := make(map[string]bool)
-	for _, definition := range postComponentCatalog {
+	for _, definition := range components.Default().Definitions() {
 		if !seen[definition.TemplateFile] {
 			files = append(files, content.TemplatePath{FS: blogModuleFS, Path: definition.TemplateFile})
 			seen[definition.TemplateFile] = true

@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 func TestPageComponentsSaveAndRestore(t *testing.T) {
@@ -108,98 +110,10 @@ func TestPageRelatedPostValidation(t *testing.T) {
 	h.login(t)
 	fields := pageFields("page-related-test", true)
 	fields.Set("componentOrder", `["related-posts"]`)
-	fields.Set("related", componentJSON(postRelated{Posts: []string{strings.Repeat("A", 26)}}))
+	fields.Set("related", writing.JSON(components.Related{Posts: []string{strings.Repeat("A", 26)}}))
 	response := h.request(http.MethodPost, "/pages", fields, true)
 	requireStatus(t, response, http.StatusUnprocessableEntity)
 	if !strings.Contains(response.Body.String(), `data-error-fields="related"`) || !strings.Contains(response.Body.String(), "A selected link is unavailable") {
 		t.Fatal("a new page reference must resolve to a valid post")
-	}
-}
-
-func TestBrowserPageComponents(t *testing.T) {
-	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check page components")
-	}
-	testBrowser(t, browser, "390", browserScenario{
-		scriptFile: "testdata/page-components.js", startPath: "/pages/create", authenticated: true,
-		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
-			h.login(t)
-			return h
-		},
-	})
-}
-
-func TestBrowserComponentsWithoutEditorScript(t *testing.T) {
-	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check the native content forms")
-	}
-	const slug = "native-editor-review"
-	pageBody := "Original writing.\n\n" + placementMarker("callout")
-	for _, tc := range []struct{ name, path, body, missingScript string }{
-		{"page", "/page/" + slug, pageBody, "/assets/js/admin.js"},
-		{"post", "/post/s/" + slug, "", "/assets/js/admin.js"},
-		{"page_without_easymde", "/page/" + slug, pageBody, "/assets/lib/easymde/easymde.min.js"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			testBrowser(t, browser, "390", browserScenario{
-				scriptFile: "testdata/components-native.js", startPath: tc.path, authenticated: true,
-				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
-					h.login(t)
-					source, err := joinPostComponents(tc.body, componentInput{"callout": `{"body":"Keep this callout."}`})
-					if err != nil {
-						t.Fatal(err)
-					}
-					if tc.body != "" {
-						_, err = h.blog.persistPage(t.Context(), Page{Slug: slug, Title: "Native editor review", Markdown: source, Published: true, ChildrenDisplay: "hidden"})
-					} else {
-						_, err = h.blog.persistPost(t.Context(), Post{Slug: slug, Title: "Native editor review", Markdown: source})
-					}
-					if err != nil {
-						t.Fatal(err)
-					}
-					return h
-				},
-				routes: func(*harness) map[string]http.HandlerFunc {
-					emptyScript := func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Type", "text/javascript") }
-					return map[string]http.HandlerFunc{
-						tc.missingScript:               emptyScript,
-						"/assets/lib/htmx/htmx.min.js": emptyScript,
-					}
-				},
-			})
-		})
-	}
-}
-
-func TestBrowserPageOutline(t *testing.T) {
-	browser := os.Getenv("HS_TEST_FIREFOX")
-	if browser == "" {
-		t.Skip("set HS_TEST_FIREFOX=firefox to check the ultrawide page outline")
-	}
-	for _, display := range []string{"list", "blocks"} {
-		t.Run(display, func(t *testing.T) {
-			testBrowser(t, browser, "2560", browserScenario{
-				scriptFile: "testdata/page-outline.js", startPath: "/page/outline-review", height: 720,
-				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
-					body := placementMarker("table-of-contents") + "\n\n## Prepare\n\n## Finish"
-					source, err := joinPostComponents(body, componentInput{"tableOfContents": "{}"})
-					if err != nil {
-						t.Fatal(err)
-					}
-					_, err = h.blog.persistPage(t.Context(), Page{
-						Slug: "outline-review", Title: "Outline review", Markdown: source, Published: true, ChildrenDisplay: display,
-					})
-					if err != nil {
-						t.Fatal(err)
-					}
-					return h
-				},
-			})
-		})
 	}
 }

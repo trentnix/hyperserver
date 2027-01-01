@@ -1,7 +1,6 @@
 package blog
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -19,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
@@ -93,63 +94,30 @@ func TestSingleFileUploadFeedback(t *testing.T) {
 	check("guide & notes.pdf", pdf, "pdf", http.StatusOK, `data-label="guide &amp; notes.pdf"`, "PDF ready.")
 	legacy := uploadTestFile(t, h, "guide.txt", []byte("plain text"), "", false)
 	requireStatus(t, legacy, http.StatusOK)
-	var entry postDownload
+	var entry components.Download
 	if err := json.Unmarshal(legacy.Body.Bytes(), &entry); err != nil || entry.Label != "guide.txt" {
 		t.Fatalf("batch uploads must still return JSON: %s (%v)", legacy.Body.String(), err)
 	}
 }
 
-func testDownload(t *testing.T, h *harness, name, data string) postDownload {
+func testDownload(t *testing.T, h *harness, name, data string) components.Download {
 	t.Helper()
 	w := uploadTestDownload(t, h, name, []byte(data))
 	requireStatus(t, w, http.StatusOK)
-	var entry postDownload
-	if err := json.Unmarshal(w.Body.Bytes(), &entry); err != nil || !validDownloadID(entry.ID) {
+	var entry components.Download
+	if err := json.Unmarshal(w.Body.Bytes(), &entry); err != nil || !media.ValidDownloadID(entry.ID) {
 		t.Fatal("invalid upload", w.Body.String(), err)
 	}
 	return entry
 }
 
-func downloadSource(t *testing.T, entries ...postDownload) string {
+func downloadSource(t *testing.T, entries ...components.Download) string {
 	t.Helper()
 	data, err := json.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-func TestDownloadValidation(t *testing.T) {
-	var zipped bytes.Buffer
-	archive := zip.NewWriter(&zipped)
-	part, _ := archive.Create("../not-extracted.txt")
-	part.Write([]byte("archive contents"))
-	archive.Close()
-	for _, tc := range []struct {
-		name  string
-		data  []byte
-		valid bool
-	}{
-		{"notes.txt", []byte("Plain text\nwith Unicode: café"), true},
-		{"empty.txt", nil, true},
-		{"guide.PDF", []byte("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"), true},
-		{"archive.zip", zipped.Bytes(), true},
-		{"script.txt", []byte("<html><script>alert(1)</script>"), false},
-		{"binary.txt", []byte{0, 1, 2}, false},
-		{"invalid.txt", []byte{255}, false},
-		{"notes.pdf", []byte("renaming text does not make a PDF"), false},
-		{"broken.pdf", []byte("%PDF-1.7\n"), false},
-		{"broken.zip", []byte("PK\x03\x04"), false},
-		{"notes.html", []byte("plain text"), false},
-		{"large.txt", bytes.Repeat([]byte("x"), maxDownloadBytes+1), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			extension, err := validateDownload(tc.data, tc.name)
-			if (err == nil) != tc.valid {
-				t.Fatalf("extension %q, error %v", extension, err)
-			}
-		})
-	}
 }
 
 func TestDownloadStore(t *testing.T) {
@@ -356,7 +324,7 @@ func TestDownloadStorageLimit(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "1 GiB") {
 		t.Fatal("storage limit not explained")
 	}
-	metadata, err := h.blog.mediaMetadata.GetMediaMetadata(t.Context(), downloadID([]byte("one more file"), ".txt"))
+	metadata, err := h.blog.mediaMetadata.GetMediaMetadata(t.Context(), media.DownloadID([]byte("one more file"), ".txt"))
 	if err != nil || metadata.Version != 0 {
 		t.Fatal("rejected upload reserved metadata", metadata, err)
 	}
@@ -477,7 +445,7 @@ func TestDownloadAccessAndReuse(t *testing.T) {
 		t.Fatal("private library entry exposed")
 	}
 	ctx := context.WithValue(t.Context(), user.UserContextKey, poster)
-	source, err := joinPostComponents("", componentInput{"downloads": downloadSource(t, entry)})
+	source, err := components.Join("", components.Input{"downloads": downloadSource(t, entry)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +487,7 @@ func TestDownloadFormValidation(t *testing.T) {
 	h.login(t)
 	entry := testDownload(t, h, "notes.txt", "Real file size")
 	for _, hx := range []bool{false, true} {
-		for _, source := range []string{"not JSON", downloadSource(t, postDownload{ID: entry.ID, Label: "Keep name", Size: entry.Size + 1}), downloadSource(t, postDownload{ID: strings.Repeat("b", 64) + ".txt", Label: "Missing", Size: 1})} {
+		for _, source := range []string{"not JSON", downloadSource(t, components.Download{ID: entry.ID, Label: "Keep name", Size: entry.Size + 1}), downloadSource(t, components.Download{ID: strings.Repeat("b", 64) + ".txt", Label: "Missing", Size: 1})} {
 			w := h.request("POST", "/post", url.Values{"title": {"Preserve title"}, "content": {"Preserve body"}, "downloads": {source}}, hx)
 			requireStatus(t, w, http.StatusUnprocessableEntity)
 			if !hx && (!strings.Contains(w.Body.String(), "Preserve title") || !strings.Contains(w.Body.String(), "Preserve body")) {
@@ -533,7 +501,7 @@ func TestDownloadFormValidation(t *testing.T) {
 	h.blog.mediaMetadata = failedUploadRecording{original}
 	w := uploadTestDownload(t, h, "retry.txt", []byte("completion can retry"))
 	requireStatus(t, w, http.StatusInternalServerError)
-	id := downloadID([]byte("completion can retry"), ".txt")
+	id := media.DownloadID([]byte("completion can retry"), ".txt")
 	meta, _ := original.GetMediaMetadata(t.Context(), id)
 	if meta.UploadedAt != nil || meta.UploadedBy == "" {
 		t.Fatal("failed upload falsely completed")
@@ -558,7 +526,7 @@ func TestDownloadCleanupAndSearch(t *testing.T) {
 	h.login(t)
 	entry := testDownload(t, h, "notes.txt", "Downloadable text")
 	entry.Description = "A searchable attachment description"
-	source, err := joinPostComponents("Ordinary writing", componentInput{"downloads": downloadSource(t, entry)})
+	source, err := components.Join("Ordinary writing", components.Input{"downloads": downloadSource(t, entry)})
 	if err != nil {
 		t.Fatal(err)
 	}

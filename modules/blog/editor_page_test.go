@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 // activeMarkup omits inert template contents when checking the rendered interface.
@@ -30,7 +32,7 @@ func TestPageEditorErrorFields(t *testing.T) {
 	}{
 		{"title", "title", " ", "title", http.StatusUnprocessableEntity},
 		{"summary", "summary", strings.Repeat("s", 2001), "summary", http.StatusUnprocessableEntity},
-		{"markdown", "content", strings.Repeat("x", maxMarkdownBytes+1), "content", http.StatusUnprocessableEntity},
+		{"markdown", "content", strings.Repeat("x", components.MaxMarkdownBytes+1), "content", http.StatusUnprocessableEntity},
 		{"slug format", "slug", "Invalid!", "slug", http.StatusUnprocessableEntity},
 		{"slug conflict", "slug", page.Slug, "slug", http.StatusConflict},
 		{"tags", "tags", strings.Repeat("t", 51), "tags", http.StatusUnprocessableEntity},

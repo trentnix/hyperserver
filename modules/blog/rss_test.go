@@ -396,34 +396,3 @@ func TestRSSPostLimit(t *testing.T) {
 		t.Fatal("feed did not change after deleting the newest post")
 	}
 }
-
-// TestFeedHTML keeps feed references equivalent to links on the post page.
-func TestFeedHTML(t *testing.T) {
-	base, _ := url.Parse("https://blog.example/post/s/hello")
-	for _, tc := range []struct{ markdown, want string }{
-		{`![photo](/images/one)`, `src="https://blog.example/images/one"`},
-		{`[root](/about)`, `href="https://blog.example/about"`},
-		{`[relative](other?x=1&y=2#part)`, `href="https://blog.example/post/s/other?x=1&amp;y=2#part"`},
-		{`[fragment](#part)`, `href="https://blog.example/post/s/hello#part"`},
-		{`[query](?a=1&amp;b=2)`, `href="https://blog.example/post/s/hello?a=1&amp;b=2"`},
-		{`![external](//cdn.example/a.png)`, `src="https://cdn.example/a.png"`},
-		{`[absolute](https://other.example/a)`, `href="https://other.example/a"`},
-		{`[mail](mailto:reader@example.test)`, `href="mailto:reader@example.test"`},
-		{`[escaped](/a%20b?q=%22x%22)`, `href="https://blog.example/a%20b?q=%22x%22"`},
-		{`[bad](javascript:alert%281%29)`, `href=""`},
-		{`![bad](javascript:alert%281%29)`, `src=""`},
-		{`[bad](jav&#x61;script:alert%281%29)`, `href=""`},
-		{"`[code](/about)`", `<code>[code](/about)</code>`},
-	} {
-		t.Run(tc.markdown, func(t *testing.T) {
-			got, err := markdownAt(tc.markdown, base)
-			if err != nil || !strings.Contains(string(got), tc.want) {
-				t.Fatalf("feed HTML=%q, error=%v, want %q", got, err, tc.want)
-			}
-		})
-	}
-	got, err := markdownAt(`<script>alert(1)</script>`, base)
-	if err != nil || strings.Contains(string(got), "<script>") {
-		t.Fatalf("raw HTML was enabled: %q, %v", got, err)
-	}
-}

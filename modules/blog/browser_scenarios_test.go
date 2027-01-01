@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 func registeredBrowserHarness(t *testing.T) *harness {
@@ -135,7 +137,7 @@ func mediaLibraryBrowserHarness(t *testing.T) *harness {
 func albumBrowserHarness(t *testing.T) *harness {
 	t.Helper()
 	h := registeredBrowserHarness(t)
-	for index := range maxAlbumPhotos {
+	for index := range components.MaxAlbumPhotos {
 		mediaUpload(t, h.blog, fmt.Sprintf("album photo %d", index))
 	}
 	return h

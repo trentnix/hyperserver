@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
 func TestAlbumPreview(t *testing.T) {
@@ -15,7 +18,7 @@ func TestAlbumPreview(t *testing.T) {
 	h.login(t)
 	first := strings.Repeat("a", 64) + ".png"
 	second := strings.Repeat("b", 64) + ".png"
-	source := albumSource([]albumPhoto{{ID: first, Caption: `Unsaved [caption] \\ "<script>"`}, {ID: second, Caption: "Second"}})
+	source := components.AlbumSource([]components.AlbumPhoto{{ID: first, Caption: `Unsaved [caption] \\ "<script>"`}, {ID: second, Caption: "Second"}})
 	path := "/post/album-preview?photo=" + second
 	for _, hx := range []bool{false, true} {
 		response := h.request("POST", path, url.Values{"albumPreview": {source}}, hx)
@@ -42,20 +45,20 @@ func TestAlbumPreview(t *testing.T) {
 		{"duplicate source", path, url.Values{"albumPreview": {source, source}}, http.StatusBadRequest},
 		{"missing photo", "/post/album-preview", url.Values{"albumPreview": {source}}, http.StatusBadRequest},
 		{"duplicate photo", path + "&photo=" + first, url.Values{"albumPreview": {source}}, http.StatusBadRequest},
-		{"unselected photo", path, url.Values{"albumPreview": {albumSource([]albumPhoto{{ID: first}})}}, http.StatusNotFound},
+		{"unselected photo", path, url.Values{"albumPreview": {components.AlbumSource([]components.AlbumPhoto{{ID: first}})}}, http.StatusNotFound},
 		{"empty album", path, url.Values{"albumPreview": {""}}, http.StatusNotFound},
 		{"invalid photo", path, url.Values{"albumPreview": {"![foreign](https://example.com/photo.png)"}}, http.StatusUnprocessableEntity},
 		{"duplicate image", path, url.Values{"albumPreview": {source + "\n" + source}}, http.StatusUnprocessableEntity},
-		{"long caption", path, url.Values{"albumPreview": {albumSource([]albumPhoto{{ID: second, Caption: strings.Repeat("x", 501)}})}}, http.StatusUnprocessableEntity},
+		{"long caption", path, url.Values{"albumPreview": {components.AlbumSource([]components.AlbumPhoto{{ID: second, Caption: strings.Repeat("x", 501)}})}}, http.StatusUnprocessableEntity},
 	} {
 		t.Run(test.name, func(t *testing.T) { requireStatus(t, h.request("POST", test.path, test.values, true), test.status) })
 	}
-	var photos []albumPhoto
+	var photos []components.AlbumPhoto
 	for i := range 51 {
-		photos = append(photos, albumPhoto{ID: fmt.Sprintf("%064x.png", i), Caption: strings.Repeat("🌳", 500)})
+		photos = append(photos, components.AlbumPhoto{ID: fmt.Sprintf("%064x.png", i), Caption: strings.Repeat("🌳", 500)})
 	}
-	requireStatus(t, h.request("POST", "/post/album-preview?photo="+photos[0].ID, url.Values{"albumPreview": {albumSource(photos[:50])}}, true), http.StatusOK)
-	requireStatus(t, h.request("POST", "/post/album-preview?photo="+photos[0].ID, url.Values{"albumPreview": {albumSource(photos)}}, true), http.StatusUnprocessableEntity)
+	requireStatus(t, h.request("POST", "/post/album-preview?photo="+photos[0].ID, url.Values{"albumPreview": {components.AlbumSource(photos[:50])}}, true), http.StatusOK)
+	requireStatus(t, h.request("POST", "/post/album-preview?photo="+photos[0].ID, url.Values{"albumPreview": {components.AlbumSource(photos)}}, true), http.StatusUnprocessableEntity)
 	requireStatus(t, h.request("POST", path, url.Values{"albumPreview": {strings.Repeat("x", 1024*1024)}}, true), http.StatusRequestEntityTooLarge)
 	// Previewing does not create a post, even when the request includes post fields.
 	requireStatus(t, h.request("POST", path, url.Values{"albumPreview": {source}, "title": {"Must not save"}, "slug": {"must-not-save"}}, true), http.StatusOK)
@@ -79,7 +82,7 @@ func TestAlbumPreviewDoesNotGrantImageAccess(t *testing.T) {
 	h := usersHarness(t)
 	private := mediaUpload(t, h.blog, "Private admin upload")
 	registeredPoster(t, h)
-	source := albumSource([]albumPhoto{{ID: private.ID, Caption: "Submitted caption"}})
+	source := components.AlbumSource([]components.AlbumPhoto{{ID: private.ID, Caption: "Submitted caption"}})
 	requireStatus(t, h.request("POST", "/post/album-preview?photo="+private.ID, url.Values{"albumPreview": {source}}, true), http.StatusOK)
 	for _, variant := range []string{"", "?variant=thumbnail", "?variant=original"} {
 		requireStatus(t, h.request("GET", "/images/"+private.ID+variant, nil, false), http.StatusNotFound)
@@ -92,7 +95,7 @@ func TestAlbumViewer(t *testing.T) {
 	first := mediaUpload(t, h.blog, "First viewer photo")
 	second := mediaUpload(t, h.blog, "Second viewer photo")
 	album := "![First <script>alert(1)</script>](/images/" + first.ID + ")\n![Second photo](/images/" + second.ID + ")"
-	source, err := joinPostComponents("Writing", componentInput{"album": album})
+	source, err := components.Join("Writing", components.Input{"album": album})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +161,7 @@ func TestAlbumViewerUsesPostPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	photo := mediaUpload(t, h.blog, "Private album")
-	source, err := joinPostAlbum("Private writing", "![Private caption](/images/"+photo.ID+")")
+	source, err := components.JoinPostAlbum("Private writing", "![Private caption](/images/"+photo.ID+")")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,10 +189,10 @@ func TestAlbumViewerSelectsComponentInstance(t *testing.T) {
 	first := mediaUpload(t, h.blog, "First album")
 	second := mediaUpload(t, h.blog, "Second album")
 	extra := "photo-album:" + strings.Repeat("a", 32)
-	source, err := joinPostComponents(placementMarker(extra)+"\n\n"+placementMarker("photo-album"), componentInput{
+	source, err := components.Join(placementMarker(extra)+"\n\n"+placementMarker("photo-album"), components.Input{
 		"album":          "![First album](/images/" + first.ID + ")",
 		extra:            "![Second album](/images/" + second.ID + ")",
-		"componentOrder": componentJSON([]string{"photo-album", extra}),
+		"componentOrder": writing.JSON([]string{"photo-album", extra}),
 	})
 	if err != nil {
 		t.Fatal(err)

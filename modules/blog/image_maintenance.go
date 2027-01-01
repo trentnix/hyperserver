@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 )
 
 // OptimizeImages regenerates display copies from preserved originals, including
@@ -54,7 +56,7 @@ func optimizeStoredImage(ctx context.Context, store *fileImageStore, id string) 
 	if err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(contextReader{ctx, original.Content}, maxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(contextReader{ctx, original.Content}, media.MaxImageBytes+1))
 	closeErr := original.Content.Close()
 	if err := errors.Join(err, closeErr); err != nil {
 		return err
@@ -63,7 +65,7 @@ func optimizeStoredImage(ctx context.Context, store *fileImageStore, id string) 
 	if !strings.HasPrefix(id, hex.EncodeToString(digest[:])+".") {
 		return errors.New("original no longer matches its image ID")
 	}
-	upload, err := prepareImage(ctx, data)
+	upload, err := media.PrepareImage(ctx, data)
 	if err != nil {
 		return err
 	}

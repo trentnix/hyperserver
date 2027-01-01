@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/util"
@@ -71,7 +72,7 @@ func (m *module) profileHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	data := profileHistoryPage{URL: "/profile/history", Versions: versions, Selected: selected, Current: number == versions[0].ID, Version: current.Version, MatchesCurrent: selected.Profile.sameContent(current)}
 	for _, field := range (profileEditorData{Profile: selected.Profile}).ImageFields() {
-		data.Images = append(data.Images, profileHistoryImage{Label: field.Label, URL: field.PreviewURL(), Missing: missing[mediaReferenceURL(field.Value, "/")]})
+		data.Images = append(data.Images, profileHistoryImage{Label: field.Label, URL: field.PreviewURL(), Missing: missing[media.ReferenceURL(field.Value, "/")]})
 	}
 	view := "profileHistory"
 	request := htmx.GetRequest(r)

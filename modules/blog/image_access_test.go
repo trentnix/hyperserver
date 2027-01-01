@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
 // TestImageAccessLifecycle exercises access before HTTP conditional processing,
@@ -193,7 +195,7 @@ func TestImageReferenceParsing(t *testing.T) {
 		{"![Image](https:/images/a.png)", "/", ""},
 		{"![Image](http:///images/a.png)", "/", ""},
 	} {
-		refs, err := contentMediaReferences(tc.source, tc.path, "")
+		refs, err := components.MediaReferences(tc.source, tc.path, "")
 		if err != nil || (tc.want == "" && len(refs) != 0) || (tc.want != "" && !slices.Equal(refs, []string{tc.want})) {
 			t.Errorf("%q: refs=%v error=%v, want %q", tc.source, refs, err, tc.want)
 		}

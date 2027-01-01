@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -26,7 +27,7 @@ func fileStorageSizeLabel(size int64) string {
 	case size >= routing.MiB && size%routing.MiB == 0:
 		return fmt.Sprintf("%d MiB", size/routing.MiB)
 	default:
-		return mediaSizeLabel(size)
+		return media.SizeLabel(size)
 	}
 }
 
@@ -244,7 +245,7 @@ func (m *module) missingMedia(ctx context.Context, references []string) (map[str
 		if id == "" {
 			continue
 		}
-		normalized := mediaReferenceURL(reference, "/")
+		normalized := media.ReferenceURL(reference, "/")
 		local := m.mediaLookupReferences(id)
 		if !slices.Contains(local, normalized) {
 			continue

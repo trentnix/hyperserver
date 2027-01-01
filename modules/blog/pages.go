@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
@@ -25,7 +27,7 @@ type pageContent struct {
 	HTML              template.HTML
 	Error             string
 	ErrorFields       string
-	ContentEditor     componentEditorForm
+	ContentEditor     components.EditorForm
 	TimeZone          string
 	UploadStorageFull bool
 	Parent            *Page
@@ -151,7 +153,7 @@ func (m *module) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	html, err := m.renderWriting(r.Context(), p.Markdown, relatedContentID("page", p.ID), albumRenderer{URL: p.URL()})
+	html, err := m.renderWriting(r.Context(), p.Markdown, components.RelatedContentID("page", p.ID), components.AlbumRenderer{URL: p.URL()})
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this page.", err, http.StatusInternalServerError)
 		return
@@ -250,11 +252,11 @@ func (m *module) savePage(w http.ResponseWriter, r *http.Request) {
 		m.renderPageEditor(w, r, p, message, http.StatusUnprocessableEntity, field)
 		return
 	}
-	if input := componentForm(r.PostForm); len(input) > 0 {
+	if input := components.Form(r.PostForm); len(input) > 0 {
 		var err error
-		p.Markdown, err = joinPostComponents(p.Markdown, input)
+		p.Markdown, err = components.Join(p.Markdown, input)
 		if err != nil {
-			m.renderPageEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, validationFields(err)...)
+			m.renderPageEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, writing.Fields(err)...)
 			return
 		}
 	}
@@ -263,9 +265,9 @@ func (m *module) savePage(w http.ResponseWriter, r *http.Request) {
 		m.app.ContentManager.HandleError(w, r, err.Error(), nil, http.StatusForbidden)
 		return
 	}
-	var invalid contentError
+	var invalid writing.Error
 	if errors.As(err, &invalid) || errors.Is(err, errMissingMedia) {
-		m.renderPageEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, validationFields(err)...)
+		m.renderPageEditor(w, r, p, err.Error(), http.StatusUnprocessableEntity, writing.Fields(err)...)
 		return
 	}
 	if errors.Is(err, errPageSlugTaken) {
@@ -324,7 +326,7 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 	} else {
 		data.TagSuggestions = m.tagSuggestions(r)
 		data.TimeZone = m.siteTimeZone().String()
-		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, componentForm(r.PostForm))
+		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, components.Form(r.PostForm))
 		data.UploadStorageFull = m.uploadStorageFull(r)
 		stored := p
 		if r.Method == http.MethodPost && p.ID != "" {
@@ -333,7 +335,7 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 			if err != nil {
 				logger.LogRequestError(r, err)
 			} else {
-				baseline, _ := json.Marshal(newComponentEditorForm(stored.Markdown, nil).baseline())
+				baseline, _ := json.Marshal(components.NewEditorForm(stored.Markdown, nil).Baseline())
 				data.CurrentContent = string(baseline)
 			}
 		}
