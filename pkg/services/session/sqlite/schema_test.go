@@ -61,7 +61,7 @@ func TestSQLiteStartupRejectsMissingSessionColumns(t *testing.T) {
 					t.Helper()
 					var record SQLiteSession
 					query := "SELECT id, session, expires_at, created_at, updated_at FROM " + quoteIdentifier(table)
-					if err := store.db.QueryRowContext(t.Context(), query).Scan(&record.ID, &record.Session, &record.Expires_at, &record.Created_at, &record.Updated_at); err != nil {
+					if err := store.db.QueryRowContext(t.Context(), query).Scan(&record.ID, &record.Session, &record.ExpiresAt, &record.CreatedAt, &record.UpdatedAt); err != nil {
 						t.Fatal(err)
 					}
 					return record

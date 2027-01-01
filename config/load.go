@@ -99,7 +99,7 @@ func configFields(c *Config) map[string]any {
 		"http.tls.enabled":                  &c.HTTP.TLS.Enabled,
 		"http.tls.certificate":              &c.HTTP.TLS.Certificate,
 		"http.tls.key":                      &c.HTTP.TLS.Key,
-		"http.session.jwtKey":               &c.HTTP.Session.JwtKey,
+		"http.session.jwtKey":               &c.HTTP.Session.JWTKey,
 		"http.session.tokenAge":             &c.HTTP.Session.TokenAge,
 		"http.session.cookieAge":            &c.HTTP.Session.CookieAge,
 		"auth.accountStorage.provider":      &c.Auth.AccountStorage.Provider,

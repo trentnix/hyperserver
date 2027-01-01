@@ -31,9 +31,9 @@ func (s *Site) configureRendering(cm *content.Manager, accounts user.AccountRepo
 	profile, access := &s.profile, &s.access
 	if err := cm.ApplyDefaults("blog", func(cm *content.Manager) {
 		cm.RegisterLayouts(content.PageType, blogModuleFS, "templates/layout.html")
-		cm.RegisterLayouts(content.HtmxType, blogModuleFS, "templates/fragment.html")
+		cm.RegisterLayouts(content.HTMXType, blogModuleFS, "templates/fragment.html")
 		cm.RegisterComponents(content.PageType, blogModuleFS, "templates/page-components.html", "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html", "templates/album.html", "templates/album-viewer.html")
-		cm.RegisterComponents(content.HtmxType, blogModuleFS, "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html")
+		cm.RegisterComponents(content.HTMXType, blogModuleFS, "templates/profile.html", "templates/notifications.html", "templates/auth.html", "templates/archive.html", "templates/metadata.html")
 		// Authentication returns through setup before selecting login, profile, or home.
 		cm.AppTitle, cm.HomeURL, cm.AuthURL = "", authReturnURL, loginURL
 		cm.BuildLayoutData = func(r *http.Request) any {

@@ -208,7 +208,7 @@ func TestLoadErrorNotificationsPreservesUnselectedMessages(t *testing.T) {
 
 func TestHeadDoesNotRetrieveMessageCategories(t *testing.T) {
 	for _, provider := range []string{"cookieStore", "sqliteStore"} {
-		for _, category := range []string{categoryNotification, flashMessageCategory(AuthMessages), categorySystemMessage} {
+		for _, category := range []string{categoryNotification, flashMessageCategory(AuthMessages)} {
 			t.Run(provider+"/"+category, func(t *testing.T) {
 				request := messageStoreRequests(t, provider)
 				seed := httptest.NewRecorder()

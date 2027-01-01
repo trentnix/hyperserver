@@ -51,7 +51,7 @@ func storedPayload(t *testing.T, store sessions.SessionStore, r *http.Request, n
 	var encoded string
 	switch store := store.(type) {
 	case *cookie.CookieStore:
-		claims, err := sessioncookie.Parse(requestCookie.Value, store.JwtKey, name)
+		claims, err := sessioncookie.Parse(requestCookie.Value, store.JWTKey, name)
 		if err != nil {
 			t.Fatal(err)
 		}

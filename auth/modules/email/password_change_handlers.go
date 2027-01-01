@@ -70,7 +70,7 @@ func (a *EmailAuthService) GetChange(w http.ResponseWriter, r *http.Request) {
 	changeErrMsg := "Unable to display the email authorization service password change form"
 
 	changeForm := &ChangePasswordForm{}
-	changeForm.ActionUrl = emailChangePath
+	changeForm.ActionURL = emailChangePath
 
 	change := a.views[emailChangePasswordFormPartial].Content(r, changeForm)
 
@@ -94,7 +94,7 @@ func (a *EmailAuthService) Change(w http.ResponseWriter, r *http.Request, u *use
 	changeErrMsg := "unable to change your password"
 
 	changeForm := &ChangePasswordForm{}
-	changeForm.ActionUrl = emailChangePath
+	changeForm.ActionURL = emailChangePath
 	change := a.views[emailChangePasswordFormPartial].Content(r, changeForm)
 
 	if u == nil {

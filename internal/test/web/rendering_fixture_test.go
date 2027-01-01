@@ -16,9 +16,9 @@ import (
 func configureFixtureRendering(cm *content.Manager, authEnabled bool) error {
 	return cm.ApplyDefaults("site", func(cm *content.Manager) {
 		cm.RegisterLayouts(content.PageType, fixtureTemplates, pageLayoutTemplate)
-		cm.RegisterLayouts(content.HtmxType, fixtureTemplates, partialLayoutTemplate)
+		cm.RegisterLayouts(content.HTMXType, fixtureTemplates, partialLayoutTemplate)
 		cm.RegisterComponents(content.PageType, fixtureTemplates,
-			navComponentTemplate, notificationsComponentTemplate, consoleMessagesComponentTemplate)
+			navComponentTemplate, notificationsComponentTemplate)
 		cm.BuildLayoutData = func(r *http.Request) any {
 			return struct {
 				AuthEnabled   bool

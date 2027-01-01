@@ -86,10 +86,10 @@ func (c *Manager) ApplyDefaults(owner string, configure func(*Manager)) error {
 }
 
 const (
-	// PageType should be used when an entire page is rendered
+	// PageType selects templates for full pages.
 	PageType = "page"
-	// HtmxType should be used when an HTMX response is required
-	HtmxType = "htmx"
+	// HTMXType selects templates for HTMX fragments.
+	HTMXType = "htmx"
 
 	// DefaultAppName is the application name used before configuration.
 	DefaultAppName = "HyperServer"
@@ -163,34 +163,4 @@ func (c *Manager) AddComponent(contentType string, files fs.FS, names ...string)
 	for _, name := range names {
 		c.Components[contentType] = append(c.Components[contentType], TemplatePath{FS: files, Path: name})
 	}
-}
-
-// AddPageLayout appends layout paths relative to files for PageType responses, in order.
-func (c *Manager) AddPageLayout(files fs.FS, names ...string) {
-	c.AddLayout(PageType, files, names...)
-}
-
-// AddHtmxLayout appends layout paths relative to files for HtmxType responses, in order.
-func (c *Manager) AddHtmxLayout(files fs.FS, names ...string) {
-	c.AddLayout(HtmxType, files, names...)
-}
-
-// AddPageContent appends content paths relative to files for PageType responses, in order.
-func (c *Manager) AddPageContent(files fs.FS, names ...string) {
-	c.AddContent(PageType, files, names...)
-}
-
-// AddHtmxContent appends content paths relative to files for HtmxType responses, in order.
-func (c *Manager) AddHtmxContent(files fs.FS, names ...string) {
-	c.AddContent(HtmxType, files, names...)
-}
-
-// AddPageComponent appends component paths relative to files for PageType responses, in order.
-func (c *Manager) AddPageComponent(files fs.FS, names ...string) {
-	c.AddComponent(PageType, files, names...)
-}
-
-// AddHtmxComponent appends component paths relative to files for HtmxType responses, in order.
-func (c *Manager) AddHtmxComponent(files fs.FS, names ...string) {
-	c.AddComponent(HtmxType, files, names...)
 }

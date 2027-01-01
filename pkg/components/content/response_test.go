@@ -64,8 +64,8 @@ func TestResponseOutOfBandAndNotifications(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, "/", nil)
 			r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
 			cm := NewManager()
-			cm.AddPageLayout(files, "page.html")
-			cm.AddHtmxLayout(files, "fragment.html")
+			cm.AddLayout(PageType, files, "page.html")
+			cm.AddLayout(HTMXType, files, "fragment.html")
 			calls := 0
 			cm.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
 				calls++

@@ -37,7 +37,7 @@ func TestStatelessApplication(t *testing.T) {
 		page := content.NewManagedContent(r, app.ContentManager)
 		page.Templates = templates
 		page.Title = "page"
-		if page.IsHtmx() {
+		if page.IsFragment() {
 			page.Title = "fragment"
 		}
 		page.Data = "<safe>"

@@ -45,8 +45,8 @@ func TestApplicationWithoutStorage(t *testing.T) {
 				"page.html":     {Data: []byte(`<!doctype html><html><body>{{renderPartial .PartialName .}}</body></html>`)},
 				"fragment.html": {Data: []byte(`{{renderPartial .PartialName .}}`)},
 			}
-			app.ContentManager.AddPageLayout(layouts, "page.html")
-			app.ContentManager.AddHtmxLayout(layouts, "fragment.html")
+			app.ContentManager.AddLayout(content.PageType, layouts, "page.html")
+			app.ContentManager.AddLayout(content.HTMXType, layouts, "fragment.html")
 			return []handlers.Descriptor{{Name: "greeting", New: func() handlers.Handler { return &greeting{} }}}, nil
 		},
 	})

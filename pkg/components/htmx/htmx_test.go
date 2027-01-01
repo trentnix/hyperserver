@@ -24,7 +24,7 @@ func TestGetRequest(t *testing.T) {
 			if got := GetRequest(r); got != want {
 				t.Fatalf("GetRequest = %+v, want %+v", got, want)
 			}
-			if IsHtmxRequest(r) != want.Enabled {
+			if IsRequest(r) != want.Enabled {
 				t.Fatal("request classification disagrees with GetRequest")
 			}
 		})
@@ -123,16 +123,5 @@ func TestEmptyResponsePreservesHeaders(t *testing.T) {
 	Response{}.Apply(w)
 	if !reflect.DeepEqual(w.Header(), want) || len(w.statuses) != 0 || w.Body.Len() != 0 {
 		t.Fatalf("empty response changed output: headers=%v statuses=%v body=%q", w.Header(), w.statuses, w.Body.String())
-	}
-}
-
-func TestNewResponseIsIndependent(t *testing.T) {
-	first, second := NewResponse(), NewResponse()
-	if first == second || *first != (Response{}) || *second != (Response{}) {
-		t.Fatal("NewResponse must return independent zero-valued metadata")
-	}
-	first.Retarget = "#editor"
-	if second.Retarget != "" {
-		t.Fatal("responses share state")
 	}
 }

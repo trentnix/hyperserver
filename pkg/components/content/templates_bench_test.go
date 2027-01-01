@@ -16,8 +16,8 @@ func BenchmarkRenderTemplates(b *testing.B) {
 		"greeting.html": {Data: []byte(`{{define "greeting"}}<p>Hello, {{.Data}}!</p>{{end}}`)},
 	}
 	cm := NewManager()
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "fragment.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "greeting.html"})
 	if err != nil {
 		b.Fatal(err)

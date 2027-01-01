@@ -42,7 +42,7 @@ type (
 		}
 		// Session contains signing settings, provider options, and named-store selections.
 		Session struct {
-			JwtKey    string
+			JWTKey    string
 			TokenAge  time.Duration
 			CookieAge time.Duration
 			Stores    map[string]map[string]string

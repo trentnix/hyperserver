@@ -104,8 +104,7 @@ func (m *module) deleteRevision(w http.ResponseWriter, r *http.Request) {
 // revisionDeleted updates an open history page without replacing it or moving scroll.
 // Ordinary navigation and history restoration use the caller's redirect instead.
 func (m *module) revisionDeleted(w http.ResponseWriter, r *http.Request, next string) bool {
-	request := htmx.GetRequest(r)
-	if !request.Enabled || request.HistoryRestore || request.FullPage {
+	if !htmx.GetRequest(r).IsFragment() {
 		return false
 	}
 	// next is constructed by the caller, never taken from request headers.

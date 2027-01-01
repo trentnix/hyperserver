@@ -117,7 +117,7 @@ func editorAssetVersion() (string, error) {
 
 func (m *module) currentEditor(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if htmx.IsHtmxRequest(r) && r.Header.Get(editorVersionHeader) != m.site.editorVersion {
+		if htmx.IsRequest(r) && r.Header.Get(editorVersionHeader) != m.site.editorVersion {
 			// A stale tab cannot safely swap the new markup, including on Back.
 			w.Header().Set(htmx.HeaderRedirect, util.SafeRedirectURL(r.URL.RequestURI(), "/"))
 			w.WriteHeader(http.StatusOK)
@@ -130,7 +130,7 @@ func (m *module) currentEditor(next http.HandlerFunc) http.HandlerFunc {
 // preview renders bounded, UTF-8 Markdown without saving it.
 // It uses the same Markdown rules as published posts.
 func (m *module) preview(w http.ResponseWriter, r *http.Request) {
-	fragment := htmx.IsHtmxRequest(r)
+	fragment := htmx.IsRequest(r)
 	fail := func(message string, status int) {
 		if fragment {
 			m.writeEditorPartial(w, r, "writingPreview", status, editorFeedback{Error: message})
@@ -182,7 +182,7 @@ type editorFeedback struct {
 
 func (m *module) requireEditorFeedback(next http.HandlerFunc, view string) http.Handler {
 	return m.requireRoleWithFeedback(next, role.valid, func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {
-		if !htmx.IsHtmxRequest(r) {
+		if !htmx.IsRequest(r) {
 			m.app.ContentManager.HandleError(w, r, message, err, status)
 			return
 		}

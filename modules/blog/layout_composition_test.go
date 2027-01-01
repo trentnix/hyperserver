@@ -44,8 +44,8 @@ func TestLayoutCompositionOverrides(t *testing.T) {
 			cm.BuildLayoutData = func(*http.Request) any {
 				return navigation{Profile: Profile{Name: "Site <name>"}, Setup: tc.setup}
 			}
-			cm.AddPageComponent(files, "components.html")
-			cm.AddHtmxComponent(files, "components.html")
+			cm.AddComponent(content.PageType, files, "components.html")
+			cm.AddComponent(content.HTMXType, files, "components.html")
 			if tc.layout {
 				cm.RegisterLayouts(content.PageType, files, "layout.html")
 			}

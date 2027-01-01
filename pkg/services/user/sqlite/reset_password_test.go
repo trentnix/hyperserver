@@ -127,7 +127,7 @@ func TestResetPasswordFailureLeavesAccountAndTokenUnchanged(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "missing token":
-				if _, err := db.ExecContext(ctx, "DELETE FROM usertoken WHERE user_id = ? AND token_hash = ?", token.UserId, token.TokenHash); err != nil {
+				if _, err := db.ExecContext(ctx, "DELETE FROM usertoken WHERE user_id = ? AND token_hash = ?", token.UserID, token.TokenHash); err != nil {
 					t.Fatal(err)
 				}
 			case "canceled":
@@ -136,7 +136,7 @@ func TestResetPasswordFailureLeavesAccountAndTokenUnchanged(t *testing.T) {
 				cancel()
 			}
 			before := *u
-			storedBefore, lookupErr := NewAccountRepository(db).GetByID(t.Context(), token.UserId)
+			storedBefore, lookupErr := NewAccountRepository(db).GetByID(t.Context(), token.UserID)
 			if failure != "missing account" && lookupErr != nil {
 				t.Fatal(lookupErr)
 			}
@@ -151,7 +151,7 @@ func TestResetPasswordFailureLeavesAccountAndTokenUnchanged(t *testing.T) {
 				t.Error("failed reset changed the caller's account")
 			}
 			if failure != "missing account" {
-				stored, err := NewAccountRepository(db).GetByID(t.Context(), token.UserId)
+				stored, err := NewAccountRepository(db).GetByID(t.Context(), token.UserID)
 				if err != nil || *stored != *storedBefore {
 					t.Fatalf("failed reset changed stored account: %v", err)
 				}

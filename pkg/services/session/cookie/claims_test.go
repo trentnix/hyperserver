@@ -22,7 +22,7 @@ func TestCookieStoreRejectsInvalidClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := w.Result().Cookies()[0]
-	key := store.JwtKey
+	key := store.JWTKey
 	if _, err := sessioncookie.Parse(cookie.Value, key, cookie.Name); err != nil {
 		t.Fatalf("store issued an invalid session token: %v", err)
 	}

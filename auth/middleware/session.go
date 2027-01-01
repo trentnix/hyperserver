@@ -22,10 +22,10 @@ func LoadSessionManagement(accounts user.AccountRepository, s *session.SessionMa
 				logger.LogRequestError(r, authUserErr)
 				if errors.Is(authUserErr, session.ErrInvalidToken) {
 					identity.ClearAuthenticationCookie(w, r)
-					util.HttpError(w, r, "Invalid session cookie", nil, http.StatusBadRequest)
+					util.HTTPError(w, r, "Invalid session cookie", nil, http.StatusBadRequest)
 					return
 				}
-				util.HttpError(w, r, "There was an error loading the authenticated user", nil, http.StatusInternalServerError)
+				util.HTTPError(w, r, "There was an error loading the authenticated user", nil, http.StatusInternalServerError)
 				return
 			}
 

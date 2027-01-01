@@ -11,7 +11,7 @@ import (
 // AuthToken holds a bearer token and its storage metadata.
 // Persist Metadata, never Token. Email binds the token to its recipient.
 type AuthToken struct {
-	UserId    string
+	UserID    string
 	TokenHash string
 	Token     string
 	ExpiresAt time.Time
@@ -22,7 +22,7 @@ type AuthToken struct {
 // Metadata returns storage fields without the raw bearer token.
 func (token AuthToken) Metadata() TokenMetadata {
 	return TokenMetadata{
-		AccountID: token.UserId, TokenHash: token.TokenHash,
+		AccountID: token.UserID, TokenHash: token.TokenHash,
 		Purpose: token.Type, ExpiresAt: token.ExpiresAt, Email: token.Email,
 	}
 }
@@ -43,7 +43,7 @@ func newAuthToken(u *User, expiration time.Duration, purpose string) (*AuthToken
 
 	raw := opaquetoken.New()
 	return &AuthToken{
-		UserId: u.ID, Token: raw, TokenHash: opaquetoken.Hash(raw),
+		UserID: u.ID, Token: raw, TokenHash: opaquetoken.Hash(raw),
 		ExpiresAt: time.Now().Add(expiration), Type: purpose, Email: u.Email,
 	}, nil
 }

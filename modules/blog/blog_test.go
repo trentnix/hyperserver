@@ -100,7 +100,7 @@ func harnessConfig(t testing.TB, count int) config.Config {
 	cfg := config.Config{}
 	cfg.App.Name, cfg.App.WorkingDirectory, cfg.App.RenderNotifications = "Trent Nix", directory, true
 	cfg.HTTP.ListenHost, cfg.HTTP.Port, cfg.HTTP.PublicOrigin = "127.0.0.1", 8086, "https://blog.example"
-	cfg.HTTP.Session.JwtKey = strings.Repeat("s", 40)
+	cfg.HTTP.Session.JWTKey = strings.Repeat("s", 40)
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	cfg.HTTP.Session.Stores = map[string]map[string]string{"sqliteStore": {"enabled": "true", "connection": "accounts.db?_journal=WAL", "sessionTable": "sessions"}}
 	cfg.HTTP.Session.Types = map[string]string{"default": "sqliteStore"}

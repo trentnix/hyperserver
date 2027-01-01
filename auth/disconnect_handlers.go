@@ -101,9 +101,9 @@ func (a *AuthManager) Disconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := &disconnectForm{Name: method.Name}
-	f.ActionUrl = "/auth/unlink/" + provider.AuthType()
+	f.ActionURL = "/auth/unlink/" + provider.AuthType()
 	c := a.views[disconnectPartial].Content(r, f)
-	if c.IsHtmx() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
+	if c.IsFragment() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
 		c.PartialName = disconnectPanel
 	}
 	c.Title = "Disconnect " + method.Name

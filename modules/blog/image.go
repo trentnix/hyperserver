@@ -32,7 +32,7 @@ type imageUploadFeedback struct {
 func (m *module) upload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", htmx.HeaderRequest)
-	fragment := htmx.IsHtmxRequest(r)
+	fragment := htmx.IsRequest(r)
 	fail := func(status int, code, message string) {
 		if !fragment {
 			writeMediaError(w, r, status, code, message)

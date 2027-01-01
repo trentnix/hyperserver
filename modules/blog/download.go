@@ -134,7 +134,7 @@ type fileUploadFeedback struct {
 
 func (m *module) uploadDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Vary", htmx.HeaderRequest)
-	fragment := htmx.IsHtmxRequest(r)
+	fragment := htmx.IsRequest(r)
 	respond := func(status int, code, message string) {
 		if !fragment {
 			writeMediaError(w, r, status, code, message)

@@ -55,12 +55,12 @@ func (m *pageRenderer) renderError(w http.ResponseWriter, r *http.Request, notif
 	buffer := &errorPageBuffer{headers: make(http.Header)}
 	w.Header().Set("Cache-Control", "no-store")
 	if err := page.Render(buffer, r); err != nil {
-		util.HttpError(w, r, "Unable to display the error page", err, http.StatusInternalServerError)
+		util.HTTPError(w, r, "Unable to display the error page", err, http.StatusInternalServerError)
 		return
 	}
 	if buffer.Len() > 0 && acknowledge != nil {
 		if err := acknowledge(w); err != nil {
-			util.HttpError(w, r, "Unable to clear error notifications", err, http.StatusInternalServerError)
+			util.HTTPError(w, r, "Unable to clear error notifications", err, http.StatusInternalServerError)
 			return
 		}
 	}

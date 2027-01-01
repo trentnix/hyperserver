@@ -62,7 +62,7 @@ func TestSessionManagerIsolationAndReuse(t *testing.T) {
 			// or replace its signing key. Aliases reuse the prepared provider.
 			firstConfig.HTTP.Session.Types["default"] = "cookieStore"
 			firstConfig.HTTP.Session.Stores["sqliteStore"]["connection"] = "/missing/sessions.db"
-			firstConfig.HTTP.Session.JwtKey = "changed"
+			firstConfig.HTTP.Session.JWTKey = "changed"
 			for _, name := range []string{"anything", "alias"} {
 				if got, err := first.Store(name); err != nil || got != one {
 					t.Fatal("manager did not reuse its original provider")

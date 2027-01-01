@@ -141,7 +141,7 @@ func TestRequestLoggingOmitsQuery(t *testing.T) {
 func TestHTTPRequestLogsExcludeSecrets(t *testing.T) {
 	runSiteScenario(t, func(h *httpHarness) {
 		h.app.Web.HandleFunc("GET /request-log-error", func(w http.ResponseWriter, r *http.Request) {
-			util.HttpError(w, r, "Unable to complete request", errors.New("storage unavailable"), http.StatusInternalServerError)
+			util.HTTPError(w, r, "Unable to complete request", errors.New("storage unavailable"), http.StatusInternalServerError)
 		})
 		for _, tc := range []struct {
 			method, path string

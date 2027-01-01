@@ -65,9 +65,6 @@ type Content struct {
 
 	// Notifications that should be written/rendered
 	Notifications []messages.Notification
-
-	// System messages that should be written/rendered
-	SystemMessages []messages.SystemMessage
 }
 
 // NewContent extracts Content data from the provided request
@@ -100,9 +97,9 @@ func newManagedContent(r *http.Request, cm *Manager, layoutData bool) *Content {
 	return c
 }
 
-// IsHtmx reports whether the response uses HTMX fragments.
+// IsFragment reports whether the response uses HTMX fragments.
 // History restoration and full-document requests need the layout, even when HX-Request is true.
-func (c *Content) IsHtmx() bool {
+func (c *Content) IsFragment() bool {
 	return c.HTMX.Request.IsFragment()
 }
 
@@ -112,7 +109,7 @@ func (c *Content) render() (*bytes.Buffer, error) {
 		return nil, hs_errors.WithCause(ErrNoTemplates, fmt.Errorf("No templates have been set"))
 	}
 	parsed := c.Templates.page
-	if c.IsHtmx() {
+	if c.IsFragment() {
 		parsed = c.Templates.fragment
 	}
 	if parsed == nil {
@@ -124,7 +121,7 @@ func (c *Content) render() (*bytes.Buffer, error) {
 	if err != nil {
 		return nil, hs_errors.WithCause(ErrRenderingTemplates, err)
 	}
-	if c.IsHtmx() {
+	if c.IsFragment() {
 		for _, name := range c.OutOfBand {
 			if err := parsed.template.ExecuteTemplate(&body, name, c); err != nil {
 				return nil, hs_errors.WithCause(ErrRenderingTemplates, err)

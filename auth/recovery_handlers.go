@@ -71,7 +71,7 @@ func (a *AuthManager) GetReset(w http.ResponseWriter, r *http.Request) {
 // Reset validates the token before delegating redemption and the response to the provider.
 func (a *AuthManager) Reset(w http.ResponseWriter, r *http.Request) {
 	if err := form.Parse(r); err != nil {
-		util.HttpError(w, r, err.Error(), nil, err.StatusCode)
+		util.HTTPError(w, r, err.Error(), nil, err.StatusCode)
 		return
 	}
 

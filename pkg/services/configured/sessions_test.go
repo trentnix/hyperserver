@@ -15,7 +15,7 @@ import (
 
 func validSessionConfig() *config.Config {
 	c := &config.Config{}
-	c.HTTP.Session.JwtKey = strings.Repeat("s", 32)
+	c.HTTP.Session.JWTKey = strings.Repeat("s", 32)
 	c.HTTP.Session.TokenAge = time.Hour
 	c.HTTP.Session.CookieAge = time.Hour
 	c.HTTP.Session.Stores = map[string]map[string]string{"cookiestore": {"enabled": "true"}}

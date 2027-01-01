@@ -63,7 +63,7 @@ func (a *EmailAuthService) LoginForm(r *http.Request) (template.HTML, error) {
 }
 
 func (a *EmailAuthService) renderLoginForm(r *http.Request, f *LoginForm) (template.HTML, error) {
-	f.ActionUrl = emailLoginPath
+	f.ActionURL = emailLoginPath
 	f.Password = ""
 	return a.views[emailLoginFormPartial].RenderPartial(r, f)
 }
@@ -91,7 +91,7 @@ func (a *EmailAuthService) Login(w http.ResponseWriter, r *http.Request) (result
 	var fields form.FieldErrors
 	switch {
 	case errors.As(err, &parseErr):
-		util.HttpError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
+		util.HTTPError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
 		return result
 	case errors.As(err, &fields):
 		// ParseAndValidate already recorded the field errors.

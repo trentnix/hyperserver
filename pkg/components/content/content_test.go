@@ -146,7 +146,7 @@ func TestRenderFailureDoesNotCommitResponse(t *testing.T) {
 						t.Fatalf("failed render applied %s: %q", key, got)
 					}
 				}
-				util.HttpError(w, r, "Unable to render", nil, http.StatusInternalServerError)
+				util.HTTPError(w, r, "Unable to render", nil, http.StatusInternalServerError)
 				response := w.Result()
 				if response.StatusCode != http.StatusInternalServerError || w.Body.String() != "Unable to render\n" || response.Header.Get("Content-Type") != "text/plain; charset=utf-8" || response.Header.Get("Cache-Control") != "no-store" {
 					t.Fatalf("fallback response: status=%d, headers=%v, body=%q", response.StatusCode, response.Header, w.Body.String())
@@ -158,8 +158,10 @@ func TestRenderFailureDoesNotCommitResponse(t *testing.T) {
 
 func TestRenderBufferedPageAndFragment(t *testing.T) {
 	cm := NewManager()
-	cm.AddPageLayout(renderTemplateFile(t, "page.html", `<html>{{renderPartial .PartialName .}}</html>`))
-	cm.AddHtmxLayout(renderTemplateFile(t, "fragment.html", `{{renderPartial .PartialName .}}`))
+	pageFS, pagePath := renderTemplateFile(t, "page.html", `<html>{{renderPartial .PartialName .}}</html>`)
+	fragmentFS, fragmentPath := renderTemplateFile(t, "fragment.html", `{{renderPartial .PartialName .}}`)
+	cm.AddLayout(PageType, pageFS, pagePath)
+	cm.AddLayout(HTMXType, fragmentFS, fragmentPath)
 	files, name := renderTemplateFile(t, "part.html", `{{define "part"}}<p>{{.Data}}</p>{{end}}`)
 	for _, htmx := range []bool{false, true} {
 		for _, status := range []int{0, http.StatusOK, http.StatusCreated, http.StatusUnprocessableEntity} {

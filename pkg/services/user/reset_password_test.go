@@ -64,7 +64,7 @@ func TestResetPasswordValidatesBeforeCallingRepository(t *testing.T) {
 			calls := 0
 			var repository AccountRepository = resetAccountRepository{AccountRepository: tokenLookupRepository{token: func(context.Context, string, string) (TokenMetadata, error) { return token.Metadata(), nil }}, reset: func(got context.Context, account *User, authorization ResetAuthorization, passwordHash string) error {
 				calls++
-				if got != ctx || account != u || passwordHash != hash || authorization.AccountID != token.UserId || authorization.TokenHash != token.TokenHash || !authorization.ExpiresAt.Equal(token.ExpiresAt) {
+				if got != ctx || account != u || passwordHash != hash || authorization.AccountID != token.UserID || authorization.TokenHash != token.TokenHash || !authorization.ExpiresAt.Equal(token.ExpiresAt) {
 					t.Fatal("reset lost its context, account, password hash, or stored authorization")
 				}
 				return wantErr

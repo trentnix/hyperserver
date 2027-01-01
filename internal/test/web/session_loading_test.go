@@ -171,7 +171,7 @@ func TestHTTPSessionLoading(t *testing.T) {
 						}
 						claims.Value = ""
 					}
-					key := []byte(h.app.Config.HTTP.Session.JwtKey)
+					key := []byte(h.app.Config.HTTP.Session.JWTKey)
 					if strings.Contains(outcome, "invalid signature") {
 						key = []byte("wrong-signing-key")
 					}
@@ -326,7 +326,7 @@ func TestHTTPLoginRedirectSessionFailure(t *testing.T) {
 							}
 						} else {
 							claims := sessionCookieClaims{ID: redirect.ID, Name: redirect.Name, Purpose: "session", Value: "invalid base64!", RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}}
-							cookie.Value, err = jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(h.app.Config.HTTP.Session.JwtKey))
+							cookie.Value, err = jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(h.app.Config.HTTP.Session.JWTKey))
 							if err != nil {
 								t.Fatal(err)
 							}

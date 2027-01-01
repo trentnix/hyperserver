@@ -122,7 +122,6 @@ func TestMessageCategoriesAreConsumedAcrossRequests(t *testing.T) {
 				func(w http.ResponseWriter, r *http.Request) error {
 					return AddSuccessNotification(w, r, "notification")
 				},
-				func(w http.ResponseWriter, r *http.Request) error { return AddSystemInfoMessage(w, r, "console") },
 			} {
 				roundTrip(func(w http.ResponseWriter, r *http.Request) {
 					if err := add(w, r); err != nil {
@@ -144,14 +143,6 @@ func TestMessageCategoriesAreConsumedAcrossRequests(t *testing.T) {
 				}},
 				{"notification", func(w http.ResponseWriter, r *http.Request) ([]string, error) {
 					msgs, err := GetNotifications(w, r)
-					var text []string
-					for _, msg := range msgs {
-						text = append(text, msg.Message)
-					}
-					return text, err
-				}},
-				{"console", func(w http.ResponseWriter, r *http.Request) ([]string, error) {
-					msgs, err := GetSystemMessages(w, r)
 					var text []string
 					for _, msg := range msgs {
 						text = append(text, msg.Message)

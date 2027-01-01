@@ -25,8 +25,8 @@ func responseManager() (*Manager, *countingTemplateFS) {
 		"responses.html": {Data: []byte(responsePartials)},
 	}}
 	cm := NewManager()
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "fragment.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "fragment.html")
 	return cm, files
 }
 

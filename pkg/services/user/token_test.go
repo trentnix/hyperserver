@@ -137,7 +137,7 @@ func TestValidateTokenUsesRepository(t *testing.T) {
 					},
 					account: func(got context.Context, id string) (*User, error) {
 						accountCalls++
-						if got != ctx || id != token.UserId {
+						if got != ctx || id != token.UserID {
 							t.Fatal("account lookup lost its context or ID")
 						}
 						switch scenario {

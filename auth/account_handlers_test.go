@@ -47,8 +47,8 @@ func TestAccountActions(t *testing.T) {
 				http.Error(w, message, status)
 			}
 			layout := fstest.MapFS{"page.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
-			cm.AddPageLayout(layout, "page.html")
-			cm.AddHtmxLayout(layout, "page.html")
+			cm.AddLayout(content.PageType, layout, "page.html")
+			cm.AddLayout(content.HTMXType, layout, "page.html")
 			manager := &AuthManager{contentManager: cm, Policy: tc.policy, Services: &Registry{services: []AuthService{&accountActionsTestProvider{actions: tc.actions}, &capabilityProvider{name: "no account actions"}}}}
 			if err := manager.prepareTemplates(); err != nil {
 				t.Fatal(err)

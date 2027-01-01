@@ -1,9 +1,0 @@
-{{ define "site.component.console_messages" }}
-  {{ if .SystemMessages }}
-    <div hidden>
-      {{ range .SystemMessages }}
-        <span data-console-level="{{ .Type }}">{{ .Message }}</span>
-      {{ end }}
-    </div>
-  {{ end }}
-{{ end }}

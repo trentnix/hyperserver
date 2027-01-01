@@ -15,7 +15,7 @@ func readSQLiteSessionRow(t *testing.T, store *SQLiteStore, id string) SQLiteSes
 	t.Helper()
 	var row SQLiteSession
 	err := store.db.QueryRowContext(t.Context(), `SELECT session, expires_at, id, updated_at, created_at FROM sessions WHERE id = ?`, id).
-		Scan(&row.Session, &row.Expires_at, &row.ID, &row.Updated_at, &row.Created_at)
+		Scan(&row.Session, &row.ExpiresAt, &row.ID, &row.UpdatedAt, &row.CreatedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func readSQLiteSessionRow(t *testing.T, store *SQLiteStore, id string) SQLiteSes
 
 func assertSQLiteSessionRow(t *testing.T, got, want SQLiteSession) {
 	t.Helper()
-	if got.ID != want.ID || got.Session != want.Session || !got.Expires_at.Equal(want.Expires_at) || !got.Created_at.Equal(want.Created_at) || !got.Updated_at.Equal(want.Updated_at) {
+	if got.ID != want.ID || got.Session != want.Session || !got.ExpiresAt.Equal(want.ExpiresAt) || !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 		t.Fatalf("stored session = %+v, want %+v", got, want)
 	}
 }
@@ -37,27 +37,27 @@ func TestSQLiteSessionFieldMappings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := SQLiteSession{ID: sessionKey(value.ID, value.Name), Session: encoded, Expires_at: time.Now().Add(time.Hour)}
+	row := SQLiteSession{ID: sessionKey(value.ID, value.Name), Session: encoded, ExpiresAt: time.Now().Add(time.Hour)}
 	started := time.Now()
 	if err := store.create(t.Context(), store.db, &row); err != nil {
 		t.Fatal(err)
 	}
-	if row.Created_at.Before(started) || row.Created_at.After(time.Now()) || !row.Created_at.Equal(row.Updated_at) {
+	if row.CreatedAt.Before(started) || row.CreatedAt.After(time.Now()) || !row.CreatedAt.Equal(row.UpdatedAt) {
 		t.Fatalf("incorrect creation timestamps: %+v", row)
 	}
 	assertSQLiteSessionRow(t, readSQLiteSessionRow(t, store, row.ID), row)
 
 	// Distinct stored timestamps expose a scan or update that confuses their roles.
-	row.Created_at = time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	row.Updated_at = time.Date(2021, 6, 7, 8, 9, 10, 0, time.UTC)
-	if _, err := store.db.ExecContext(t.Context(), `UPDATE sessions SET created_at = ?, updated_at = ? WHERE id = ?`, row.Created_at, row.Updated_at, row.ID); err != nil {
+	row.CreatedAt = time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	row.UpdatedAt = time.Date(2021, 6, 7, 8, 9, 10, 0, time.UTC)
+	if _, err := store.db.ExecContext(t.Context(), `UPDATE sessions SET created_at = ?, updated_at = ? WHERE id = ?`, row.CreatedAt, row.UpdatedAt, row.ID); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := store.readSession(t.Context(), store.db, value.ID, value.Name)
 	if err != nil || loaded == nil {
 		t.Fatalf("load session: %v", err)
 	}
-	if loaded.ID != value.ID || loaded.Name != value.Name || loaded.IsNew || loaded.Store != store || !loaded.ExpiresAt.Equal(row.Expires_at) || loaded.Data["text"] != value.Data["text"] {
+	if loaded.ID != value.ID || loaded.Name != value.Name || loaded.IsNew || loaded.Store != store || !loaded.ExpiresAt.Equal(row.ExpiresAt) || loaded.Data["text"] != value.Data["text"] {
 		t.Fatalf("incorrect loaded session: %+v", loaded)
 	}
 
@@ -68,16 +68,16 @@ func TestSQLiteSessionFieldMappings(t *testing.T) {
 	}
 	// Updating payload data must not overwrite the stored lifetime or creation time.
 	update := row
-	update.Expires_at = row.Expires_at.Add(time.Hour)
-	update.Created_at = time.Now()
+	update.ExpiresAt = row.ExpiresAt.Add(time.Hour)
+	update.CreatedAt = time.Now()
 	started = time.Now()
 	if err := store.update(t.Context(), store.db, &update); err != nil {
 		t.Fatal(err)
 	}
-	if update.Updated_at.Before(started) || update.Updated_at.After(time.Now()) {
-		t.Fatalf("incorrect update time: %v", update.Updated_at)
+	if update.UpdatedAt.Before(started) || update.UpdatedAt.After(time.Now()) {
+		t.Fatalf("incorrect update time: %v", update.UpdatedAt)
 	}
-	row.Updated_at = update.Updated_at
+	row.UpdatedAt = update.UpdatedAt
 	assertSQLiteSessionRow(t, readSQLiteSessionRow(t, store, row.ID), row)
 }
 

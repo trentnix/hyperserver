@@ -421,7 +421,7 @@ func TestLegacyStoredResetTokenRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte(raw))
-	token := accounts.AuthToken{UserId: u.ID, TokenHash: hex.EncodeToString(hash[:]), ExpiresAt: expires, Type: accounts.ResetTokenPurpose}
+	token := accounts.AuthToken{UserID: u.ID, TokenHash: hex.EncodeToString(hash[:]), ExpiresAt: expires, Type: accounts.ResetTokenPurpose}
 	if err := NewAccountRepository(db).InsertToken(t.Context(), token.Metadata()); err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +441,7 @@ func TestTokenRejectsUnsupportedPurpose(t *testing.T) {
 			if err := NewAccountRepository(db).Create(context.Background(), u); err != nil {
 				t.Fatal(err)
 			}
-			token := accounts.AuthToken{UserId: u.ID, TokenHash: "test-hash", ExpiresAt: time.Now().Add(time.Hour), Type: purpose}
+			token := accounts.AuthToken{UserID: u.ID, TokenHash: "test-hash", ExpiresAt: time.Now().Add(time.Hour), Type: purpose}
 			if err := NewAccountRepository(db).InsertToken(t.Context(), token.Metadata()); !errors.Is(err, accounts.ErrToken) || errors.Unwrap(err) == nil || !strings.Contains(errors.Unwrap(err).Error(), "invalid token purpose") {
 				t.Fatalf("unsupported purpose error = %v, want invalid token purpose", err)
 			}

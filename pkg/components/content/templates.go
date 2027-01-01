@@ -47,7 +47,7 @@ func PrepareTemplates(cm *Manager, contents ...TemplatePath) (*Templates, error)
 	if err != nil {
 		return nil, fmt.Errorf("prepare page templates: %w", err)
 	}
-	fragment, err := prepare(HtmxType)
+	fragment, err := prepare(HTMXType)
 	if err != nil {
 		return nil, fmt.Errorf("prepare fragment templates: %w", err)
 	}

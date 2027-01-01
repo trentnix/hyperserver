@@ -32,7 +32,7 @@ func HandleFormError(
 ) {
 	var parseErr *ParseError
 	if errors.As(e, &parseErr) {
-		util.HttpError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
+		util.HTTPError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
 		return
 	}
 	var fields FieldErrors

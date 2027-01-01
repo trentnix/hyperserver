@@ -8,7 +8,7 @@
 {{ define "auth.page.disconnect.panel" }}
   <div class="account-action-panel">
   <p>Enter your password to confirm you can sign in without {{ .Data.Name }}. You'll be signed out on all devices.</p>
-  <form method="post" action="{{ .Data.ActionUrl }}" hx-post="{{ .Data.ActionUrl }}" hx-target="closest .account-method-action" hx-swap="innerHTML show:none">
+  <form method="post" action="{{ .Data.ActionURL }}" hx-post="{{ .Data.ActionURL }}" hx-target="closest .account-method-action" hx-swap="innerHTML show:none">
     <label for="disconnect-password">Password</label>
     <input id="disconnect-password" name="password" type="password" autocomplete="current-password" required{{ if .Data.HasFieldErrors "Password" }} class="input-error" aria-invalid="true" aria-describedby="disconnect-password-error"{{ end }}>
     {{ with .Data.GetFieldErrors "Password" }}<p id="disconnect-password-error" class="field-error" data-field-error="disconnect-password">{{ range . }}<span>{{ . }}</span>{{ end }}</p>{{ end }}

@@ -181,7 +181,7 @@ func newHTTPHarness(t *testing.T, configure ...func(*config.Config)) *httpHarnes
 		},
 	}
 	connection := filepath.Join(t.TempDir(), "accounts.db")
-	cfg.HTTP.Session.JwtKey = "http-test-only-session-signing-key"
+	cfg.HTTP.Session.JWTKey = "http-test-only-session-signing-key"
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	cfg.HTTP.Session.Stores = map[string]map[string]string{
 		"cookie": {"enabled": "true"},
@@ -221,7 +221,7 @@ func newHTTPHarness(t *testing.T, configure ...func(*config.Config)) *httpHarnes
 		},
 		Modules: func(_ context.Context, app *application.Application) ([]handlers.Descriptor, error) {
 			app.ContentManager.RegisterLayouts(content.PageType, layouts, "page.html")
-			app.ContentManager.RegisterLayouts(content.HtmxType, layouts, "fragment.html")
+			app.ContentManager.RegisterLayouts(content.HTMXType, layouts, "fragment.html")
 			app.ContentManager.AuthURL, app.ContentManager.HomeURL = "/login", "/"
 			return []handlers.Descriptor{application.AuthModule(), authpages.Module()}, nil
 		},

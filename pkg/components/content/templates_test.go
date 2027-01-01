@@ -32,8 +32,8 @@ func TestPreparedTemplatesConcurrentRequests(t *testing.T) {
 	}
 	files := &countingTemplateFS{FS: source}
 	cm := NewManager()
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "fragment.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "body.html"})
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestPrepareTemplatesFailures(t *testing.T) {
 		{name: "syntax", paths: []TemplatePath{{FS: files, Path: "broken.html"}}},
 		{name: "fragment syntax", cm: &Manager{Layouts: map[string][]TemplatePath{
 			PageType: {{FS: files, Path: "valid.html"}},
-			HtmxType: {{FS: files, Path: "broken.html"}},
+			HTMXType: {{FS: files, Path: "broken.html"}},
 		}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,8 +128,8 @@ func TestPrepareTemplatesFailures(t *testing.T) {
 func TestRenderRequiresPreparedTemplates(t *testing.T) {
 	files := &countingTemplateFS{FS: fstest.MapFS{"page.html": {Data: []byte("must not parse during a request")}}}
 	cm := NewManager()
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "page.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "page.html")
 	for _, mode := range []string{"page", "fragment", "history", "refresh"} {
 		t.Run(mode, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -224,7 +224,7 @@ func TestPreparedTemplatesCompositionAndEscaping(t *testing.T) {
 	// The component uses the same basename in a different filesystem.
 	components := fstest.MapFS{"shared.html": {Data: []byte(`{{define "shared"}}component{{end}}`)}}
 	cm := NewManager()
-	for _, kind := range []string{PageType, HtmxType} {
+	for _, kind := range []string{PageType, HTMXType} {
 		cm.AddLayout(kind, files, "layout.html")
 		cm.AddContent(kind, files, "shared.html")
 		cm.AddComponent(kind, components, "shared.html")
@@ -260,8 +260,8 @@ func TestPreparedLayoutSelection(t *testing.T) {
 		"body.html":     {Data: []byte(`{{define "body"}}{{.Data}}{{end}}`)},
 	}}
 	cm := NewManager()
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "fragment.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "fragment.html")
 	prepared, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "body.html"})
 	if err != nil {
 		t.Fatal(err)

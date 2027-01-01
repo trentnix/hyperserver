@@ -21,12 +21,12 @@ func RequireAuthentication(accounts user.AccountRepository, cm *content.Manager)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if accounts == nil {
 				err := errors.New("account repository is not configured")
-				util.HttpError(w, r, err.Error(), err, http.StatusInternalServerError)
+				util.HTTPError(w, r, err.Error(), err, http.StatusInternalServerError)
 				return
 			}
 
 			if cm == nil {
-				util.HttpError(w, r, "content manager not specified", errors.New("content manager not specified"), http.StatusInternalServerError)
+				util.HTTPError(w, r, "content manager not specified", errors.New("content manager not specified"), http.StatusInternalServerError)
 				return
 			}
 
@@ -57,7 +57,7 @@ func RequireAuthentication(accounts user.AccountRepository, cm *content.Manager)
 				sessionErr := s.Save(w, r)
 				if sessionErr != nil {
 					logger.LogRequestError(r, sessionErr)
-					util.HttpError(w, r, "Unable to save the login session", nil, http.StatusInternalServerError)
+					util.HTTPError(w, r, "Unable to save the login session", nil, http.StatusInternalServerError)
 					return
 				}
 
@@ -91,12 +91,12 @@ func RequireAnonymous(accounts user.AccountRepository, cm *content.Manager) func
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if accounts == nil {
 				err := errors.New("account repository is not configured")
-				util.HttpError(w, r, err.Error(), err, http.StatusInternalServerError)
+				util.HTTPError(w, r, err.Error(), err, http.StatusInternalServerError)
 				return
 			}
 
 			if cm == nil {
-				util.HttpError(w, r, "content manager not specified", errors.New("content manager not specified"), http.StatusInternalServerError)
+				util.HTTPError(w, r, "content manager not specified", errors.New("content manager not specified"), http.StatusInternalServerError)
 				return
 			}
 

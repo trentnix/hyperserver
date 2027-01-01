@@ -17,7 +17,7 @@ type Form struct {
 	messages    []messages.Message
 	fieldErrors map[string][]string
 
-	ActionUrl string
+	ActionURL string
 }
 
 // IsValidated specifies whether the form has been validated (but not whether any errors were found)

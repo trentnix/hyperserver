@@ -21,7 +21,7 @@ func (a *AuthManager) GetRegister(w http.ResponseWriter, r *http.Request) {
 	selected := ""
 	if values, present := r.URL.Query()["provider"]; present {
 		if len(values) != 1 || values[0] == "" {
-			util.HttpError(w, r, "Choose a registration method.", nil, http.StatusBadRequest)
+			util.HTTPError(w, r, "Choose a registration method.", nil, http.StatusBadRequest)
 			return
 		}
 		for _, provider := range choices {
@@ -72,12 +72,12 @@ func (a *AuthManager) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := form.Parse(r); err != nil {
-		util.HttpError(w, r, err.Error(), nil, err.StatusCode)
+		util.HTTPError(w, r, err.Error(), nil, err.StatusCode)
 		return
 	}
 	values := r.PostForm["provider"]
 	if len(values) != 1 || values[0] == "" {
-		util.HttpError(w, r, "Choose a registration method.", nil, http.StatusBadRequest)
+		util.HTTPError(w, r, "Choose a registration method.", nil, http.StatusBadRequest)
 		return
 	}
 	selected := values[0]

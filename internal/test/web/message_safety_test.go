@@ -123,7 +123,7 @@ func TestHTTPFormMessageEscaping(t *testing.T) {
 				c.PartialName, c.Data = tc.partial, f
 				c.Templates = templates
 				if err := c.Render(w, r); err != nil {
-					util.HttpError(w, r, "Unable to display test form", err, http.StatusInternalServerError)
+					util.HTTPError(w, r, "Unable to display test form", err, http.StatusInternalServerError)
 				}
 			})
 			for _, htmx := range []bool{false, true} {

@@ -276,7 +276,7 @@ func (s *SQLiteStore) Rotate(w http.ResponseWriter, r *http.Request, previous *s
 		}
 	}
 
-	row := SQLiteSession{ID: sessionKey(next.ID, next.Name), Session: encoded, Expires_at: next.ExpiresAt}
+	row := SQLiteSession{ID: sessionKey(next.ID, next.Name), Session: encoded, ExpiresAt: next.ExpiresAt}
 	if err := s.create(r.Context(), tx, &row); err != nil {
 		return nil, err
 	}

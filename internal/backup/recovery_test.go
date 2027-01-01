@@ -128,7 +128,7 @@ func TestApplicationRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account.SetVerified()
+	account.Verified = true
 	if err := app.Accounts.Update(t.Context(), account); err != nil {
 		t.Fatal(err)
 	}

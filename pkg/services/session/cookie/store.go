@@ -20,8 +20,8 @@ type (
 		// Serializer selects the payload format. Nil uses JSON. Set it before use
 		// and do not change it while requests are active.
 		Serializer sessions.Serializer
-		// JwtKey signs session JWTs. It does not encrypt their contents.
-		JwtKey []byte
+		// JWTKey signs session JWTs. It does not encrypt their contents.
+		JWTKey []byte
 		// lifetime of the JWT
 		TokenLifetime time.Duration
 		// lifetime of the cookie containing the JWT
@@ -46,7 +46,7 @@ func NewCookieStore(options Options) (*CookieStore, error) {
 	}
 
 	return &CookieStore{
-		JwtKey:         []byte(options.SigningKey),
+		JWTKey:         []byte(options.SigningKey),
 		TokenLifetime:  options.TokenLifetime,
 		CookieLifetime: options.CookieLifetime,
 	}, nil
@@ -65,7 +65,7 @@ func (c *CookieStore) Get(r *http.Request, name string) (*sessions.Session, erro
 	if err := sessioncookie.Validate(cookie); err != nil {
 		return nil, hs_errors.WithCause(sessions.ErrInvalidToken, err)
 	}
-	claims, err := sessioncookie.Parse(cookie.Value, c.JwtKey, name)
+	claims, err := sessioncookie.Parse(cookie.Value, c.JWTKey, name)
 	if errors.Is(err, jwt.ErrTokenExpired) {
 		return c.New(r, name)
 	}
@@ -84,7 +84,7 @@ func (c *CookieStore) New(r *http.Request, name string) (*sessions.Session, erro
 // The payload is not encrypted and must not contain secrets. Cookies larger than
 // MaxCookieSize are rejected. Call Save before writing response headers or a body.
 func (c *CookieStore) Save(w http.ResponseWriter, r *http.Request, session *sessions.Session) error {
-	if len(c.JwtKey) == 0 {
+	if len(c.JWTKey) == 0 {
 		return hs_errors.WithCause(sessions.ErrSessionKeyInvalid, fmt.Errorf("the JWT key is not set"))
 	}
 
@@ -111,7 +111,7 @@ func (c *CookieStore) Save(w http.ResponseWriter, r *http.Request, session *sess
 
 	// Create and sign the token with the specified algorithm and claims
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString(c.JwtKey)
+	tokenString, err := token.SignedString(c.JWTKey)
 	if err != nil {
 		return hs_errors.WithCause(sessions.ErrSessionKeyInvalid, err)
 	}

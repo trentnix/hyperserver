@@ -154,7 +154,7 @@ func TestSessionsSelectConfiguredProvider(t *testing.T) {
 	for _, name := range []string{"cookiestore", "sqlitestore", "custom", "unknown"} {
 		t.Run(name, func(t *testing.T) {
 			cfg := &config.Config{App: config.AppConfig{WorkingDirectory: t.TempDir()}}
-			cfg.HTTP.Session.JwtKey = strings.Repeat("a", 64)
+			cfg.HTTP.Session.JWTKey = strings.Repeat("a", 64)
 			cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 			cfg.HTTP.Session.Types = map[string]string{"default": name}
 			cfg.HTTP.Session.Stores = map[string]map[string]string{name: {"enabled": "true"}}
@@ -217,12 +217,12 @@ func TestConfiguredStorageRejectsNilConfigAndCancellation(t *testing.T) {
 
 func TestSessionProviderCatalogIsIndependent(t *testing.T) {
 	cfg := config.Config{}
-	cfg.HTTP.Session.JwtKey = strings.Repeat("a", 64)
+	cfg.HTTP.Session.JWTKey = strings.Repeat("a", 64)
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	first := configured.SessionProviders(cfg)
 	second := configured.SessionProviders(cfg)
 	delete(first, "sqlitestore")
-	cfg.HTTP.Session.JwtKey = "invalid"
+	cfg.HTTP.Session.JWTKey = "invalid"
 	if second["sqlitestore"].Open == nil || second["sqlitestore"].OpenMaintenance == nil {
 		t.Fatal("catalog entries were shared or maintenance was lost")
 	}

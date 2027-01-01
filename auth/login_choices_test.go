@@ -125,8 +125,8 @@ func TestLoginChoicesErrors(t *testing.T) {
 				http.Error(w, message, status)
 			}
 			provider.name = "test"
-			manager.contentManager.AddPageLayout(fstest.MapFS{"layout": {Data: []byte(`{{renderPartial .PartialName .}}`)}}, "layout")
-			manager.contentManager.AddHtmxLayout(fstest.MapFS{"layout": {Data: []byte(`{{renderPartial .PartialName .}}`)}}, "layout")
+			manager.contentManager.AddLayout(content.PageType, fstest.MapFS{"layout": {Data: []byte(`{{renderPartial .PartialName .}}`)}}, "layout")
+			manager.contentManager.AddLayout(content.HTMXType, fstest.MapFS{"layout": {Data: []byte(`{{renderPartial .PartialName .}}`)}}, "layout")
 			if err := manager.prepareTemplates(); err != nil {
 				t.Fatal(err)
 			}

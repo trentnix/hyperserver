@@ -68,7 +68,7 @@ func (a *EmailAuthService) passwordSetup(w http.ResponseWriter, r *http.Request)
 	}{Email: u.Email}
 	if r.Method == http.MethodPost {
 		if err := form.Parse(r); err != nil {
-			util.HttpError(w, r, err.Error(), nil, err.StatusCode)
+			util.HTTPError(w, r, err.Error(), nil, err.StatusCode)
 			return
 		}
 		link, err := util.BuildPublicURL(r, a.config.HTTP, emailSetupCompletePath, nil)
@@ -87,7 +87,7 @@ func (a *EmailAuthService) passwordSetup(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	c := a.views[emailSetupFormPartial].Content(r, data)
-	if c.IsHtmx() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
+	if c.IsFragment() && strings.HasPrefix(c.HTMX.Request.Target, "account-action-") {
 		c.PartialName = emailSetupPanel
 	}
 	c.Title = "Add password"

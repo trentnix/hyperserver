@@ -34,7 +34,7 @@ func TestVerifyValidatesBeforeCallingRepository(t *testing.T) {
 			case "wrong purpose":
 				token.Type = ResetTokenPurpose
 			case "missing account":
-				token.UserId = ""
+				token.UserID = ""
 			case "missing email":
 				token.Email = ""
 			case "expired":

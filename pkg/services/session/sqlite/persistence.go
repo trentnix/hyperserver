@@ -14,11 +14,11 @@ import (
 
 // SQLiteSession is the database representation of an encoded session.
 type SQLiteSession struct {
-	ID         string
-	Session    string
-	Expires_at time.Time
-	Created_at time.Time
-	Updated_at time.Time
+	ID        string
+	Session   string
+	ExpiresAt time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type sessionDB interface {
@@ -36,18 +36,18 @@ func (s *SQLiteStore) readSession(ctx context.Context, db sessionDB, sessionID, 
 	// entire payload in Go. LoadSession rejects the extra byte before decoding.
 	query := fmt.Sprintf("SELECT id, substr(CAST(session AS BLOB), 1, ?) AS session, expires_at, created_at, updated_at FROM %s WHERE id = ?", quoteIdentifier(s.tableName))
 	err := db.QueryRowContext(ctx, query, sessions.MaxEncodedSessionSize+1, sessionKey(sessionID, name)).
-		Scan(&dbSession.ID, &dbSession.Session, &dbSession.Expires_at, &dbSession.Created_at, &dbSession.Updated_at)
+		Scan(&dbSession.ID, &dbSession.Session, &dbSession.ExpiresAt, &dbSession.CreatedAt, &dbSession.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !dbSession.Expires_at.After(time.Now()) {
+	if !dbSession.ExpiresAt.After(time.Now()) {
 		return nil, nil
 	}
 
-	return sessions.LoadSession(sessionID, name, dbSession.Expires_at, s, dbSession.Session, s.Serializer)
+	return sessions.LoadSession(sessionID, name, dbSession.ExpiresAt, s, dbSession.Session, s.Serializer)
 }
 
 func (s *SQLiteStore) save(ctx context.Context, session *sessions.Session) error {
@@ -61,9 +61,9 @@ func (s *SQLiteStore) save(ctx context.Context, session *sessions.Session) error
 	}
 
 	dbSession := &SQLiteSession{
-		ID:         sessionKey(session.ID, session.Name),
-		Session:    valueData,
-		Expires_at: session.ExpiresAt,
+		ID:        sessionKey(session.ID, session.Name),
+		Session:   valueData,
+		ExpiresAt: session.ExpiresAt,
 	}
 
 	if session.IsNew {
@@ -85,11 +85,11 @@ func (s *SQLiteStore) create(ctx context.Context, db sessionDB, session *SQLiteS
 		return sessions.ErrSessionInvalid
 	}
 
-	session.Created_at = time.Now()
-	session.Updated_at = session.Created_at
+	session.CreatedAt = time.Now()
+	session.UpdatedAt = session.CreatedAt
 
 	query := fmt.Sprintf("INSERT INTO %s (id, session, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", quoteIdentifier(s.tableName))
-	_, err := db.ExecContext(ctx, query, session.ID, session.Session, session.Expires_at, session.Created_at, session.Updated_at)
+	_, err := db.ExecContext(ctx, query, session.ID, session.Session, session.ExpiresAt, session.CreatedAt, session.UpdatedAt)
 
 	return err
 }
@@ -99,11 +99,11 @@ func (s *SQLiteStore) update(ctx context.Context, db sessionDB, session *SQLiteS
 		return sessions.ErrSessionInvalid
 	}
 
-	session.Updated_at = time.Now()
+	session.UpdatedAt = time.Now()
 
 	// Saving data must not extend stored expiry or recreate a revoked session.
 	query := fmt.Sprintf("UPDATE %s SET session = ?, updated_at = ? WHERE id = ?", quoteIdentifier(s.tableName))
-	result, err := db.ExecContext(ctx, query, session.Session, session.Updated_at, session.ID)
+	result, err := db.ExecContext(ctx, query, session.Session, session.UpdatedAt, session.ID)
 	if err != nil {
 		return err
 	}

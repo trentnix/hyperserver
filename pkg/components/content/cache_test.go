@@ -71,8 +71,10 @@ func TestRenderPreservesVaryWildcard(t *testing.T) {
 
 func TestRenderCacheableRepresentations(t *testing.T) {
 	cm := NewManager()
-	cm.AddPageLayout(renderTemplateFile(t, "page.html", "<html><body>Public page</body></html>"))
-	cm.AddHtmxLayout(renderTemplateFile(t, "fragment.html", "<p>Public fragment</p>"))
+	pageFS, pagePath := renderTemplateFile(t, "page.html", "<html><body>Public page</body></html>")
+	fragmentFS, fragmentPath := renderTemplateFile(t, "fragment.html", "<p>Public fragment</p>")
+	cm.AddLayout(PageType, pageFS, pagePath)
+	cm.AddLayout(HTMXType, fragmentFS, fragmentPath)
 	prepared, err := PrepareTemplates(cm)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +89,7 @@ func TestRenderCacheableRepresentations(t *testing.T) {
 		{"page", "", "", "", false},
 		{"fragment", "true", "", "partial", true},
 		{"full document", "true", "", "full", false},
-		{"history with HX-Request", "true", "true", "full", false},
+		{"history with HX-Request", "true", "true", "", false},
 		{"history without HX-Request", "", "true", "full", false},
 		{"false history header", "true", "false", "partial", true},
 		{"noncanonical history header", "true", "TRUE", "partial", true},
@@ -103,7 +105,7 @@ func TestRenderCacheableRepresentations(t *testing.T) {
 			}
 			c := NewManagedContent(r, cm)
 			c.Templates = prepared
-			if c.IsHtmx() != tc.fragment {
+			if c.IsFragment() != tc.fragment {
 				t.Fatal("incorrect response classification")
 			}
 			c.HTMX.Response = &htmx.Response{PushURL: "/next"}

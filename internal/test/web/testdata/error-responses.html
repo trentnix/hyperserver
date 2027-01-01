@@ -1,4 +1,6 @@
 {{ define "test.browser.errors" }}
+<span hidden id="console-message">{{ .Data }}</span>
+<script src="/js/site.js" defer></script>
 <div id="browser-target">Original content</div>
 <div id="untouched">Outside the target</div>
 <div id="browser-oob"></div>

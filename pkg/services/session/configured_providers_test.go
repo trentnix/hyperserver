@@ -14,7 +14,7 @@ import (
 
 func validSessionConfig() *config.Config {
 	c := &config.Config{}
-	c.HTTP.Session.JwtKey = strings.Repeat("s", 32)
+	c.HTTP.Session.JWTKey = strings.Repeat("s", 32)
 	c.HTTP.Session.TokenAge = time.Hour
 	c.HTTP.Session.CookieAge = time.Hour
 	c.HTTP.Session.Stores = map[string]map[string]string{"cookiestore": {"enabled": "true"}}
@@ -36,9 +36,9 @@ func TestValidateSessionConfig(t *testing.T) {
 		want   string
 	}{
 		{"valid", func(c *config.Config) {}, ""},
-		{"missing key", func(c *config.Config) { c.HTTP.Session.JwtKey = "" }, "http.session.jwtKey"},
-		{"short key", func(c *config.Config) { c.HTTP.Session.JwtKey = strings.Repeat("s", 31) }, "http.session.jwtKey must be at least 32 bytes"},
-		{"placeholder key", func(c *config.Config) { c.HTTP.Session.JwtKey = "<your JWT encryption key goes here>" }, "http.session.jwtKey"},
+		{"missing key", func(c *config.Config) { c.HTTP.Session.JWTKey = "" }, "http.session.jwtKey"},
+		{"short key", func(c *config.Config) { c.HTTP.Session.JWTKey = strings.Repeat("s", 31) }, "http.session.jwtKey must be at least 32 bytes"},
+		{"placeholder key", func(c *config.Config) { c.HTTP.Session.JWTKey = "<your JWT encryption key goes here>" }, "http.session.jwtKey"},
 		{"missing token age", func(c *config.Config) { c.HTTP.Session.TokenAge = 0 }, "http.session.tokenAge"},
 		{"negative token age", func(c *config.Config) { c.HTTP.Session.TokenAge = -time.Hour }, "http.session.tokenAge"},
 		{"negative cookie age", func(c *config.Config) { c.HTTP.Session.CookieAge = -time.Hour }, "http.session.cookieAge"},

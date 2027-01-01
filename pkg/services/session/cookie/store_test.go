@@ -255,7 +255,7 @@ func TestCookieStore_Save_NewSession(t *testing.T) {
 
 	// Verify that the JWT in the cookie is valid and contains the expected claims.
 	token, err := jwt.ParseWithClaims(cookie.Value, &sessioncookie.Claims{}, func(token *jwt.Token) (interface{}, error) {
-		return store.JwtKey, nil
+		return store.JWTKey, nil
 	})
 	if err != nil {
 		t.Errorf("failed to parse JWT from cookie: %v", err)

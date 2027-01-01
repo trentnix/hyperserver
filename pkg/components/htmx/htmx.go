@@ -68,17 +68,12 @@ type (
 	}
 )
 
-// NewResponse returns empty HTMX response metadata.
-func NewResponse() *Response {
-	return &Response{}
-}
-
 // GetRequest reads HTMX request headers. Boolean headers must equal "true".
 func GetRequest(r *http.Request) Request {
 	_, target, _ := strings.Cut(r.Header.Get(HeaderTarget), "#")
 	target, _ = url.PathUnescape(target)
 	return Request{
-		Enabled:        IsHtmxRequest(r),
+		Enabled:        IsRequest(r),
 		Boosted:        r.Header.Get(HeaderBoosted) == "true",
 		FullPage:       r.Header.Get(HeaderRequestType) == "full",
 		Source:         r.Header.Get(HeaderSource),
@@ -120,7 +115,8 @@ func (r Response) Apply(w http.ResponseWriter) {
 	}
 }
 
-// IsHtmxRequest reports whether HX-Request is true.
-func IsHtmxRequest(r *http.Request) bool {
+// IsRequest reports whether HX-Request is true, including for full-page requests.
+// Use GetRequest(r).IsFragment() to select a response layout.
+func IsRequest(r *http.Request) bool {
 	return r.Header.Get(HeaderRequest) == "true"
 }

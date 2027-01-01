@@ -44,7 +44,7 @@ func RedirectToURL(w http.ResponseWriter, r *http.Request, redirectURL string) {
 	w.Header().Set("Cache-Control", "no-store")
 	AddVary(w.Header(), htmx.HeaderRequest, htmx.HeaderHistoryRestoreRequest, htmx.HeaderRequestType)
 	// History restoration follows ordinary redirects to fetch the destination's full page.
-	if htmx.IsHtmxRequest(r) && r.Header.Get(htmx.HeaderHistoryRestoreRequest) != "true" {
+	if htmx.IsRequest(r) && r.Header.Get(htmx.HeaderHistoryRestoreRequest) != "true" {
 		w.Header().Set(htmx.HeaderRedirect, redirectURL)
 		w.WriteHeader(http.StatusOK)
 	} else {

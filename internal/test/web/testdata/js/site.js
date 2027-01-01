@@ -1,9 +1,4 @@
-// Messages are escaped HTML text, never executable JavaScript.
+// Read the escaped text after the browser test starts capturing console output.
 document.addEventListener("DOMContentLoaded", function () {
-  const levels = ["debug", "log", "info", "warn", "error"];
-  document.querySelectorAll("[data-console-level]").forEach(function (element) {
-    const level = levels.includes(element.dataset.consoleLevel) ? element.dataset.consoleLevel : "debug";
-    console[level](element.textContent);
-    element.remove();
-  });
+  console.debug(document.getElementById("console-message").textContent);
 });

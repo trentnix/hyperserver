@@ -1,7 +1,7 @@
-// Package flash stores categorized flash messages, notifications, and browser
-// console messages in sessions. Its HTTP helpers require session management in
-// the request context. Get helpers remove messages immediately. LoadNotifications
-// defers removal until rendering succeeds. HEAD requests do not retrieve messages.
+// Package flash stores categorized messages and notifications in sessions.
+// Its HTTP helpers require session management in the request context.
+// Get helpers remove messages immediately. LoadNotifications defers removal
+// until rendering succeeds. HEAD requests do not retrieve messages.
 // SQLite retains empty message sessions until expiration so overlapping requests
 // can keep using the same cookie. Cookie-only stores expire empty sessions.
 package flash

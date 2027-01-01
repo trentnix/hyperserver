@@ -25,7 +25,9 @@ if err := page.Render(w, r); err != nil {
 
 `templateFiles` is an `fs.FS`, commonly an `embed.FS`. Paths are relative to that filesystem and use forward slashes. Layouts and page templates can use different filesystems.
 
-The view binds the manager, prepared templates, and a named partial. Preparation checks that the partial exists in both the page and HTMX template sets. Layouts render it with `{{renderPartial .PartialName .}}`. Ordinary navigation and history restoration use the full-page layout. HTMX requests use the fragment layout.
+The view binds the manager, prepared templates, and a named partial. Preparation checks that the partial exists in both the page and HTMX template sets. Layouts render it with `{{renderPartial .PartialName .}}`.
+
+Use `htmx.IsRequest(r)` to check for `HX-Request: true`. Use `page.IsFragment()` or `htmx.GetRequest(r).IsFragment()` to select fragment markup. History restoration and full-document requests use the page layout even when HTMX sends the request.
 
 To serve several partials from the same files, call `content.PrepareTemplates` once, then select each view without reparsing:
 
@@ -94,7 +96,9 @@ Configure `content.Manager` before serving. It selects shared page and HTMX temp
 
 The blog's [rendering setup](../../modules/blog/presentation.go) selects application defaults. Apply overrides afterward, before template preparation. `ApplyDefaults` rejects a second defaults policy. Explicit field and template overrides remain available.
 
-`AddPage*` and `AddHtmx*` append template paths. `RegisterLayouts`, `RegisterContents`, and `RegisterComponents` replace the selected response type's paths. Calling a `Register*` method without filenames clears them.
+Pass `content.PageType` for full pages or `content.HTMXType` for fragments. For example, `cm.AddLayout(content.PageType, files, "templates/page.html")` appends a layout.
+
+`AddLayout`, `AddContent`, and `AddComponent` append paths in order. `RegisterLayouts`, `RegisterContents`, and `RegisterComponents` replace the paths for that response type. Calling a `Register*` method without filenames clears them.
 
 Shared response handlers can install `content.Manager.PrepareTemplates`. `handlers.Setup` calls it before module initialization. Applications that bypass `Setup` must call the callback themselves before serving.
 
@@ -167,7 +171,7 @@ Sending a new request clears that source's previous alert. A failed retry displa
 
 ## Messages
 
-`pkg/components/messages` defines message, notification, and system-message values without requiring sessions. Assign them directly to `Content.Messages`, `Content.Notifications`, or `Content.SystemMessages`.
+Use the types in `pkg/components/messages` to set `Content.Messages` and `Content.Notifications` directly. Neither requires a session.
 
 For notifications across requests, use the [flash service](../services/flash/notifications.go) with session middleware:
 

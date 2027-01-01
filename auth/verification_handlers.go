@@ -86,7 +86,7 @@ func (a *AuthManager) GetVerify(w http.ResponseWriter, r *http.Request) {
 func (a *AuthManager) Verify(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if err := form.Parse(r); err != nil {
-		util.HttpError(w, r, err.Error(), nil, err.StatusCode)
+		util.HTTPError(w, r, err.Error(), nil, err.StatusCode)
 		return
 	}
 	verificationToken := r.PostForm.Get("token")
@@ -100,7 +100,7 @@ func (a *AuthManager) Verify(w http.ResponseWriter, r *http.Request) {
 	authenticatedUser, err := identity.GetAuthenticatedUser(r, a.accounts)
 	if err != nil {
 		logVerificationFailure(r, "verification account lookup failed")
-		util.HttpError(w, r, "Unable to verify your account. Please try again later.", nil, http.StatusInternalServerError)
+		util.HTTPError(w, r, "Unable to verify your account. Please try again later.", nil, http.StatusInternalServerError)
 		return
 	}
 
@@ -129,7 +129,7 @@ func (a *AuthManager) Verify(w http.ResponseWriter, r *http.Request) {
 		if authenticatedUser.ID == verifiedUser.ID {
 			if err := identity.SetAuthenticatedUser(w, r, verifiedUser); err != nil {
 				logger.LogRequestError(r, errors.New("verification succeeded but the authenticated session could not be renewed"))
-				util.HttpError(w, r, "Your account was verified, but the session could not be renewed. Please log in again.", nil, http.StatusInternalServerError)
+				util.HTTPError(w, r, "Your account was verified, but the session could not be renewed. Please log in again.", nil, http.StatusInternalServerError)
 				return
 			}
 		}

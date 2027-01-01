@@ -38,7 +38,7 @@ func authenticationConfig(t *testing.T) config.Config {
 	cfg.Auth.Services = map[string]map[string]string{"email": {"enabled": "true"}}
 	cfg.Auth.RegistrationEnabled = true
 	cfg.HTTP.PublicOrigin = "http://example.test"
-	cfg.HTTP.Session.JwtKey = strings.Repeat("s", 64)
+	cfg.HTTP.Session.JWTKey = strings.Repeat("s", 64)
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	cfg.HTTP.Session.Types = map[string]string{"default": "sqlitestore"}
 	cfg.HTTP.Session.Stores = map[string]map[string]string{
@@ -50,7 +50,7 @@ func authenticationConfig(t *testing.T) config.Config {
 func authenticationModules(_ context.Context, app *application.Application) ([]handlers.Descriptor, error) {
 	layouts := fstest.MapFS{"page.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
 	app.ContentManager.RegisterLayouts(content.PageType, layouts, "page.html")
-	app.ContentManager.RegisterLayouts(content.HtmxType, layouts, "page.html")
+	app.ContentManager.RegisterLayouts(content.HTMXType, layouts, "page.html")
 	return []handlers.Descriptor{application.AuthModule(), authpages.Module()}, nil
 }
 

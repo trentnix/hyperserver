@@ -321,7 +321,7 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 		data.Slug = strings.TrimSpace(r.PostForm.Get("slug"))
 	}
 	page := m.views["pageEditor"].Content(r, data)
-	if page.IsHtmx() && status >= 400 {
+	if page.IsFragment() && status >= 400 {
 		page = m.views["formError"].Content(r, data)
 	} else {
 		data.TagSuggestions = m.tagSuggestions(r)

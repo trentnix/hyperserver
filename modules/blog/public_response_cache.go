@@ -214,7 +214,7 @@ func (m *module) renderPublicReading(w http.ResponseWriter, r *http.Request, pag
 		if data, ok := page.LayoutData.(navigation); !ok || data.incomplete {
 			capture.skip = true
 		}
-		if len(page.Notifications) != 0 || len(page.Messages) != 0 || len(page.SystemMessages) != 0 {
+		if len(page.Notifications) != 0 || len(page.Messages) != 0 {
 			capture.skip = true
 		}
 		if page.ContentManager != nil && page.ContentManager.LoadNotifications != nil && (capture.loaded != nil || !capture.skip) {

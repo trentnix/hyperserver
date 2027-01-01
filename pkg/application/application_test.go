@@ -84,7 +84,7 @@ func TestNewOpensSelectedProvidersAndClosesStorage(t *testing.T) {
 	cfg := storageConfig(t)
 	cfg.Auth.AccountStorage.Provider = "sqlite"
 	cfg.Auth.AccountStorage.Options = map[string]string{"connection": "accounts.db"}
-	cfg.HTTP.Session.JwtKey = strings.Repeat("s", 64)
+	cfg.HTTP.Session.JWTKey = strings.Repeat("s", 64)
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	cfg.HTTP.Session.Types["default"] = "sqlitestore"
 	cfg.HTTP.Session.Stores = map[string]map[string]string{

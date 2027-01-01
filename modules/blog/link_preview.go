@@ -33,7 +33,7 @@ type metadataPreviewData struct {
 
 func (m *module) fetchPreview(w http.ResponseWriter, r *http.Request, video bool) {
 	w.Header().Add("Vary", htmx.HeaderRequest)
-	fragment := htmx.IsHtmxRequest(r)
+	fragment := htmx.IsRequest(r)
 	feedback := func(status int, code, message string) {
 		if !fragment {
 			writeMediaError(w, r, status, code, message)

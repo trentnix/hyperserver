@@ -290,7 +290,7 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 		data.ScheduleZone = zone.String()
 	}
 	page := m.views["editor"].Content(r, data)
-	if page.IsHtmx() {
+	if page.IsFragment() {
 		page = m.views["postError"].Content(r, data)
 	} else {
 		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, components.Form(r.PostForm))

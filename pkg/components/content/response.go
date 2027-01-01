@@ -41,7 +41,7 @@ func (c *Content) Render(w http.ResponseWriter, r *http.Request) error {
 	if status == 0 {
 		status = http.StatusOK
 	}
-	if view.IsHtmx() && metadata != nil && metadata.NoContent {
+	if view.IsFragment() && metadata != nil && metadata.NoContent {
 		status = http.StatusNoContent
 	}
 	if status < 200 || status >= 600 || status >= 300 && status < 400 {
@@ -57,7 +57,7 @@ func (c *Content) Render(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	var acknowledge func(http.ResponseWriter) error
-	refresh := view.IsHtmx() && metadata != nil && metadata.Refresh
+	refresh := view.IsFragment() && metadata != nil && metadata.Refresh
 	if r.Method != http.MethodHead && !refresh && view.ContentManager != nil && view.ContentManager.LoadNotifications != nil {
 		notifications, ack, err := view.ContentManager.LoadNotifications(r)
 		if err != nil {
@@ -99,7 +99,7 @@ func (c *Content) HandleRenderError(w http.ResponseWriter, r *http.Request, mess
 		return
 	}
 
-	handleError := util.HttpError
+	handleError := util.HTTPError
 	if c.ContentManager != nil && c.ContentManager.HandleError != nil {
 		handleError = c.ContentManager.HandleError
 	}
@@ -127,7 +127,7 @@ func (c *Content) applyHeaders(w http.ResponseWriter) {
 	if w.Header().Get("Cache-Control") == "" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
-	if c.IsHtmx() && c.HTMX.Response != nil {
+	if c.IsFragment() && c.HTMX.Response != nil {
 		metadata := *c.HTMX.Response
 		metadata.NoContent = false // The dispatcher owns the status and body.
 		metadata.Apply(w)

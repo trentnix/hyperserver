@@ -22,8 +22,8 @@ func TestPrepareViewValidation(t *testing.T) {
 				"body.html":     {Data: []byte(`{{define "body"}}{{.Data}}{{end}}`)},
 			}
 			cm := NewManager()
-			cm.AddPageLayout(files, "page.html")
-			cm.AddHtmxLayout(files, "fragment.html")
+			cm.AddLayout(PageType, files, "page.html")
+			cm.AddLayout(HTMXType, files, "fragment.html")
 			partial, file := "body", "body.html"
 			var cause error
 			var detail string
@@ -70,8 +70,8 @@ func TestViewsShareTemplatesNotRequestState(t *testing.T) {
 	cm := NewManager()
 	cm.AppTitle = "Default"
 	cm.BuildLayoutData = func(r *http.Request) any { return r.URL.Path }
-	cm.AddPageLayout(files, "page.html")
-	cm.AddHtmxLayout(files, "fragment.html")
+	cm.AddLayout(PageType, files, "page.html")
+	cm.AddLayout(HTMXType, files, "fragment.html")
 	templates, err := PrepareTemplates(cm, TemplatePath{FS: files, Path: "body.html"})
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestViewRenderFragmentSkipsLayoutData(t *testing.T) {
 		calls++
 		return "navigation"
 	}
-	files := fstest.MapFS{"view.html": {Data: []byte(`{{define "body"}}{{.Site}}|{{.IsHtmx}}|{{.Data}}{{with .LayoutData}}|{{.}}{{end}}{{end}}`)}}
+	files := fstest.MapFS{"view.html": {Data: []byte(`{{define "body"}}{{.Site}}|{{.IsFragment}}|{{.Data}}{{with .LayoutData}}|{{.}}{{end}}{{end}}`)}}
 	view, err := PrepareView(cm, "body", TemplatePath{FS: files, Path: "view.html"})
 	if err != nil {
 		t.Fatal(err)

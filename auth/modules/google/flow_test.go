@@ -28,6 +28,7 @@ import (
 	authmiddleware "github.com/trentnix/hyperserver/auth/middleware"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/test/authpages"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/server"
 	"github.com/trentnix/hyperserver/pkg/services/session"
@@ -88,8 +89,8 @@ func newHarnessWithAccounts(t *testing.T, wrap func(user.AccountRepository) user
 	app.ContentManager.HomeURL = "/"
 	app.ContentManager.AuthURL = "/login"
 	layouts := fstest.MapFS{"page.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
-	app.ContentManager.AddPageLayout(layouts, "page.html")
-	app.ContentManager.AddHtmxLayout(layouts, "page.html")
+	app.ContentManager.AddLayout(content.PageType, layouts, "page.html")
+	app.ContentManager.AddLayout(content.HTMXType, layouts, "page.html")
 	var storage user.AccountRepository = accounts
 	if wrap != nil {
 		storage = wrap(accounts)

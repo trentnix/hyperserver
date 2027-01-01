@@ -91,9 +91,9 @@ func (s *ApplicationServer) ShutdownContext(ctx context.Context) error {
 // initContentManager prepares this application's rendering defaults and callbacks.
 func (s *ApplicationServer) initContentManager() {
 	contentManager := content.NewManager()
-	contentManager.HandleMessage = util.HttpMessage
-	contentManager.HandleError = util.HttpError
-	contentManager.HandleNotFound = util.HttpNotFound
+	contentManager.HandleMessage = util.HTTPMessage
+	contentManager.HandleError = util.HTTPError
+	contentManager.HandleNotFound = util.HTTPNotFound
 
 	contentManager.Configure(s.Config)
 	s.ContentManager = contentManager

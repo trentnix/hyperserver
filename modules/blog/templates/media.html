@@ -46,9 +46,9 @@
 {{- end }}
 
 {{ define "blog.mediaUploadError" }}
-{{ if not .IsHtmx }}<h1>Upload image</h1>{{ end }}
+{{ if not .IsFragment }}<h1>Upload image</h1>{{ end }}
 <p id="media-upload-error" class="form-error" role="alert">{{ template "blog.formError" . }}</p>
-{{ if not .IsHtmx }}<a href="/media">Back to Media</a>{{ end }}
+{{ if not .IsFragment }}<a href="/media">Back to Media</a>{{ end }}
 {{ end }}
 
 {{ define "blog.mediaDetail" }}

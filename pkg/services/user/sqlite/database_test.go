@@ -51,7 +51,7 @@ func TestPrepareDatabaseIndependentDatabases(t *testing.T) {
 		if err := NewAccountRepository(db).Create(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
-		token := &accounts.AuthToken{UserId: u.ID, TokenHash: "stored-hash", ExpiresAt: time.Now().Add(time.Hour), Type: accounts.ResetTokenPurpose}
+		token := &accounts.AuthToken{UserID: u.ID, TokenHash: "stored-hash", ExpiresAt: time.Now().Add(time.Hour), Type: accounts.ResetTokenPurpose}
 		if err := NewAccountRepository(db).InsertToken(t.Context(), token.Metadata()); err != nil {
 			t.Fatal(err)
 		}

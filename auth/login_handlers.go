@@ -29,7 +29,7 @@ func (a *AuthManager) GetLogin(w http.ResponseWriter, r *http.Request) {
 	selected := ""
 	if values, present := r.URL.Query()["provider"]; present {
 		if len(values) != 1 || values[0] == "" {
-			util.HttpError(w, r, "Choose a sign-in method.", nil, http.StatusBadRequest)
+			util.HTTPError(w, r, "Choose a sign-in method.", nil, http.StatusBadRequest)
 			return
 		}
 		for _, provider := range choices {
@@ -77,12 +77,12 @@ func (a *AuthManager) renderLogin(w http.ResponseWriter, r *http.Request, choice
 // presentation, not authorization. Every provider still validates credentials.
 func (a *AuthManager) Login(w http.ResponseWriter, r *http.Request) {
 	if err := form.Parse(r); err != nil {
-		util.HttpError(w, r, err.Error(), nil, err.StatusCode)
+		util.HTTPError(w, r, err.Error(), nil, err.StatusCode)
 		return
 	}
 	values := r.PostForm["provider"]
 	if len(values) != 1 || values[0] == "" {
-		util.HttpError(w, r, "Choose a sign-in method.", nil, http.StatusBadRequest)
+		util.HTTPError(w, r, "Choose a sign-in method.", nil, http.StatusBadRequest)
 		return
 	}
 	selected := values[0]
@@ -153,10 +153,10 @@ func (a *AuthManager) completeLogin(w http.ResponseWriter, r *http.Request, u *u
 		logger.LogRequestError(r, err)
 		if errors.Is(err, session.ErrInvalidToken) {
 			session.ExpireCookie(w, r, session.AuthSession)
-			util.HttpError(w, r, "Invalid session cookie", nil, http.StatusBadRequest)
+			util.HTTPError(w, r, "Invalid session cookie", nil, http.StatusBadRequest)
 			return
 		}
-		util.HttpError(w, r, "Unable to load the login session", nil, http.StatusInternalServerError)
+		util.HTTPError(w, r, "Unable to load the login session", nil, http.StatusInternalServerError)
 		return
 	}
 
@@ -164,7 +164,7 @@ func (a *AuthManager) completeLogin(w http.ResponseWriter, r *http.Request, u *u
 	if setAuthenticatedUserErr != nil {
 		logger.Audit(r.Context(), "login", "failed")
 		logger.LogRequestError(r, setAuthenticatedUserErr)
-		util.HttpError(w, r, "There was an internal error when trying to login", nil, http.StatusInternalServerError)
+		util.HTTPError(w, r, "There was an internal error when trying to login", nil, http.StatusInternalServerError)
 		return
 	}
 
@@ -246,7 +246,7 @@ func (a *AuthManager) Logout(w http.ResponseWriter, r *http.Request) {
 	if logoutErr != nil {
 		logger.Audit(r.Context(), "logout", "failed")
 		logger.LogRequestError(r, logoutErr)
-		util.HttpError(w, r, "There was an error trying to log out", nil, http.StatusInternalServerError)
+		util.HTTPError(w, r, "There was an error trying to log out", nil, http.StatusInternalServerError)
 		return
 	}
 

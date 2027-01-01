@@ -257,7 +257,7 @@ func TestBuiltInConfiguredProvidersValidateBeforeOpening(t *testing.T) {
 			t.Run(name+"/"+setting, func(t *testing.T) {
 				connection := filepath.Join(t.TempDir(), "sessions.db")
 				cfg := config.Config{}
-				cfg.HTTP.Session.JwtKey = strings.Repeat("s", 32)
+				cfg.HTTP.Session.JWTKey = strings.Repeat("s", 32)
 				cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 				cfg.HTTP.Session.Stores = map[string]map[string]string{name: {"enabled": "true"}}
 				if name == "sqlite" {
@@ -267,7 +267,7 @@ func TestBuiltInConfiguredProvidersValidateBeforeOpening(t *testing.T) {
 				cfg.HTTP.Session.Types = map[string]string{"default": name}
 				switch setting {
 				case "jwtKey":
-					cfg.HTTP.Session.JwtKey = ""
+					cfg.HTTP.Session.JWTKey = ""
 				case "tokenAge":
 					cfg.HTTP.Session.TokenAge = 0
 				case "cookieAge":
@@ -304,7 +304,7 @@ func TestBuiltInProvidersRejectUnknownOptions(t *testing.T) {
 		for _, option := range []string{"typo", "cookieage", "enabled "} {
 			t.Run(name+"/"+option, func(t *testing.T) {
 				cfg := config.Config{App: config.AppConfig{WorkingDirectory: t.TempDir()}}
-				cfg.HTTP.Session.JwtKey = strings.Repeat("s", 32)
+				cfg.HTTP.Session.JWTKey = strings.Repeat("s", 32)
 				cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 				options := map[string]string{"enabled": "true", option: "secret-option-value"}
 				if name == "sqlite" {
@@ -359,7 +359,7 @@ func TestBuiltInMaintenanceDoesNotRequireCookieSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config.Config{App: config.AppConfig{WorkingDirectory: t.TempDir()}}
-			cfg.HTTP.Session.JwtKey = strings.Repeat("s", 32)
+			cfg.HTTP.Session.JWTKey = strings.Repeat("s", 32)
 			cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 			cfg.HTTP.Session.Types = map[string]string{"default": name}
 			cfg.HTTP.Session.Stores = map[string]map[string]string{name: {"enabled": "true"}}
@@ -375,7 +375,7 @@ func TestBuiltInMaintenanceDoesNotRequireCookieSettings(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cfg.HTTP.Session.JwtKey = ""
+			cfg.HTTP.Session.JWTKey = ""
 			cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = 0, 0
 			count, err := session.CleanupConfiguredStores(t.Context(), &cfg, map[string]session.ConfiguredProvider{name: factory(cfg)}, 1)
 			if err != nil || count != 0 {

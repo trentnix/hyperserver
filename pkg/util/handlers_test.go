@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestHttpErrorHidesInternalDetails(t *testing.T) {
+func TestHTTPErrorHidesInternalDetails(t *testing.T) {
 	for _, internal := range []error{nil, fmt.Errorf("query failed: %w", errors.New("private database details"))} {
 		for _, status := range []int{http.StatusBadRequest, http.StatusInternalServerError} {
 			for _, htmx := range []bool{false, true} {
@@ -18,7 +18,7 @@ func TestHttpErrorHidesInternalDetails(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				const message = `<script>alert("public text")</script>`
-				HttpError(w, r, message, internal, status)
+				HTTPError(w, r, message, internal, status)
 				if w.Code != status || w.Body.String() != message+"\n" {
 					t.Fatalf("status=%d body=%q, want %d and only the public message", w.Code, w.Body.String(), status)
 				}

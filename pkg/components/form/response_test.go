@@ -31,8 +31,8 @@ func TestFormErrorResponseDispatch(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
 				r.Header.Set(htmx.HeaderRequest, fmt.Sprint(hx))
 				cm := content.NewManager()
-				cm.AddPageLayout(files, "page.html")
-				cm.AddHtmxLayout(files, "fragment.html")
+				cm.AddLayout(content.PageType, files, "page.html")
+				cm.AddLayout(content.HTMXType, files, "fragment.html")
 				c := content.NewManagedContent(r, cm)
 				prepareContent(t, c, content.TemplatePath{FS: files, Path: "form.html"})
 				c.ResponseStatusCode = status

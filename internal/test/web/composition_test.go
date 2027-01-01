@@ -145,9 +145,9 @@ func TestHTTPModuleComposition(t *testing.T) {
 			page := file("page.html", `<main>{{renderPartial .PartialName .}}</main>`)
 			compact := file("compact.html", `{{define "fixture.compact"}}<article>{{renderPartial .PartialName .}}</article>{{end}}`)
 			fragment := file("fragment.html", `{{renderPartial .PartialName .}}`)
-			app.ContentManager.AddPageLayout(page.FS, page.Path)
-			app.ContentManager.AddPageLayout(compact.FS, compact.Path)
-			app.ContentManager.AddHtmxLayout(fragment.FS, fragment.Path)
+			app.ContentManager.AddLayout(content.PageType, page.FS, page.Path)
+			app.ContentManager.AddLayout(content.PageType, compact.FS, compact.Path)
+			app.ContentManager.AddLayout(content.HTMXType, fragment.FS, fragment.Path)
 			site := &compositionModule{files: file("composition.html", `{{define "fixture.composition"}}{{range .Data}}{{renderPartial .Name .}}{{end}}{{end}}`)}
 			catalog := []handlers.Descriptor{{Name: "site", New: func() handlers.Handler { return site }, Requires: []handlers.Requirement{
 				{Capability: "fixture.components", Multiple: true, Optional: true},

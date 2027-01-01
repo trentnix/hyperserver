@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/pkg/components/content"
-	"github.com/trentnix/hyperserver/pkg/components/messages"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
@@ -37,7 +36,7 @@ func TestBrowserSiteErrors(t *testing.T) {
 		r := session.AddSessionManagerToRequestContext(httptest.NewRequest(http.MethodGet, "/", nil), h.sessions)
 		page := content.NewManagedContent(r, h.app.ContentManager)
 		page.PartialName = "test.browser.errors"
-		page.SystemMessages = []messages.SystemMessage{messages.NewSystemMessage(`</script><script>window.systemMessageInjected=true</script>`, messages.SystemMessageTypeDebug)}
+		page.Data = `</script><script>window.systemMessageInjected=true</script>`
 		file := testTemplateFile(t, "internal/test/web/testdata/error-responses.html")
 		page.Templates = prepareFixtureTemplates(t, h.app.ContentManager, file)
 		w := httptest.NewRecorder()
@@ -61,7 +60,7 @@ func TestBrowserSiteErrors(t *testing.T) {
 		h.app.Web.HandleFunc("GET /test/browser/plain", func(w http.ResponseWriter, r *http.Request) {
 			// Inline execution is tested by the dedicated CSP probe. Chromium can
 			// report blocked handlers while HTMX parses a detached error fragment.
-			util.HttpError(w, r, `<img id="error-injection" src=x>`, nil, http.StatusInternalServerError)
+			util.HTTPError(w, r, `<img id="error-injection" src=x>`, nil, http.StatusInternalServerError)
 		})
 		h.app.Web.HandleFunc("GET /test/browser/json", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")

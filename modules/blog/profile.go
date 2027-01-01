@@ -306,7 +306,7 @@ func (m *module) renderProfileEditor(w http.ResponseWriter, r *http.Request, p P
 	// Failed HTMX submissions leave the mounted editor and its concurrency token intact.
 	view := m.views["profileEditor"]
 	page := view.Content(r, data)
-	if page.IsHtmx() && status >= 400 {
+	if page.IsFragment() && status >= 400 {
 		page = m.views["formError"].Content(r, data)
 	} else {
 		versions, err := m.profileStore.ListProfileRevisions(r.Context())

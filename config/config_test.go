@@ -69,7 +69,7 @@ func TestFileAndEnvironmentConfiguration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.HTTP.Session.JwtKey != tc.wantKey || cfg.HTTP.Session.TokenAge != tc.wantAge {
+			if cfg.HTTP.Session.JWTKey != tc.wantKey || cfg.HTTP.Session.TokenAge != tc.wantAge {
 				t.Fatal("loaded values do not match file/environment precedence")
 			}
 		})
@@ -434,7 +434,7 @@ func TestTemplateSessionSigningKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.HTTP.Session.JwtKey != tc.want {
+			if cfg.HTTP.Session.JWTKey != tc.want {
 				t.Fatal("session signing key did not load from the expected source")
 			}
 		})

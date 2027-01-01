@@ -20,10 +20,10 @@ func TestRenderRegisteredFilesystems(t *testing.T) {
 		"footer.html": {Data: []byte("{{define \"footer\"}}<footer>Site</footer>{{end}}")},
 	}
 	cm := NewManager()
-	cm.AddPageLayout(layouts, "page.html")
-	cm.AddHtmxLayout(layouts, "fragment.html")
-	cm.AddPageComponent(components, "footer.html")
-	cm.AddHtmxComponent(components, "footer.html")
+	cm.AddLayout(PageType, layouts, "page.html")
+	cm.AddLayout(HTMXType, layouts, "fragment.html")
+	cm.AddComponent(PageType, components, "footer.html")
+	cm.AddComponent(HTMXType, components, "footer.html")
 
 	for _, htmx := range []bool{false, true} {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)

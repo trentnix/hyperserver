@@ -68,7 +68,7 @@ func (a *EmailAuthService) RegistrationForm(r *http.Request) (template.HTML, err
 }
 
 func (a *EmailAuthService) renderRegistrationForm(r *http.Request, f *RegisterForm) (template.HTML, error) {
-	f.ActionUrl = emailRegisterPath
+	f.ActionURL = emailRegisterPath
 	f.Password, f.PasswordMatch = "", ""
 	return a.views[emailRegisterFormPartial].RenderPartial(r, f)
 }
@@ -83,7 +83,7 @@ func (a *EmailAuthService) Register(w http.ResponseWriter, r *http.Request) (res
 	}
 
 	registerForm := &RegisterForm{}
-	registerForm.ActionUrl = emailRegisterPath
+	registerForm.ActionURL = emailRegisterPath
 
 	err := form.ParseAndValidate(r, registerForm)
 	if err != nil {
@@ -134,7 +134,7 @@ func (a *EmailAuthService) Register(w http.ResponseWriter, r *http.Request) (res
 func (a *EmailAuthService) registrationFormError(w http.ResponseWriter, r *http.Request, f *RegisterForm, message string, err error) auth_services.RegistrationResult {
 	var parseErr *form.ParseError
 	if errors.As(err, &parseErr) {
-		util.HttpError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
+		util.HTTPError(w, r, parseErr.Error(), nil, parseErr.StatusCode)
 		return auth_services.RegistrationResult{}
 	}
 	var fields form.FieldErrors

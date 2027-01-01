@@ -102,7 +102,7 @@ func (v *View) renderPartial(r *http.Request, data any, layoutData bool) (templa
 	}
 	c := v.content(r, data, layoutData)
 	parsed := v.templates.page
-	if c.IsHtmx() {
+	if c.IsFragment() {
 		parsed = v.templates.fragment
 	}
 	var body bytes.Buffer

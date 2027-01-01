@@ -57,7 +57,7 @@ func newSiteHTTPHarness(t testing.TB, catalogFactory func(*httpHarness) ([]handl
 			Services: map[string]map[string]string{"email": {"enabled": "true"}},
 		},
 	}
-	cfg.HTTP.Session.JwtKey = "http-test-only-session-signing-key"
+	cfg.HTTP.Session.JWTKey = "http-test-only-session-signing-key"
 	cfg.HTTP.Session.TokenAge, cfg.HTTP.Session.CookieAge = time.Hour, time.Hour
 	cfg.HTTP.Session.Stores = map[string]map[string]string{
 		"cookieStore": {"enabled": "true"},

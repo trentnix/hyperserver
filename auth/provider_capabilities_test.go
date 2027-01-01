@@ -176,8 +176,8 @@ func TestProviderChoicesMatchCapabilities(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cm := content.NewManager()
 			layouts := fstest.MapFS{"layout.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}
-			cm.AddPageLayout(layouts, "layout.html")
-			cm.AddHtmxLayout(layouts, "layout.html")
+			cm.AddLayout(content.PageType, layouts, "layout.html")
+			cm.AddLayout(content.HTMXType, layouts, "layout.html")
 			manager := &AuthManager{registrationEnabled: true, contentManager: cm, Services: &Registry{services: tc.providers}}
 			if err := manager.prepareTemplates(); err != nil {
 				t.Fatal(err)

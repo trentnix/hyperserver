@@ -69,7 +69,7 @@ func (rpf *ResetPasswordForm) Validate() form.FieldErrors {
 // GetResetRequest serves the password reset request page with the resetPasswordRequestForm form
 func (a *EmailAuthService) GetResetRequest(w http.ResponseWriter, r *http.Request) {
 	resetRequestForm := &ResetPasswordRequestForm{}
-	resetRequestForm.ActionUrl = emailResetRequestPath
+	resetRequestForm.ActionURL = emailResetRequestPath
 	reset := a.views[emailResetRequestFormPartial].Content(r, resetRequestForm)
 
 	authMessages, err := flash.GetMessages(w, r, flash.AuthMessages)
@@ -95,7 +95,7 @@ func (a *EmailAuthService) GetResetRequest(w http.ResponseWriter, r *http.Reques
 func (a *EmailAuthService) ResetRequest(w http.ResponseWriter, r *http.Request, tokenExpiration time.Duration) {
 	respondAfter := time.Now().Add(a.config.Auth.ResetMinimumResponseTime)
 	resetRequestForm := &ResetPasswordRequestForm{}
-	resetRequestForm.ActionUrl = emailResetRequestPath
+	resetRequestForm.ActionURL = emailResetRequestPath
 	reset := a.views[emailResetRequestFormPartial].Content(r, resetRequestForm)
 
 	err := form.ParseAndValidate(r, resetRequestForm)
@@ -188,7 +188,7 @@ func passwordResetForm(token string, setup bool) *ResetPasswordForm {
 	if setup {
 		path = emailSetupCompletePath
 	}
-	f.ActionUrl = path + "?" + url.Values{"token": {token}}.Encode()
+	f.ActionURL = path + "?" + url.Values{"token": {token}}.Encode()
 	return f
 }
 

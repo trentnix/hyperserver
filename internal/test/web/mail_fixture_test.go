@@ -21,12 +21,12 @@ const (
 func (m *formFixture) TestEmail(w http.ResponseWriter, r *http.Request) {
 	to := strings.TrimSpace(r.URL.Query().Get("to"))
 	if to == "" {
-		util.HttpError(w, r, "missing required query parameter: to", nil, http.StatusBadRequest)
+		util.HTTPError(w, r, "missing required query parameter: to", nil, http.StatusBadRequest)
 		return
 	}
 
 	if m.mailClient == nil {
-		util.HttpError(w, r, "mail client is not configured", nil, http.StatusInternalServerError)
+		util.HTTPError(w, r, "mail client is not configured", nil, http.StatusInternalServerError)
 		return
 	}
 
@@ -48,9 +48,9 @@ func (m *formFixture) TestEmail(w http.ResponseWriter, r *http.Request) {
 		Body(body).
 		Send(r.Context())
 	if err != nil {
-		util.HttpError(w, r, "failed to send test email", err, http.StatusInternalServerError)
+		util.HTTPError(w, r, "failed to send test email", err, http.StatusInternalServerError)
 		return
 	}
 
-	util.HttpMessage(w, r, fmt.Sprintf("test email sent to %s", to))
+	util.HTTPMessage(w, r, fmt.Sprintf("test email sent to %s", to))
 }

@@ -75,8 +75,8 @@ func emailSessions(t *testing.T, types map[string]string) *session.SessionManage
 func TestEmailFormsUseStartupTemplates(t *testing.T) {
 	cm := content.NewManager()
 	layouts := fstest.MapFS{"layout.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
-	cm.AddPageLayout(layouts, "layout.html")
-	cm.AddHtmxLayout(layouts, "layout.html")
+	cm.AddLayout(content.PageType, layouts, "layout.html")
+	cm.AddLayout(content.HTMXType, layouts, "layout.html")
 	cm.HandleError = func(_ http.ResponseWriter, _ *http.Request, message string, err error, _ int) {
 		t.Fatalf("form failed: %s: %v", message, err)
 	}
@@ -133,9 +133,9 @@ func TestLoginFormUsesApplicationOverrides(t *testing.T) {
 	for _, variant := range []string{"page", "fragment"} {
 		files := fstest.MapFS{"override.html": {Data: []byte(`{{define "auth.partial.email.login.form"}}` + variant + `:{{template "login-value" .}}{{end}}{{define "login-value"}}{{.LayoutData}}:{{.Data.Email}}:{{.Data.Password}}{{end}}`)}}
 		if variant == "page" {
-			cm.AddPageComponent(files, "override.html")
+			cm.AddComponent(content.PageType, files, "override.html")
 		} else {
-			cm.AddHtmxComponent(files, "override.html")
+			cm.AddComponent(content.HTMXType, files, "override.html")
 		}
 	}
 	service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, contentManager: cm}
@@ -171,9 +171,9 @@ func TestRegistrationFormUsesApplicationOverrides(t *testing.T) {
 	for _, variant := range []string{"page", "fragment"} {
 		files := fstest.MapFS{"override.html": {Data: []byte(`{{define "auth.partial.email.register.form"}}` + variant + `:{{template "registration-value" .}}{{end}}{{define "registration-value"}}{{.LayoutData}}:{{.Data.Email}}:{{.Data.Password}}:{{.Data.PasswordMatch}}{{end}}`)}}
 		if variant == "page" {
-			cm.AddPageComponent(files, "override.html")
+			cm.AddComponent(content.PageType, files, "override.html")
 		} else {
-			cm.AddHtmxComponent(files, "override.html")
+			cm.AddComponent(content.HTMXType, files, "override.html")
 		}
 	}
 	service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, contentManager: cm}
@@ -216,8 +216,8 @@ func TestEmailAuthModuleRequiresFlashSession(t *testing.T) {
 			}
 			accounts := &emailAccountRepository{}
 			layouts := fstest.MapFS{"layout.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
-			app.ContentManager.AddPageLayout(layouts, "layout.html")
-			app.ContentManager.AddHtmxLayout(layouts, "layout.html")
+			app.ContentManager.AddLayout(content.PageType, layouts, "layout.html")
+			app.ContentManager.AddLayout(content.HTMXType, layouts, "layout.html")
 			types := map[string]string{"auth-user-session": "identity", session.AuthSession: "memory"}
 			switch selection {
 			case "named":
@@ -526,7 +526,7 @@ func TestLoginUsesAccountRepository(t *testing.T) {
 				return account, nil
 			}}
 			cm := content.NewManager()
-			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
+			cm.AddLayout(content.HTMXType, fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, accounts: reader, contentManager: cm}
 			if err := service.prepareTemplates(); err != nil {
 				t.Fatal(err)
@@ -634,7 +634,7 @@ func TestChangeUsesAccountRepository(t *testing.T) {
 				return nil
 			}}
 			cm := content.NewManager()
-			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
+			cm.AddLayout(content.HTMXType, fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			// No SQL pool: password changes must use the supplied repository.
 			service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, accounts: accounts, contentManager: cm}
 			if err := service.prepareTemplates(); err != nil {
@@ -686,8 +686,8 @@ func TestChangeRendersLoggedOutLayout(t *testing.T) {
 			cm := content.NewManager()
 			cm.BuildLayoutData = func(r *http.Request) any { return user.GetUserFromContext(r.Context()) != nil }
 			layout := fstest.MapFS{"layout.html": {Data: []byte(`signed-in={{.LayoutData}} {{renderPartial .PartialName .}}`)}}
-			cm.AddPageLayout(layout, "layout.html")
-			cm.AddHtmxLayout(layout, "layout.html")
+			cm.AddLayout(content.PageType, layout, "layout.html")
+			cm.AddLayout(content.HTMXType, layout, "layout.html")
 			service := &EmailAuthService{TemplateFS: emailAuthTemplatesFS, accounts: accounts, contentManager: cm}
 			if err := service.prepareTemplates(); err != nil {
 				t.Fatal(err)
@@ -736,7 +736,7 @@ func TestResetUsesAccountRepository(t *testing.T) {
 				return failure
 			}}
 			cm := content.NewManager()
-			cm.AddHtmxLayout(fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
+			cm.AddLayout(content.HTMXType, fstest.MapFS{"partial.html": &fstest.MapFile{Data: []byte(`{{renderPartial .PartialName .}}`)}}, "partial.html")
 			// No SQL pool: reset submission must use the supplied repository.
 			cm.AuthURL = "/login"
 			cm.HandleError = func(w http.ResponseWriter, r *http.Request, message string, err error, status int) {

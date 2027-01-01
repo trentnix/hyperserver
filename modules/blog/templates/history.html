@@ -1,15 +1,15 @@
 {{ define "blog.revisionDelete" }}
-{{ if .IsHtmx }}<dialog data-admin-dialog aria-labelledby="revision-delete-title">{{ end }}
+{{ if .IsFragment }}<dialog data-admin-dialog aria-labelledby="revision-delete-title">{{ end }}
 <section class="confirmation-panel">
   <h1 id="revision-delete-title">Delete revision?</h1>
   <p>This cannot be undone. The current content will not change.</p>
   <p>{{ .Data.Selected.Title }} · {{ .Data.Selected.RecordedAt.Format "Jan 2, 2006 at 3:04:05 PM UTC" }}</p>
-  <form method="post" action="{{ .Data.URL }}/delete/{{ .Data.Selected.ID }}"{{ if .IsHtmx }} hx-post="{{ .Data.URL }}/delete/{{ .Data.Selected.ID }}" hx-target="closest section" hx-swap="innerHTML show:none" hx-sync="#revision-preview:replace"{{ end }} class="form-actions">
+  <form method="post" action="{{ .Data.URL }}/delete/{{ .Data.Selected.ID }}"{{ if .IsFragment }} hx-post="{{ .Data.URL }}/delete/{{ .Data.Selected.ID }}" hx-target="closest section" hx-swap="innerHTML show:none" hx-sync="#revision-preview:replace"{{ end }} class="form-actions">
     <button type="submit" class="button-danger">Delete revision</button>
-    {{ if .IsHtmx }}<button type="button" class="button-secondary" data-close-dialog autofocus>Cancel</button>{{ else }}<a class="button-secondary" href="{{ .Data.URL }}?revision={{ .Data.Selected.ID }}">Cancel</a>{{ end }}
+    {{ if .IsFragment }}<button type="button" class="button-secondary" data-close-dialog autofocus>Cancel</button>{{ else }}<a class="button-secondary" href="{{ .Data.URL }}?revision={{ .Data.Selected.ID }}">Cancel</a>{{ end }}
   </form>
 </section>
-{{ if .IsHtmx }}</dialog>{{ end }}
+{{ if .IsFragment }}</dialog>{{ end }}
 {{ end }}
 
 {{ define "blog.history" }}

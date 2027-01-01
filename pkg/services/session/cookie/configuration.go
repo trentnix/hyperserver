@@ -19,7 +19,7 @@ func ConfiguredProvider(cfg config.Config) session.ConfiguredProvider {
 			if err := validateOptions(options); err != nil {
 				return err
 			}
-			return sessioncookie.ValidateConfig(settings.JwtKey, settings.TokenAge, settings.CookieAge)
+			return sessioncookie.ValidateConfig(settings.JWTKey, settings.TokenAge, settings.CookieAge)
 		},
 		Open: func(ctx context.Context, options map[string]string) (session.SessionStore, error) {
 			if err := ctx.Err(); err != nil {
@@ -29,7 +29,7 @@ func ConfiguredProvider(cfg config.Config) session.ConfiguredProvider {
 				return nil, err
 			}
 			return NewCookieStore(Options{
-				SigningKey:     settings.JwtKey,
+				SigningKey:     settings.JWTKey,
 				TokenLifetime:  settings.TokenAge,
 				CookieLifetime: settings.CookieAge,
 			})

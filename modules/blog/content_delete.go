@@ -88,8 +88,7 @@ func (m *module) deletePage(w http.ResponseWriter, r *http.Request) {
 			data.HasChildren = true
 			data.Error = "This page has subpages. Move or delete its subpages before deleting this page."
 		}
-		hx := htmx.GetRequest(r)
-		if !data.HasChildren || !hx.Enabled || hx.HistoryRestore || hx.FullPage {
+		if !data.HasChildren || !htmx.GetRequest(r).IsFragment() {
 			p, readErr := m.pageStore.GetPageByID(r.Context(), id, true)
 			if readErr != nil {
 				m.storageError(w, r, readErr)
@@ -109,9 +108,8 @@ func (m *module) deletePage(w http.ResponseWriter, r *http.Request) {
 // finishContentDelete updates an existing management list without navigating.
 // The current URL only selects response behavior. It is never a redirect target.
 func (m *module) finishContentDelete(w http.ResponseWriter, r *http.Request, kind, listPath string) {
-	request := htmx.GetRequest(r)
 	current, err := url.Parse(r.Header.Get("HX-Current-URL"))
-	if request.Enabled && !request.HistoryRestore && !request.FullPage && err == nil && current.Path == listPath {
+	if htmx.GetRequest(r).IsFragment() && err == nil && current.Path == listPath {
 		query := strings.TrimSpace(current.Query().Get("q"))
 		if !utf8.ValidString(query) || utf8.RuneCountInString(query) > 240 {
 			util.RedirectToURL(w, r, listPath)

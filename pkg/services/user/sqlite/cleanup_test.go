@@ -85,7 +85,7 @@ func TestTokenCleanupBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 5 {
-		token := &accounts.AuthToken{UserId: u.ID, TokenHash: fmt.Sprint(i), Type: accounts.ResetTokenPurpose,
+		token := &accounts.AuthToken{UserID: u.ID, TokenHash: fmt.Sprint(i), Type: accounts.ResetTokenPurpose,
 			ExpiresAt: time.Now().Add(-time.Hour).In(time.FixedZone("offset", (i-2)*3600))}
 		if i%2 == 0 {
 			token.Type = accounts.VerificationTokenPurpose
@@ -94,7 +94,7 @@ func TestTokenCleanupBatches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	live := &accounts.AuthToken{UserId: u.ID, TokenHash: "live", Type: accounts.VerificationTokenPurpose, ExpiresAt: time.Now().Add(time.Hour)}
+	live := &accounts.AuthToken{UserID: u.ID, TokenHash: "live", Type: accounts.VerificationTokenPurpose, ExpiresAt: time.Now().Add(time.Hour)}
 	if err := NewAccountRepository(db).InsertToken(t.Context(), live.Metadata()); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestTokenCleanupDuringRedemption(t *testing.T) {
 			if err := NewAccountRepository(db).InsertToken(t.Context(), token.Metadata()); err != nil {
 				t.Fatal(err)
 			}
-			expired := &accounts.AuthToken{UserId: u.ID, TokenHash: "expired", ExpiresAt: time.Now().Add(-time.Hour), Type: purpose}
+			expired := &accounts.AuthToken{UserID: u.ID, TokenHash: "expired", ExpiresAt: time.Now().Add(-time.Hour), Type: purpose}
 			if err := NewAccountRepository(db).InsertToken(t.Context(), expired.Metadata()); err != nil {
 				t.Fatal(err)
 			}
