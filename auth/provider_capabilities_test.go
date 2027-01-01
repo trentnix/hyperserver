@@ -83,21 +83,19 @@ func TestUnsupportedProviderWorkflows(t *testing.T) {
 				method, path string
 				handler      http.HandlerFunc
 			}{
-				{http.MethodGet, "/auth/login/", manager.GetLoginService},
-				{http.MethodPost, "/auth/login/", manager.Login},
-				{http.MethodGet, "/auth/register/", manager.GetRegisterService},
-				{http.MethodPost, "/auth/register/", manager.Register},
-				{http.MethodGet, "/auth/reset/request/", manager.GetResetRequest},
-				{http.MethodPost, "/auth/reset/request/", manager.ResetRequest},
-				{http.MethodGet, "/auth/reset/", manager.GetReset},
-				{http.MethodPost, "/auth/reset/", manager.Reset},
-				{http.MethodGet, "/auth/change/", manager.GetChange},
-				{http.MethodPost, "/auth/change/", manager.Change},
+				{http.MethodPost, "/login", manager.Login},
+				{http.MethodPost, "/register", manager.Register},
+				{http.MethodGet, "/auth/reset/request/" + name, manager.GetResetRequest},
+				{http.MethodPost, "/auth/reset/request/" + name, manager.ResetRequest},
+				{http.MethodGet, "/auth/reset/" + name, manager.GetReset},
+				{http.MethodPost, "/auth/reset/" + name, manager.Reset},
+				{http.MethodGet, "/auth/change/" + name, manager.GetChange},
+				{http.MethodPost, "/auth/change/" + name, manager.Change},
 			} {
-				if name == "login-only" && route.path == "/auth/login/" {
+				if name == "login-only" && route.path == "/login" {
 					continue
 				}
-				r := httptest.NewRequest(route.method, route.path+name+"?token=unused", strings.NewReader("provider="+name))
+				r := httptest.NewRequest(route.method, route.path+"?token=unused", strings.NewReader("provider="+name))
 				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				r.SetPathValue("authType", name)
 				if htmx {

@@ -72,14 +72,11 @@ func TestHTTPLoginOnlyProvider(t *testing.T) {
 				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Test login") {
 					t.Fatalf("login selection = %d %s", w.Code, w.Body.String())
 				}
-				w = h.request(http.MethodGet, "/auth/login/login-only", nil, htmx)
-				assertRedirectResponse(t, w, "/login", htmx)
 				w = h.request(http.MethodGet, "/register", nil, htmx)
 				if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Registration is not available.") {
 					t.Fatalf("registration selection = %d %s", w.Code, w.Body.String())
 				}
 				for _, path := range []string{
-					"/auth/register/login-only",
 					"/auth/reset/request/login-only",
 					"/auth/reset/login-only?token=unused",
 				} {
@@ -102,9 +99,6 @@ func TestHTTPLoginOnlyProvider(t *testing.T) {
 				w = h.request(http.MethodPost, "/login", url.Values{"provider": {"login-only"}, "credential": {"test-only-credential"}}, htmx)
 				assertRedirectResponse(t, w, "/", htmx)
 				h.authenticationCookie(t) // The harness only saves cookies from committed response headers.
-				for _, alias := range []string{"/auth/login", "/auth/login/login-only"} {
-					assertRedirectResponse(t, h.request(http.MethodGet, alias, nil, htmx), "/login", htmx)
-				}
 				h.assertRowCount(t, "session", 1)
 				w = h.request(http.MethodGet, "/", nil, htmx)
 				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), account.Email) {

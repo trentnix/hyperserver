@@ -272,9 +272,6 @@ func TestCustomAuthenticationProvidersAndApplicationsAreIndependent(t *testing.T
 		if w := request(http.MethodGet, "/login", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "custom") || !providers[i].initialized {
 			t.Fatal("custom provider was not connected", w.Code, w.Body)
 		}
-		if w := request(http.MethodGet, "/auth/login/email", nil); w.Code != http.StatusNotFound {
-			t.Fatal("custom catalog fell back to email", w.Code, w.Body)
-		}
 	}
 	if err := apps[1].Shutdown(); err != nil {
 		t.Fatal(err)

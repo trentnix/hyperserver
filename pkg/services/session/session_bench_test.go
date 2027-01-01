@@ -26,7 +26,7 @@ func BenchmarkSession(b *testing.B) {
 				}
 				return sqlite.NewSQLiteStore(ctx, sqlite.Options{
 					Connection: filepath.Join(b.TempDir(), "sessions.db"), Table: "session",
-					SigningKey: key, TokenLifetime: time.Hour, CookieLifetime: time.Hour,
+					TokenLifetime: time.Hour, CookieLifetime: time.Hour,
 				})
 			}
 			manager, err := session.NewSessionManager(b.Context(), map[string]string{"default": provider}, map[string]session.StoreFactory{provider: factory})

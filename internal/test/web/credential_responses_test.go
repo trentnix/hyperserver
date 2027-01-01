@@ -121,7 +121,7 @@ func TestHTTPAuthCachePolicy(t *testing.T) {
 		for _, htmx := range []bool{false, true} {
 			for _, path := range []string{
 				"/login", "/register", "/auth/reset/request/email",
-				"/auth/login/missing", "/auth/reset/email?token=invalid", "/auth/verify?token=invalid",
+				"/login?provider=missing", "/auth/reset/email?token=invalid", "/auth/verify?token=invalid",
 				"/auth/change/email", "/auth/request/verify",
 			} {
 				assertNoStore(t, h.request(http.MethodGet, path, nil, htmx))
@@ -151,15 +151,13 @@ func TestHTTPAuthCachePolicy(t *testing.T) {
 
 func TestHTTPDisabledRegistrationNoStore(t *testing.T) {
 	runSiteScenario(t, func(h *httpHarness) {
-		for _, path := range []string{"/register", "/auth/register", "/auth/register/email"} {
-			for _, method := range []string{http.MethodGet, http.MethodPost} {
-				for _, htmx := range []bool{false, true} {
-					w := h.request(method, path, registrationForm(), htmx)
-					if w.Code != http.StatusForbidden {
-						t.Fatalf("disabled registration: status %d", w.Code)
-					}
-					assertNoStore(t, w)
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			for _, htmx := range []bool{false, true} {
+				w := h.request(method, "/register", registrationForm(), htmx)
+				if w.Code != http.StatusForbidden {
+					t.Fatalf("disabled registration: status %d", w.Code)
 				}
+				assertNoStore(t, w)
 			}
 		}
 	}, func(cfg *config.Config) { cfg.Auth.RegistrationEnabled = false })

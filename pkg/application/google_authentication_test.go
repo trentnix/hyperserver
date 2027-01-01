@@ -56,7 +56,7 @@ func TestConfiguredLoginChoices(t *testing.T) {
 					}
 				}
 				if mode == "email" {
-					for _, path := range []string{"/auth/login/google", "/auth/callback/google", "/auth/link/google", "/auth/google/icon.png"} {
+					for _, path := range []string{"/auth/callback/google", "/auth/link/google", "/auth/google/icon.png"} {
 						if w := request("GET", path, nil); w.Code != 404 {
 							t.Fatalf("disabled Google route %s returned %d", path, w.Code)
 						}

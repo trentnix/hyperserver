@@ -90,7 +90,7 @@ func identityTestSessionManager(t *testing.T, store string) *session.SessionMana
 		"sqliteStore": func(ctx context.Context) (session.SessionStore, error) {
 			return sqlite.NewSQLiteStore(ctx, sqlite.Options{
 				Connection: filepath.Join(t.TempDir(), "sessions.db"), Table: "session",
-				SigningKey: "account-reader-test-key000000000", TokenLifetime: time.Hour, CookieLifetime: time.Hour,
+				TokenLifetime: time.Hour, CookieLifetime: time.Hour,
 			})
 		},
 	})

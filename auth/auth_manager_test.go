@@ -118,18 +118,18 @@ func TestVerificationFailureWithoutRequestLogger(t *testing.T) {
 	}
 }
 
-func TestAuthDoesNotRegisterRootPages(t *testing.T) {
-	mux := http.NewServeMux()
-	manager := &AuthManager{Enabled: true}
-	if err := manager.Routes(routing.NewRoutes(mux)); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"/login", "/register"} {
-		for _, method := range []string{"GET", "POST"} {
-			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
-			if w.Code != http.StatusNotFound {
-				t.Fatalf("auth registered %s %s: status %d", method, path, w.Code)
+func TestAuthLeavesLoginAndRegistrationToSite(t *testing.T) {
+	for _, registrationEnabled := range []bool{false, true} {
+		mux := http.NewServeMux()
+		manager := &AuthManager{Enabled: true, registrationEnabled: registrationEnabled}
+		if err := manager.Routes(routing.NewRoutes(mux)); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/login", "/register", "/auth/login", "/auth/register", "/auth/login/email", "/auth/register/email"} {
+			for _, method := range []string{http.MethodGet, http.MethodPost} {
+				if _, pattern := mux.Handler(httptest.NewRequest(method, path, nil)); pattern != "" {
+					t.Errorf("registrationEnabled=%t: auth registered %q", registrationEnabled, pattern)
+				}
 			}
 		}
 	}
@@ -148,11 +148,7 @@ func TestAuthRouteMethods(t *testing.T) {
 		path, pattern string
 		get, post     bool
 	}{
-		{"/auth/login", "/auth/login", true, false},
-		{"/auth/login/email", "/auth/login/{authType}", true, false},
 		{"/auth/logout", "/auth/logout", false, true},
-		{"/auth/register", "/auth/register", true, false},
-		{"/auth/register/email", "/auth/register/{authType}", true, false},
 		{"/auth/verify", "/auth/verify", true, true},
 		{"/auth/request/verify", "/auth/request/verify", true, true},
 		{"/auth/reset/request/email", "/auth/reset/request/{authType}", true, true},
@@ -187,7 +183,7 @@ func TestAuthRouteMethods(t *testing.T) {
 
 func TestDisabledRegistrationHandlers(t *testing.T) {
 	manager := &AuthManager{Enabled: true}
-	for _, handler := range []http.HandlerFunc{manager.GetRegister, manager.GetRegisterService, manager.Register} {
+	for _, handler := range []http.HandlerFunc{manager.GetRegister, manager.Register} {
 		w := httptest.NewRecorder()
 		handler(w, httptest.NewRequest(http.MethodPost, "/register", nil))
 		if w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != "Registration is not available." {

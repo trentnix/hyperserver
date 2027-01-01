@@ -18,7 +18,7 @@ The root [template](../config-template.yaml) configures the included blog.
 
 ## Signing keys
 
-SQLite sessions and account tokens use opaque random tokens and need no signing keys. The legacy `auth.jwtKey` setting is ignored.
+SQLite sessions and account tokens use opaque random tokens and need no signing keys.
 
 Cookie-backed sessions require `http.session.jwtKey`. Generate it with `openssl rand -hex 32`. The output is used as bytes, without hex decoding. The cookie provider rejects keys shorter than 32 bytes and known placeholders. Cookies are signed, not encrypted.
 

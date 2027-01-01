@@ -11,7 +11,6 @@ import (
 const (
 	authRegisterSelectionTemplate = "templates/html/pages/register-selection.html"
 	authRegisterSelectionPartial  = "auth.page.register.selection"
-	registrationEndpoint          = "/register"
 )
 
 // GetRegister composes configured registration methods on one shared page.
@@ -69,23 +68,6 @@ func (a *AuthManager) renderRegistration(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	a.renderAuthPage(w, r, page, authRegisterSelectionTemplate, authRegisterSelectionPartial)
-}
-
-// GetRegisterService redirects supported legacy provider pages to /register.
-func (a *AuthManager) GetRegisterService(w http.ResponseWriter, r *http.Request) {
-	if !a.registrationEnabled {
-		RegistrationUnavailable(w, r)
-		return
-	}
-	if _, ok := a.getAuthService(r.PathValue("authType")).(RegistrationHandler); !ok {
-		http.NotFound(w, r)
-		return
-	}
-	a.redirectRegistration(w, r)
-}
-
-func (a *AuthManager) redirectRegistration(w http.ResponseWriter, r *http.Request) {
-	util.RedirectToURL(w, r, registrationEndpoint)
 }
 
 // Register dispatches a bounded submission. Providers own account creation and

@@ -106,7 +106,6 @@ func configFields(c *Config) map[string]any {
 		"auth.rateLimit.maxClients":         &c.Auth.RateLimit.MaxClients,
 		"auth.enabled":                      &c.Auth.Enabled,
 		"auth.registrationEnabled":          &c.Auth.RegistrationEnabled,
-		"auth.jwtKey":                       &c.Auth.JwtKey,
 		"auth.verificationEndpoint":         &c.Auth.VerificationEndpoint,
 		"auth.verificationTokenExpiration":  &c.Auth.VerificationTokenExpiration,
 		"auth.resetTokenExpiration":         &c.Auth.ResetTokenExpiration,

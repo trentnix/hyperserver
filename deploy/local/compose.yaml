@@ -48,7 +48,6 @@ services:
         COMMIT: ${COMMIT:?Run init.sh}
     network_mode: service:edge
     depends_on: [mail]
-    env_file: ./state/app.env
     environment:
       GOMEMLIMIT: 192MiB
       GOMAXPROCS: "2"
@@ -72,7 +71,6 @@ services:
       dockerfile: deploy/local/Dockerfile
       target: maintenance
     network_mode: none
-    env_file: ./state/app.env
     volumes:
       - ./config.yaml:/app/config.yaml:ro
       - ./blog.yaml:/data/modules/blog/config.yaml:ro

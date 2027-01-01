@@ -40,11 +40,7 @@ func blogConfig(t *testing.T) config.Config {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		contents := strings.NewReplacer(
-			"REPLACE_WITH_RANDOM_SESSION_KEY", strings.Repeat("s", 64),
-			"REPLACE_WITH_DIFFERENT_RANDOM_AUTH_KEY", strings.Repeat("a", 64),
-		).Replace(string(data))
-		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

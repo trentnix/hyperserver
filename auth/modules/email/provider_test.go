@@ -54,7 +54,7 @@ func TestProviderSetupLeavesServiceOwnershipWithApplication(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, err := server.NewApplicationServer(config.Config{Auth: config.AuthConfig{
 				Enabled: true, RegistrationEnabled: true, RegisterRequiresVerification: true,
-				JwtKey: "test-key000000000000000000000000", VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour,
+				VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour,
 				Services: map[string]map[string]string{"email": {"enabled": "true"}},
 			}})
 			if err != nil {
@@ -212,7 +212,7 @@ func TestProviderMailRequirements(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			app, err := server.NewApplicationServer(config.Config{Auth: config.AuthConfig{
 				Enabled: true, RegistrationEnabled: true, RegisterRequiresVerification: test.required,
-				JwtKey: "test-key000000000000000000000000", VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour,
+				VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour,
 				Services: map[string]map[string]string{"email": {"enabled": "true"}},
 			}})
 			if err != nil {

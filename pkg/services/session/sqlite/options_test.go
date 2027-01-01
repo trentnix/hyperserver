@@ -33,7 +33,6 @@ func TestConstructorValidatesOptions(t *testing.T) {
 			options := Options{
 				Connection:     path,
 				Table:          "sessions",
-				SigningKey:     strings.Repeat("s", 32),
 				TokenLifetime:  time.Hour,
 				CookieLifetime: time.Hour,
 			}
@@ -44,9 +43,6 @@ func TestConstructorValidatesOptions(t *testing.T) {
 			}
 			if store != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("constructor = %v, %v, want nil and %q", store, err, tc.want)
-			}
-			if options.SigningKey != "" && strings.Contains(err.Error(), options.SigningKey) {
-				t.Fatal("error disclosed signing key")
 			}
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Fatalf("invalid options created storage: %v", err)
@@ -59,7 +55,6 @@ func TestConstructorCopiesOptions(t *testing.T) {
 	options := Options{
 		Connection:     ":memory:",
 		Table:          "sessions",
-		SigningKey:     strings.Repeat("s", 32),
 		TokenLifetime:  time.Second,
 		CookieLifetime: time.Second,
 	}
@@ -68,7 +63,6 @@ func TestConstructorCopiesOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	options.SigningKey = "changed"
 	options.TokenLifetime = time.Hour
 	options.CookieLifetime = time.Hour
 	if store.TokenLifetime != time.Second || store.CookieLifetime != time.Second {

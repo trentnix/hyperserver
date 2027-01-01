@@ -50,6 +50,8 @@ func TestFileAndEnvironmentConfiguration(t *testing.T) {
 		{name: "malformed file lifetime", yaml: "http:\n  session:\n    tokenAge: tomorrow\n", wantErr: "tokenage"},
 		{name: "malformed environment lifetime", yaml: "{}", env: map[string]string{"HYPERSERVER_AUTH_RESETTOKENEXPIRATION": "tomorrow"}, wantErr: "resettokenexpiration"},
 		{name: "duration overflow", yaml: "http:\n  session:\n    tokenAge: 999999999999999999999h\n", wantErr: "tokenage"},
+		{name: "unknown auth key in file", yaml: "auth:\n  jwtKey: unused\n", wantErr: "auth.jwtkey"},
+		{name: "unknown auth key in environment", yaml: "{}", env: map[string]string{"HYPERSERVER_AUTH_JWTKEY": "unused"}, wantErr: "auth.jwtkey"},
 		{name: "invalid auth enabled", yaml: "auth:\n  enabled: perhaps\n", wantErr: "enabled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -333,33 +335,6 @@ func TestSigningKeys(t *testing.T) {
 	}
 }
 
-func TestLegacyAuthSigningKeyIsIgnored(t *testing.T) {
-	shortKey, validKey := strings.Repeat("s", 31), strings.Repeat("v", 32)
-	for _, tc := range []struct {
-		name, fileKey, environmentKey string
-		wantError                     bool
-	}{
-		{"short file key", shortKey, "", false},
-		{"short environment override", validKey, shortKey, false},
-		{"valid file key", validKey, "", false},
-		{"valid environment override", shortKey, validKey, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cleanConfigEnvironment(t)
-			if tc.environmentKey != "" {
-				t.Setenv("HYPERSERVER_AUTH_JWTKEY", tc.environmentKey)
-			}
-			_, err := loadTestConfig(t, "auth:\n  enabled: true\n  jwtKey: "+tc.fileKey+"\n  verificationTokenExpiration: 1h\n  resetTokenExpiration: 1h\n")
-			if (err != nil) != tc.wantError {
-				t.Fatalf("load error = %v, want error = %v", err, tc.wantError)
-			}
-			if err != nil && (!strings.Contains(err.Error(), "auth.jwtKey must be at least 32 bytes") || strings.Contains(err.Error(), shortKey)) {
-				t.Fatal("key validation error must identify the setting without disclosing the key")
-			}
-		})
-	}
-}
-
 func TestValidateLifetimeBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -419,7 +394,7 @@ func TestSharedConfigValidation(t *testing.T) {
 		{"negative reset response time", func(c *Config) { c.Auth.ResetMinimumResponseTime = -time.Nanosecond }, "auth.resetMinimumResponseTime"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := Config{Auth: AuthConfig{Enabled: true, JwtKey: strings.Repeat("x", 32), VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour}}
+			c := Config{Auth: AuthConfig{Enabled: true, VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour}}
 			tc.change(&c)
 			if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %s", err, tc.want)

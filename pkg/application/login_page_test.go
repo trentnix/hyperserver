@@ -37,15 +37,6 @@ func TestSharedLoginPage(t *testing.T) {
 			if hx {
 				status, header = http.StatusOK, "HX-Redirect"
 			}
-			for _, path := range []string{"/auth/login", "/auth/login/email", "/auth/login/google"} {
-				w := request("GET", path, nil)
-				if w.Code != status || w.Header().Get(header) != "/login" || strings.Contains(w.Body.String(), "<form") || w.Header().Get("Cache-Control") != "no-store" {
-					t.Fatalf("legacy login %s: %d %v %s", path, w.Code, w.Header(), w.Body)
-				}
-				if w := request("POST", path, url.Values{"provider": {"email"}}); w.Code != http.StatusMethodNotAllowed {
-					t.Fatalf("legacy POST %s returned %d", path, w.Code)
-				}
-			}
 			const email = `invalid"><script>alert(1)</script>`
 			const secret = "Do-not-redisplay-this-password"
 			w := request("POST", "/login", url.Values{"provider": {"email"}, "email": {email}, "password": {secret}})

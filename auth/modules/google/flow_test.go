@@ -68,7 +68,7 @@ func newHarnessWithAccounts(t *testing.T, wrap func(user.AccountRepository) user
 	}
 	sessions, err := session.NewSessionManager(t.Context(), map[string]string{"default": "sqlite"}, map[string]session.StoreFactory{
 		"sqlite": func(ctx context.Context) (session.SessionStore, error) {
-			return sessionsqlite.NewSQLiteStore(ctx, sessionsqlite.Options{Connection: filepath.Join(t.TempDir(), "sessions.db") + "?_busy_timeout=5000", Table: "sessions", SigningKey: strings.Repeat("s", 64), TokenLifetime: time.Hour, CookieLifetime: time.Hour})
+			return sessionsqlite.NewSQLiteStore(ctx, sessionsqlite.Options{Connection: filepath.Join(t.TempDir(), "sessions.db") + "?_busy_timeout=5000", Table: "sessions", TokenLifetime: time.Hour, CookieLifetime: time.Hour})
 		},
 	})
 	if err != nil {
@@ -77,7 +77,7 @@ func newHarnessWithAccounts(t *testing.T, wrap func(user.AccountRepository) user
 	t.Cleanup(func() { sessions.Close() })
 	cfg := config.Config{HTTP: config.HTTPConfig{PublicOrigin: "http://localhost"}, Auth: config.AuthConfig{
 		Enabled: true, RegistrationEnabled: true, RegisterRequiresVerification: true,
-		JwtKey: strings.Repeat("a", 64), ResetTokenExpiration: time.Hour, VerificationTokenExpiration: time.Hour,
+		ResetTokenExpiration: time.Hour, VerificationTokenExpiration: time.Hour,
 		Services: map[string]map[string]string{"google": {"enabled": "true", "clientID": "test-client", "clientSecret": "test-secret"}},
 	}}
 	app, err := server.NewApplicationServer(cfg)

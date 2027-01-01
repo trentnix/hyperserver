@@ -51,7 +51,7 @@ func newSiteHTTPHarness(t testing.TB, catalogFactory func(*httpHarness) ([]handl
 		HTTP:     config.HTTPConfig{ListenHost: "127.0.0.1", Port: 8080},
 		Database: config.DatabaseConfig{Driver: "sqlite3", Connection: filepath.Join(t.TempDir(), "application.db")},
 		Auth: config.AuthConfig{
-			Enabled: true, JwtKey: "http-test-only-auth-signing-key0",
+			Enabled:             true,
 			RegistrationEnabled: true, RegisterRequiresVerification: true,
 			VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour,
 			Services: map[string]map[string]string{"email": {"enabled": "true"}},

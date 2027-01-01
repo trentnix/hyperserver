@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,7 +18,6 @@ func sqliteStoreOptions(path, table string) Options {
 	return Options{
 		Connection:     path,
 		Table:          table,
-		SigningKey:     strings.Repeat("s", 32),
 		TokenLifetime:  time.Hour,
 		CookieLifetime: time.Hour,
 	}

@@ -69,15 +69,13 @@ func TestHTTPRegistrationDisabled(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, htmx := range []bool{false, true} {
-			for _, path := range []string{"/register", "/auth/register", "/auth/register/email"} {
-				for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost} {
-					w := h.request(method, path, registrationForm(), htmx)
-					if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), `id="register-form"`) {
-						t.Errorf("disabled registration %s %s: status %d", method, path, w.Code)
-					}
-					if method != http.MethodHead && strings.TrimSpace(w.Body.String()) != "Registration is not available." {
-						t.Errorf("disabled registration %s %s did not explain the restriction", method, path)
-					}
+			for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost} {
+				w := h.request(method, "/register", registrationForm(), htmx)
+				if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), `id="register-form"`) {
+					t.Errorf("disabled registration %s: status %d", method, w.Code)
+				}
+				if method != http.MethodHead && strings.TrimSpace(w.Body.String()) != "Registration is not available." {
+					t.Errorf("disabled registration %s did not explain the restriction", method)
 				}
 			}
 			for _, path := range []string{"/", "/login"} {
@@ -99,11 +97,9 @@ func TestHTTPRegistrationDisabled(t *testing.T) {
 			t.Fatal("disabling registration broke login")
 		}
 		for _, htmx := range []bool{false, true} {
-			for _, path := range []string{"/register", "/auth/register", "/auth/register/email"} {
-				w := h.request(http.MethodPost, path, registrationForm(), htmx)
-				if w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != "Registration is not available." {
-					t.Errorf("authenticated request to %s did not explain disabled registration", path)
-				}
+			w := h.request(http.MethodPost, "/register", registrationForm(), htmx)
+			if w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != "Registration is not available." {
+				t.Errorf("authenticated request did not explain disabled registration")
 			}
 		}
 		h.assertRowCount(t, "user", 1)

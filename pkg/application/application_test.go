@@ -53,7 +53,6 @@ func storageConfig(t *testing.T) config.Config {
 	t.Helper()
 	cfg := config.Config{App: config.AppConfig{WorkingDirectory: t.TempDir()}}
 	cfg.Auth.Enabled = true
-	cfg.Auth.JwtKey = strings.Repeat("a", 64)
 	cfg.Auth.VerificationTokenExpiration = time.Hour
 	cfg.Auth.ResetTokenExpiration = time.Hour
 	cfg.Auth.AccountStorage.Provider = "custom"

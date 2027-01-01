@@ -88,7 +88,6 @@ func TestPasswordOperations(t *testing.T) {
 				}
 				account := &user.User{ID: "account", Email: "person@example.invalid", Password: hash, SessionVersion: 1}
 				before := *account
-				key := "operation-test-key"
 				token, err := user.NewAuthResetToken(account, time.Hour)
 				if err != nil {
 					t.Fatal(err)
@@ -128,7 +127,7 @@ func TestPasswordOperations(t *testing.T) {
 						return write(got, u, encoded)
 					},
 				}
-				service := &EmailAuthService{accounts: accounts, config: &config.Config{Auth: config.AuthConfig{JwtKey: key}}}
+				service := &EmailAuthService{accounts: accounts, config: &config.Config{}}
 				u := account
 				if scenario == "missing account" {
 					u = nil
@@ -246,7 +245,7 @@ func TestAccountDeliveryOperations(t *testing.T) {
 				}
 				email := template.Must(template.New("email").Parse("{{.URL}}"))
 				service := &EmailAuthService{accounts: accounts, mailClient: client, verificationEmail: email, resetEmail: email,
-					config: &config.Config{Auth: config.AuthConfig{JwtKey: "test-key", VerificationTokenExpiration: time.Hour}}}
+					config: &config.Config{Auth: config.AuthConfig{VerificationTokenExpiration: time.Hour}}}
 				link := url.URL{Scheme: "https", Host: "example.invalid", Path: emailResetPath}
 				if operation == "registration" {
 					err = service.sendRegistrationVerification(ctx, "submitted@example.invalid", link)

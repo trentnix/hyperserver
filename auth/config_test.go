@@ -33,7 +33,7 @@ func TestValidateAuthConfig(t *testing.T) {
 		{"disabled auth", func(c *config.Config) { *c = config.Config{} }, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := &config.Config{Auth: config.AuthConfig{Enabled: true, JwtKey: strings.Repeat("a", 32), VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour, Services: map[string]map[string]string{"custom": {"enabled": "true"}}}}
+			c := &config.Config{Auth: config.AuthConfig{Enabled: true, VerificationTokenExpiration: time.Hour, ResetTokenExpiration: time.Hour, Services: map[string]map[string]string{"custom": {"enabled": "true"}}}}
 			c.HTTP.Session.Types = map[string]string{"default": "cookieStore", "auth-user-session": "sqliteStore"}
 			tc.change(c)
 			err := ValidateConfig(c, descriptors)
@@ -57,7 +57,6 @@ func TestValidateAuthConfigRejectsDuplicateRegistrations(t *testing.T) {
 			}
 			c := &config.Config{Auth: config.AuthConfig{
 				Enabled:                     true,
-				JwtKey:                      strings.Repeat("a", 32),
 				VerificationTokenExpiration: time.Hour,
 				ResetTokenExpiration:        time.Hour,
 				Services:                    map[string]map[string]string{"custom": {"enabled": "true"}},

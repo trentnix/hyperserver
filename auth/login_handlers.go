@@ -18,7 +18,6 @@ import (
 const (
 	authLoginSelectionTemplate = "templates/html/pages/login-selection.html"
 	authLoginSelectionPartial  = "auth.page.login.selection"
-	authEndpoint               = "/login"
 )
 
 // GetLogin renders one shared page using the available providers.
@@ -77,19 +76,6 @@ func (a *AuthManager) renderLogin(w http.ResponseWriter, r *http.Request, choice
 		}
 	}
 	a.renderAuthPage(w, r, page, authLoginSelectionTemplate, authLoginSelectionPartial)
-}
-
-// GetLoginService redirects supported legacy provider pages to the shared page.
-func (a *AuthManager) GetLoginService(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.getAuthService(r.PathValue("authType")).(LoginHandler); !ok {
-		http.NotFound(w, r)
-		return
-	}
-	a.redirectLogin(w, r)
-}
-
-func (a *AuthManager) redirectLogin(w http.ResponseWriter, r *http.Request) {
-	util.RedirectToURL(w, r, authEndpoint)
 }
 
 // Login dispatches a bounded form submission. Provider availability affects

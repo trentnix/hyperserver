@@ -138,17 +138,14 @@ func TestLoginChoicesErrors(t *testing.T) {
 				for _, route := range []struct {
 					method  string
 					handler http.HandlerFunc
-					direct  bool
 				}{
-					{"GET", manager.GetLogin, false},
-					{"GET", manager.GetLoginService, true},
-					{"POST", manager.Login, true},
+					{"GET", manager.GetLogin},
+					{"POST", manager.Login},
 				} {
 					provider.calls = 0
 					r := httptest.NewRequest(route.method, "/login", strings.NewReader("provider=test"))
 					r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 					r = session.AddSessionManagerToRequestContext(r, sessions)
-					r.SetPathValue("authType", "test")
 					if hx {
 						r.Header.Set("HX-Request", "true")
 					}
@@ -157,11 +154,6 @@ func TestLoginChoicesErrors(t *testing.T) {
 					status, calls := http.StatusServiceUnavailable, 0
 					if route.method == "POST" {
 						status, calls = http.StatusNoContent, 1
-					} else if route.direct {
-						status = http.StatusSeeOther
-						if hx {
-							status = http.StatusOK
-						}
 					} else if kind == "provider lookup" {
 						status = http.StatusOK
 					}

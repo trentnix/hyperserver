@@ -131,9 +131,6 @@ func (a *AuthManager) Routes(mux *routing.Routes) error {
 			return err
 		}
 
-		// login / logout
-		mux.Handle("GET /auth/login", noStore(http.HandlerFunc(a.redirectLogin)))
-		mux.Handle("GET /auth/login/{authType}", noStore(http.HandlerFunc(a.GetLoginService)))
 		for _, provider := range a.Services.Services() {
 			if _, ok := provider.(LoginCallbackHandler); ok {
 				mutations.Handle("GET /auth/callback/{authType}", noStore(http.HandlerFunc(a.Callback)))
@@ -141,15 +138,6 @@ func (a *AuthManager) Routes(mux *routing.Routes) error {
 			}
 		}
 		mux.WithoutRateLimit().Handle("POST /auth/logout", noStore(http.HandlerFunc(a.Logout)))
-
-		// register
-		if a.registrationEnabled {
-			mux.Handle("GET /auth/register", noStore(http.HandlerFunc(a.redirectRegistration)))
-			mux.Handle("GET /auth/register/{authType}", noStore(http.HandlerFunc(a.GetRegisterService)))
-		} else {
-			mux.Handle("/auth/register", noStore(http.HandlerFunc(RegistrationUnavailable)))
-			mux.Handle("/auth/register/{authType}", noStore(http.HandlerFunc(RegistrationUnavailable)))
-		}
 
 		// validate a registered user
 		if _, ok := a.accounts.(user.VerificationRepository); ok {

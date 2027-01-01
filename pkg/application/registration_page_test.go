@@ -34,15 +34,6 @@ func TestSharedRegistrationPage(t *testing.T) {
 		if hx {
 			status, header = http.StatusOK, "HX-Redirect"
 		}
-		for _, path := range []string{"/auth/register", "/auth/register/email", "/auth/register/google"} {
-			w := request("GET", path, nil)
-			if w.Code != status || w.Header().Get(header) != "/register" || strings.Contains(w.Body.String(), "<form") || w.Header().Get("Cache-Control") != "no-store" {
-				t.Fatalf("legacy registration %s: %d %v %s", path, w.Code, w.Header(), w.Body)
-			}
-			if w := request("POST", path, url.Values{"provider": {"email"}}); w.Code != http.StatusMethodNotAllowed {
-				t.Fatalf("legacy POST %s returned %d", path, w.Code)
-			}
-		}
 		for _, method := range []string{"GET", "POST"} {
 			const address = `invalid"><script>alert(1)</script>`
 			const secret = "Do-not-redisplay-this-password"

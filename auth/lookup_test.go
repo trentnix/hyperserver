@@ -301,7 +301,6 @@ func TestResetLookupUsesAccountRepository(t *testing.T) {
 		for _, scenario := range []string{"success", "token failure", "account failure", "canceled"} {
 			t.Run(method+"/"+scenario, func(t *testing.T) {
 				account := &user.User{ID: "account", Email: "person@example.invalid"}
-				_ = "test-signing-key"
 				token, err := user.NewAuthResetToken(account, time.Hour)
 				if err != nil {
 					t.Fatal(err)

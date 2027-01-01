@@ -40,7 +40,7 @@ Stop the stack with `docker --context default compose -p hyperserver-rehearsal -
 
 The containers run as the invoking user's numeric UID/GID with a read-only root filesystem and dropped capabilities. Compose bounds memory, CPU, processes, temporary storage, and logs. SQLite data and backups use host storage without a quota. Remove obsolete rehearsal backups yourself.
 
-`init.sh` creates `state/app.env` and TLS files with private permissions and preserves existing files. The rehearsal's SQLite sessions and account tokens do not use the legacy signing keys in `app.env`. Docker administrators can inspect container environment values. Do not put real secrets in build arguments or source control.
+`init.sh` creates TLS files with private permissions and preserves existing certificates and keys. Docker administrators can inspect container environment values. Do not put real secrets in build arguments or source control.
 
 Rerun `init.sh` before building to refresh the image's revision label. A dirty checkout adds `-dirty`. Pinning Go and the base images does not make builds byte-identical because OS packages can change. Record the image digest when testing or deploying.
 
@@ -77,7 +77,7 @@ docker --context default compose -p hyperserver-rehearsal -f deploy/local/compos
 docker --context default compose -p hyperserver-rehearsal -f deploy/local/compose.yaml up -d --wait app
 ```
 
-The rehearsal script creates directory backups, not the [blog maintenance ZIP](blog/backup.md). Each backup contains both SQLite snapshots, an uploads archive, and `state/app.env`. Treat them as private. The script refuses to overwrite a backup. It stops the app and leaves it stopped, including after failure.
+The rehearsal script creates directory backups, not the [blog maintenance ZIP](blog/backup.md). Each backup contains both SQLite snapshots and an uploads archive. Treat them as private. The script refuses to overwrite a backup. It stops the app and leaves it stopped, including after failure.
 
 The script holds `state/maintenance.lock` to prevent overlapping script runs. After stopping the app, it also acquires `state/data/.blog-maintenance.lock`, the same file the container sees at `/data/.blog-maintenance.lock`. It holds both locks through backup or restore. A cooperating blog restart or offline command cannot access storage during that operation.
 
@@ -90,7 +90,7 @@ bash deploy/local/storage.sh restore before-upgrade
 docker --context default compose -p hyperserver-rehearsal -f deploy/local/compose.yaml up -d --wait app
 ```
 
-Restore checks database integrity and foreign keys, then extracts and validates the uploads archive before replacing either stopped database. It restores `state/app.env` with the snapshots. Restore works even when the uploads directory is missing. Existing uploads remain in a `state/data/restore-*/previous-uploads` directory for recovery. Remove staging directories manually after verification.
+Restore checks database integrity and foreign keys, then extracts and validates the uploads archive before replacing either stopped database. Restore works even when the uploads directory is missing. Existing uploads remain in a `state/data/restore-*/previous-uploads` directory for recovery. Remove staging directories manually after verification.
 
 Restore loses writes made after the backup. Off-host encrypted backup storage and retention remain deployment-specific decisions.
 

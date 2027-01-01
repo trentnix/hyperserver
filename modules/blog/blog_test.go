@@ -174,22 +174,6 @@ func TestReturningUserCookie(t *testing.T) {
 	}
 }
 
-// TestLoginRedirect checks the old login route for ordinary and HTMX navigation.
-func TestLoginRedirect(t *testing.T) {
-	h := newHarness(t)
-	for _, hx := range []bool{false, true} {
-		w := h.request(http.MethodGet, "/auth/login", nil, hx)
-		status, header := http.StatusSeeOther, "Location"
-		if hx {
-			status, header = http.StatusOK, "HX-Redirect"
-		}
-		requireStatus(t, w, status)
-		if got := w.Header().Get(header); got != loginURL {
-			t.Errorf("HTMX=%v: %s=%q, want %q", hx, header, got, loginURL)
-		}
-	}
-}
-
 // TestPageRenderingFailures checks that handlers report render errors without leaking their cause.
 func TestPageRenderingFailures(t *testing.T) {
 	h := newHarness(t)
@@ -492,7 +476,6 @@ func harnessConfig(t testing.TB, count int) config.Config {
 	cfg.HTTP.Session.Stores = map[string]map[string]string{"sqliteStore": {"enabled": "true", "connection": "accounts.db?_journal=WAL", "sessionTable": "sessions"}}
 	cfg.HTTP.Session.Types = map[string]string{"default": "sqliteStore"}
 	cfg.Auth.Enabled, cfg.Auth.RegistrationEnabled, cfg.Auth.RegisterRequiresVerification = true, true, true
-	cfg.Auth.JwtKey = strings.Repeat("a", 40)
 	cfg.Auth.VerificationTokenExpiration, cfg.Auth.ResetTokenExpiration = time.Hour, time.Hour
 	cfg.Auth.AccountStorage = config.AccountStorageConfig{Provider: "sqlite", Options: map[string]string{"connection": "accounts.db?_journal=WAL"}}
 	cfg.Auth.Services = map[string]map[string]string{"email": {"enabled": "true"}}

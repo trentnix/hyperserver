@@ -83,7 +83,7 @@ func TestEmailFormsUseStartupTemplates(t *testing.T) {
 	sessions := emailSessions(t, map[string]string{"default": "memory"})
 	service := Provider().New(auth_services.Dependencies{Accounts: &emailAccountRepository{}, Sessions: sessions}).(*EmailAuthService)
 	app := &server.ApplicationServer{ContentManager: cm, Config: &config.Config{Auth: config.AuthConfig{
-		Enabled: true, RegistrationEnabled: true, JwtKey: "test-key000000000000000000000000",
+		Enabled: true, RegistrationEnabled: true,
 		Services: map[string]map[string]string{"email": {"enabled": "true"}},
 	}}}
 	if err := service.Init(app); err != nil {
@@ -227,7 +227,7 @@ func TestEmailAuthModuleRequiresFlashSession(t *testing.T) {
 	for _, selection := range []string{"missing", "named", "default"} {
 		t.Run(selection, func(t *testing.T) {
 			cfg := config.Config{Auth: config.AuthConfig{
-				Enabled: true, JwtKey: "test-key000000000000000000000000", VerificationTokenExpiration: time.Hour,
+				Enabled: true, VerificationTokenExpiration: time.Hour,
 				ResetTokenExpiration: time.Hour, Services: map[string]map[string]string{"email": {"enabled": "true"}},
 			}}
 			app, err := server.NewApplicationServer(cfg)
@@ -424,7 +424,6 @@ func TestInitRequiresAccountEmailTemplates(t *testing.T) {
 
 			app := &server.ApplicationServer{
 				Config: &config.Config{Auth: config.AuthConfig{
-					JwtKey:   "test-key000000000000000000000000",
 					Services: map[string]map[string]string{"email": {"enabled": "true"}},
 				}},
 				ContentManager: &content.ContentManagerService{},
@@ -477,7 +476,7 @@ func TestEmailAuthInitAccountRepository(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			app := &server.ApplicationServer{
 				Config: &config.Config{Auth: config.AuthConfig{
-					Enabled: true, JwtKey: "test-key000000000000000000000000",
+					Enabled:  true,
 					Services: map[string]map[string]string{"email": {"enabled": "true"}},
 				}},
 				// A supplied repository needs no SQL pool and must not be queried during initialization.
@@ -731,7 +730,6 @@ func TestResetUsesAccountRepository(t *testing.T) {
 				"canceled":        context.Canceled,
 			}[scenario]
 			account := &user.User{ID: "account", Email: "person@example.invalid", Password: "existing-password-hash", SessionVersion: 1}
-			key := "test-signing-key"
 			token, err := user.NewAuthResetToken(account, time.Hour)
 			if err != nil {
 				t.Fatal(err)
@@ -761,7 +759,7 @@ func TestResetUsesAccountRepository(t *testing.T) {
 			service := &EmailAuthService{
 				TemplateFS: emailAuthTemplatesFS,
 				accounts:   accounts, contentManager: cm,
-				config: &config.Config{Auth: config.AuthConfig{JwtKey: key}},
+				config: &config.Config{},
 			}
 			if err := service.prepareTemplates(); err != nil {
 				t.Fatal(err)
@@ -800,7 +798,6 @@ func TestAccountEmailStoresTokenBeforeDelivery(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				account := &user.User{ID: "account", Email: "person@example.invalid"}
-				key := "test-signing-key"
 				failure := errors.New("test failure")
 				attempt, storageCalls, mailCalls := 0, 0, 0
 				var saved []user.TokenMetadata
@@ -856,7 +853,7 @@ func TestAccountEmailStoresTokenBeforeDelivery(t *testing.T) {
 				// No SQL pool: both delivery flows must use the supplied repository.
 				service := &EmailAuthService{
 					accounts: accounts, mailClient: client, verificationEmail: email, resetEmail: email,
-					config: &config.Config{Auth: config.AuthConfig{JwtKey: key, VerificationTokenExpiration: time.Hour}},
+					config: &config.Config{Auth: config.AuthConfig{VerificationTokenExpiration: time.Hour}},
 				}
 				send := func() error {
 					link := url.URL{Scheme: "https", Host: "example.invalid", Path: "/auth/reset/email"}

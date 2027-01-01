@@ -62,8 +62,6 @@ type Options struct {
 	Connection string
 	// Table names the session table to prepare and use.
 	Table string
-	// Deprecated: SigningKey is ignored. Opaque session cookies need no signing key.
-	SigningKey string
 	// TokenLifetime and CookieLifetime must each be at least one second.
 	TokenLifetime  time.Duration
 	CookieLifetime time.Duration

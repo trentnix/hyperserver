@@ -28,12 +28,11 @@ func TestMaintenanceRejectsUnsafeInputsBeforeDocker(t *testing.T) {
 		}
 	}
 	for name, contents := range map[string][]byte{
-		"storage.sh":                   script,
-		".env":                         []byte(""),
-		"state/backups/existing.db":    []byte("fixture"),
-		"state/backups/incomplete.db":  []byte("fixture"),
-		"state/backups/incomplete.env": []byte("fixture"),
-		"bin/docker":                   []byte("#!/bin/sh\necho unexpected-docker-call >&2\nexit 99\n"),
+		"storage.sh":                  script,
+		".env":                        []byte(""),
+		"state/backups/existing.db":   []byte("fixture"),
+		"state/backups/incomplete.db": []byte("fixture"),
+		"bin/docker":                  []byte("#!/bin/sh\necho unexpected-docker-call >&2\nexit 99\n"),
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), contents, 0700); err != nil {
 			t.Fatal(err)
@@ -80,7 +79,6 @@ func TestMaintenanceRestoresBothDatabasesAndUploads(t *testing.T) {
 	}
 	write("storage.sh", string(script))
 	write(".env", "")
-	write("state/app.env", "original keys")
 	write("state/data/hyperserver.db", "original accounts")
 	write("state/data/blog.db", "original posts")
 	write("state/data/uploads/image", "original image")
@@ -133,7 +131,6 @@ esac
 		lock.Close()
 	}
 	run("backup")
-	write("state/app.env", "changed keys")
 	write("state/data/hyperserver.db", "changed accounts")
 	write("state/data/blog.db", "changed posts")
 	write("state/data/uploads/image", "changed image")
@@ -142,8 +139,9 @@ esac
 	assertRestored := func() {
 		t.Helper()
 		for name, want := range map[string]string{
-			"state/app.env": "original keys", "state/data/hyperserver.db": "original accounts",
-			"state/data/blog.db": "original posts", "state/data/uploads/image": "original image",
+			"state/data/hyperserver.db": "original accounts",
+			"state/data/blog.db":        "original posts",
+			"state/data/uploads/image":  "original image",
 		} {
 			got, err := os.ReadFile(filepath.Join(dir, name))
 			if err != nil || string(got) != want {
@@ -169,7 +167,7 @@ esac
 	assertRestored()
 
 	// Both malformed archives and valid archives without uploads must fail
-	// before changing either database, existing uploads, or keys.
+	// before changing either database or existing uploads.
 	var empty bytes.Buffer
 	if err := tar.NewWriter(&empty).Close(); err != nil {
 		t.Fatal(err)
@@ -177,8 +175,9 @@ esac
 	for _, archive := range []string{"invalid tar", empty.String()} {
 		write("state/backups/snapshot.uploads.tar", archive)
 		unchanged := map[string]string{
-			"state/app.env": "current keys", "state/data/hyperserver.db": "current accounts",
-			"state/data/blog.db": "current posts", "state/data/uploads/image": "current image",
+			"state/data/hyperserver.db": "current accounts",
+			"state/data/blog.db":        "current posts",
+			"state/data/uploads/image":  "current image",
 		}
 		for name, value := range unchanged {
 			write(name, value)
