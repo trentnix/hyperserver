@@ -130,7 +130,12 @@ func TestDownloadStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.root.Close()
+	defer store.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.List(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("listing empty download directory after cancellation: %v", err)
+	}
 	data := []byte("immutable file")
 	id, err := store.Put(t.Context(), data, ".txt")
 	if err != nil {
@@ -153,8 +158,6 @@ func TestDownloadStore(t *testing.T) {
 	if err != nil || len(files) != 1 || !files[0].Modified.Equal(info.ModTime()) {
 		t.Fatal("duplicate upload changed identity or date", files, err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
 	if _, err := store.Put(ctx, []byte("canceled"), ".txt"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -177,6 +180,23 @@ func TestDownloadStore(t *testing.T) {
 	files, err = store.List(t.Context())
 	if err != nil || len(files) != 1 {
 		t.Fatal("symlink listed", files, err)
+	}
+	uploads := combinedMedia{images, store}
+	version := files[0].Version()
+	if err := uploads.Remove(t.Context(), link, version); !errors.Is(err, errNotFound) {
+		t.Fatalf("removing symlink: %v", err)
+	}
+	if err := uploads.Remove(t.Context(), id, version+1); !errors.Is(err, errMediaChanged) {
+		t.Fatalf("removing stale download: %v", err)
+	}
+	if err := uploads.Remove(ctx, id, version); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled download removal: %v", err)
+	}
+	if err := uploads.Remove(t.Context(), id, version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Stat(t.Context(), id); !errors.Is(err, errNotFound) {
+		t.Fatalf("download still present after removal: %v", err)
 	}
 }
 

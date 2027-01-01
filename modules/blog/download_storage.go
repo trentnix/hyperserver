@@ -20,7 +20,7 @@ type downloadStore interface {
 	Stat(context.Context, string) (fs.FileInfo, error)
 }
 
-type fileDownloadStore struct{ root *os.Root }
+type fileDownloadStore struct{ mediaDirectory }
 
 func openDownloadStore(uploads *os.Root) (*fileDownloadStore, error) {
 	if err := uploads.MkdirAll("files", 0700); err != nil {
@@ -30,7 +30,7 @@ func openDownloadStore(uploads *os.Root) (*fileDownloadStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &fileDownloadStore{root}, nil
+	return &fileDownloadStore{mediaDirectory{root: root, validID: media.ValidDownloadID}}, nil
 }
 
 func (s *fileDownloadStore) Put(ctx context.Context, data []byte, extension string) (string, error) {
@@ -74,85 +74,3 @@ func (s *fileDownloadStore) Open(ctx context.Context, id string) (*os.File, erro
 	}
 	return s.root.Open(id)
 }
-
-func (s *fileDownloadStore) Stat(ctx context.Context, id string) (fs.FileInfo, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !media.ValidDownloadID(id) {
-		return nil, errNotFound
-	}
-	info, err := s.root.Lstat(id)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
-		return nil, errNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return info, nil
-}
-
-// downloadMedia shares the existing cleanup boundary without exposing attachments
-// as image-library choices. Both directories remain under the backup uploads root.
-type downloadMedia struct {
-	images mediaStore
-	files  *fileDownloadStore
-}
-
-func (s downloadMedia) List(ctx context.Context) ([]mediaFile, error) {
-	images, err := s.images.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	files, err := s.files.List(ctx)
-	return append(images, files...), err
-}
-
-func (s downloadMedia) Remove(ctx context.Context, id string, version int64) error {
-	if media.ValidImageID(id) {
-		return s.images.Remove(ctx, id, version)
-	}
-	if !media.ValidDownloadID(id) {
-		return errNotFound
-	}
-	file, err := s.files.Open(ctx, id)
-	if err != nil {
-		return err
-	}
-	info, err := file.Stat()
-	file.Close()
-	if err != nil {
-		return err
-	}
-	if info.ModTime().UnixNano() != version {
-		return errMediaChanged
-	}
-	return s.files.root.Remove(id)
-}
-
-func (s *fileDownloadStore) List(ctx context.Context) ([]mediaFile, error) {
-	entries, err := fs.ReadDir(s.root.FS(), ".")
-	if err != nil {
-		return nil, err
-	}
-	var files []mediaFile
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if !media.ValidDownloadID(entry.Name()) || !entry.Type().IsRegular() {
-			continue
-		}
-		info, err := entry.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, mediaFile{ID: entry.Name(), Size: info.Size(), Modified: info.ModTime()})
-	}
-	return files, nil
-}
-
-func (f mediaFile) IsDownload() bool { return media.ValidDownloadID(f.ID) }

@@ -22,11 +22,6 @@ import (
 
 const mediaPageSize = 24
 
-// SizeLabel formats total stored bytes for the media cards, not the download size.
-func (f mediaFile) SizeLabel() string {
-	return media.SizeLabel(f.Size)
-}
-
 // mediaDetailPage pairs an upload with its current and historical references.
 type mediaDetailPage struct {
 	ID    string
@@ -120,6 +115,16 @@ func redirectToMediaDetail(w http.ResponseWriter, r *http.Request, id, message s
 		logger.LogRequestError(r, err)
 	}
 	util.RedirectToURL(w, r, "/media/"+id)
+}
+
+// imageFiles keeps file attachments out of every existing image chooser.
+func (m *module) imageFiles(ctx context.Context) ([]mediaFile, error) {
+	files, err := m.media.List(ctx)
+	return onlyImages(files), err
+}
+
+func onlyImages(files []mediaFile) []mediaFile {
+	return slices.DeleteFunc(files, func(f mediaFile) bool { return !media.ValidImageID(f.ID) })
 }
 
 // mediaTagSuggestions excludes writing tags and metadata left behind by deleted uploads.
@@ -305,7 +310,7 @@ func (m *module) mediaLibrary(w http.ResponseWriter, r *http.Request) {
 	if pick == "" {
 		usedBytes = fileStorageUsed(files)
 	}
-	files = slices.DeleteFunc(files, func(file mediaFile) bool { return !media.ValidImageID(file.ID) })
+	files = onlyImages(files)
 	var metadata map[string]mediaMetadata
 	if query.Search != "" {
 		metadata, err = m.mediaMetadata.ListMediaMetadata(r.Context())

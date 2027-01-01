@@ -136,7 +136,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	closeResources := func() error {
 		var assetError, imageError, downloadError error
 		if downloads != nil {
-			downloadError = downloads.root.Close()
+			downloadError = downloads.Close()
 		}
 		if assets != nil {
 			assetError = assets.Close()
@@ -203,7 +203,7 @@ func (m *module) Init(ctx context.Context, app *server.ApplicationServer) (err e
 	m.linkClient = linkpreview.NewClient()
 	m.linkProcessing = make(chan struct{}, 2)
 	m.downloads = downloads
-	m.media, m.mediaReferences = downloadMedia{images, downloads}, store
+	m.media, m.mediaReferences = combinedMedia{images, downloads}, store
 	m.mediaMetadata = store
 	m.pageStore = store
 	m.searchStore = store

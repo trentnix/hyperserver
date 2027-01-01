@@ -6,7 +6,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,29 +17,6 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
-
-// imageFiles keeps file attachments out of every existing image chooser.
-func (m *module) imageFiles(ctx context.Context) ([]mediaFile, error) {
-	files, err := m.media.List(ctx)
-	return slices.DeleteFunc(files, func(f mediaFile) bool { return !media.ValidImageID(f.ID) }), err
-}
-
-// openMedia gives reference validation and cleanup one closeable representation.
-func (m *module) openMedia(ctx context.Context, id string) (storedMedia, error) {
-	if !media.ValidDownloadID(id) {
-		return m.images.Open(ctx, id)
-	}
-	file, err := m.downloads.Open(ctx, id)
-	if err != nil {
-		return storedMedia{}, err
-	}
-	info, err := file.Stat()
-	if err != nil {
-		file.Close()
-		return storedMedia{}, err
-	}
-	return storedMedia{Content: file, MediaType: media.DownloadType(id), Modified: info.ModTime(), Digest: id[:64]}, nil
-}
 
 // download authorizes before evaluating ranges or cache validators. A saved
 // historical reference retains bytes but never makes those bytes public.

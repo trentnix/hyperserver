@@ -34,17 +34,8 @@ const (
 	originalImage  imageVariant = "original"
 )
 
-// storedMedia pairs a seekable body with the metadata needed for HTTP serving.
-// Digest is the lowercase hexadecimal SHA-256 digest of Content.
-type storedMedia struct {
-	Content   io.ReadSeekCloser
-	MediaType string
-	Modified  time.Time
-	Digest    string
-}
-
 // fileImageStore confines file access to one application-owned uploads directory.
-type fileImageStore struct{ root *os.Root }
+type fileImageStore struct{ mediaDirectory }
 
 // openImageStore resolves relative paths against the application configuration directory.
 // The caller owns the returned store and must close it after requests have drained.
@@ -62,11 +53,8 @@ func openImageStore(directory, workingDirectory string) (*fileImageStore, error)
 	if err != nil {
 		return nil, err
 	}
-	return &fileImageStore{root: root}, nil
+	return &fileImageStore{mediaDirectory{root: root, validID: media.ValidImageID}}, nil
 }
-
-// Close releases the directory handle, not the uploaded files.
-func (s *fileImageStore) Close() error { return s.root.Close() }
 
 // Put atomically publishes one upload after the caller accepts the bundle size.
 // ZIP's uncompressed entries keep the files together while allowing seekable reads.
@@ -231,89 +219,4 @@ func (s *fileImageStore) OpenVariant(ctx context.Context, id string, variant ima
 type imageSection struct {
 	*io.SectionReader
 	io.Closer
-}
-
-// contextWriter lets storage writes stop between chunks.
-type contextWriter struct {
-	ctx context.Context
-	io.Writer
-}
-
-// Write stops a staged upload when the request is canceled.
-func (w contextWriter) Write(p []byte) (int, error) {
-	if err := w.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return w.Writer.Write(p)
-}
-
-// mediaFile describes an upload without opening or decoding its contents.
-type mediaFile struct {
-	ID       string
-	Size     int64
-	Modified time.Time
-}
-
-// Version detects uploads replaced after a cleanup page was loaded.
-func (f mediaFile) Version() int64 { return f.Modified.UnixNano() }
-
-// mediaStore browses and removes generated upload files, never application assets.
-type mediaStore interface {
-	List(context.Context) ([]mediaFile, error)
-	Remove(context.Context, string, int64) error
-}
-
-var errMediaChanged = errors.New("the upload changed since it was listed")
-
-// List excludes temporary files, directories, symlinks, and unrelated files.
-func (s *fileImageStore) List(ctx context.Context) ([]mediaFile, error) {
-	entries, err := fs.ReadDir(s.root.FS(), ".")
-	if err != nil {
-		return nil, err
-	}
-	var files []mediaFile
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if !media.ValidImageID(entry.Name()) || !entry.Type().IsRegular() {
-			continue
-		}
-		info, err := entry.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if info.Mode().IsRegular() {
-			files = append(files, mediaFile{ID: entry.Name(), Size: info.Size(), Modified: info.ModTime()})
-		}
-	}
-	return files, ctx.Err()
-}
-
-// Remove checks the selected version before unlinking one regular upload file.
-// The module serializes this operation against uploads and content saves.
-func (s *fileImageStore) Remove(ctx context.Context, id string, version int64) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !media.ValidImageID(id) {
-		return errNotFound
-	}
-	info, err := s.root.Lstat(id)
-	if errors.Is(err, fs.ErrNotExist) {
-		return errNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return errNotFound
-	}
-	if info.ModTime().UnixNano() != version {
-		return errMediaChanged
-	}
-	return s.root.Remove(id)
 }
