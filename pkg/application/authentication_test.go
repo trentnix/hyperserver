@@ -51,7 +51,7 @@ func authenticationModules(_ context.Context, app *application.Application) ([]h
 	layouts := fstest.MapFS{"page.html": {Data: []byte(`{{renderPartial .PartialName .}}`)}}
 	app.ContentManager.RegisterLayouts(contentservices.PageType, layouts, "page.html")
 	app.ContentManager.RegisterLayouts(contentservices.HtmxType, layouts, "page.html")
-	return []handlers.Descriptor{auth.Module(auth.Dependencies{}, nil), authpages.Module()}, nil
+	return []handlers.Descriptor{application.AuthModule(), authpages.Module()}, nil
 }
 
 // Requests use the returned handler directly, without adding auth middleware.
@@ -307,7 +307,7 @@ func TestAuthProviderSelectionRequiresEnabledAuthModule(t *testing.T) {
 }
 
 func TestAuthenticationFailuresCloseOwnedServices(t *testing.T) {
-	for _, mode := range []string{"no sessions", "nonrevocable sessions", "verification without mail", "empty providers", "nil providers", "provider selection", "provider cancellation", "unknown provider", "provider init", "duplicate auth", "login URL", "home URL"} {
+	for _, mode := range []string{"no sessions", "nonrevocable sessions", "verification without mail", "empty providers", "nil providers", "missing email", "provider selection", "provider cancellation", "unknown provider", "provider init", "duplicate auth", "login URL", "home URL"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -330,6 +330,12 @@ func TestAuthenticationFailuresCloseOwnedServices(t *testing.T) {
 			case "nil providers":
 				options.AuthProviders = func(context.Context, *application.Application) ([]auth.Descriptor, error) {
 					return nil, nil
+				}
+			case "missing email":
+				options.AuthProviders = func(context.Context, *application.Application) ([]auth.Descriptor, error) {
+					return []auth.Descriptor{{Name: "custom", New: func(auth.Dependencies) auth.AuthService {
+						return new(customAuthProvider)
+					}}}, nil
 				}
 			case "provider selection":
 				options.AuthProviders = func(_ context.Context, app *application.Application) ([]auth.Descriptor, error) {
@@ -372,6 +378,9 @@ func TestAuthenticationFailuresCloseOwnedServices(t *testing.T) {
 			app, err := application.New(ctx, cfg, options)
 			if app != nil || err == nil || captured == nil {
 				t.Fatalf("bad auth setup: app=%v err=%v captured=%v", app, err, captured)
+			}
+			if (mode == "empty providers" || mode == "nil providers" || mode == "missing email") && !strings.Contains(err.Error(), `unknown enabled auth service "email"`) {
+				t.Fatal("missing provider error must identify email", err)
 			}
 			if (mode == "provider init" || mode == "provider selection" || mode == "provider cancellation") && !errors.Is(err, cause) {
 				t.Fatal("lost provider error", err)

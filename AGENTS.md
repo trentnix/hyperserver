@@ -17,7 +17,7 @@ Follow [application setup](docs/application.md) and the [blog application](cmd/w
 - Register method-qualified routes and return `routes.Err()`. Site modules own root paths, including `/login` and `/register`. Use the auth manager's `PageHandlers` and its protected `Submissions` scope as shown in the application guide.
 - Serve `app.Handler` with `server.NewHTTPServer` and `app.Run`. Do not install standard middleware twice or repeat `handlers.Setup`. Register callback-owned resources with `app.OnShutdown`. Modules close resources they acquire through `Shutdown(context.Context) error`.
 
-Authentication requires selecting `auth.Module` and enabling it in configuration. Configuration selects providers. Use `Options.AuthPolicy` for admission and login behavior, and `Options.AuthProviders` for an explicit local provider catalog. Business permissions remain application rules.
+For authentication, import the providers the application supports, select `application.AuthModule()`, and enable auth and the desired providers in configuration. Use `Options.AuthPolicy` for admission and login behavior, and `Options.AuthProviders` for an explicit local provider catalog. Business permissions remain application rules.
 
 The framework and blog share one Go module. Framework HTTP examples are test-only fixtures under [internal/test/web](internal/test/web). Do not expose fixture routes in an application. Applications in other repositories must pin the framework revision and own their configuration and tests.
 

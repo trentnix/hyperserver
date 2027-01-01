@@ -48,7 +48,7 @@ func ValidateConfig(c *config.Config, descriptors []Descriptor) error {
 		}
 		if enabled {
 			if !known[key] {
-				return fmt.Errorf("unknown enabled auth service %q: import its provider package", name)
+				return fmt.Errorf("unknown enabled auth service %q: import its provider package or include it in the application provider catalog", name)
 			}
 			active = true
 		}

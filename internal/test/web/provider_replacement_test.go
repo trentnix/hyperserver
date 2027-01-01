@@ -125,11 +125,14 @@ func newReplacementHTTPHarness(t *testing.T) (*httpHarness, *replacementAccountR
 	logs := &capturedLogs{}
 	app, err := framework.New(logger.Set(t.Context(), newTestLogger(logs)), cfg, framework.Options{
 		Services: framework.Services{Accounts: accounts, Sessions: manager, Mail: mailClient},
+		AuthProviders: func(context.Context, *framework.Application) ([]auth.Descriptor, error) {
+			return []auth.Descriptor{email.Provider()}, nil
+		},
 		Modules: func(_ context.Context, app *framework.Application) ([]handlers.Descriptor, error) {
 			if err := configureFixtureRendering(app.ContentManager, true); err != nil {
 				return nil, err
 			}
-			return []handlers.Descriptor{formModule(contacts.Create, mailClient), auth.Module(auth.Dependencies{Accounts: accounts, Sessions: manager, Mail: mailClient}, []auth.Descriptor{email.Provider()})}, nil
+			return []handlers.Descriptor{formModule(contacts.Create, mailClient), framework.AuthModule()}, nil
 		},
 	})
 	if err != nil {

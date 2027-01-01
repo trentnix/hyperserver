@@ -35,9 +35,30 @@ Set `Options.ContentSecurityPolicy` for the application's assets. Empty omits CS
 
 ## Authentication providers
 
-Select `auth.Module(auth.Dependencies{}, nil)` in `Options.Modules` and set `auth.enabled: true`. The constructor supplies shared services, `Options.AuthPolicy`, and `Options.AuthProviders` instead of the selected descriptor's factory arguments. With authentication disabled, it removes the auth module before resolving dependencies. Sessions remain independently available.
+In your entry point, import the providers you support. The [blog](../cmd/web/application.go) offers both email and Google. For a single sign-in method, keep only its import.
 
-The default auth catalog is `auth.Registered()`, including email/password and Google. Configuration enables providers through `auth.services.<provider>.enabled`. Alternatively, `Options.AuthProviders` returns an explicit catalog after module selection, under the startup deadline. An empty result selects none. Register callback-owned resources with `app.OnShutdown`. See [Google setup](google-authentication.md) and [registration and email](configuration.md#registration-and-email).
+```go
+import (
+    _ "github.com/trentnix/hyperserver/auth/modules/email"
+    _ "github.com/trentnix/hyperserver/auth/modules/google"
+)
+```
+
+Return `application.AuthModule()` alongside your site descriptor in `Options.Modules`. Set `auth.enabled: true` and enable each sign-in method through `auth.services.<provider>.enabled`. Startup fails if an enabled provider is missing. With authentication disabled, the constructor skips auth before resolving module dependencies. Sessions remain independently available.
+
+By default, `application.New` uses the providers registered by imports (`auth.Registered()`). See [Google setup](google-authentication.md) and [registration and email](configuration.md#registration-and-email).
+
+For a per-application catalog, import `github.com/trentnix/hyperserver/auth` and use named provider imports. Alias the email package as `email` because its declared name is also `auth`. Google already uses the name `google`.
+
+Return the complete catalog from `Options.AuthProviders`. An empty result selects none.
+
+```go
+AuthProviders: func(context.Context, *application.Application) ([]auth.Descriptor, error) {
+    return []auth.Descriptor{email.Provider(), google.Provider()}, nil
+},
+```
+
+The callback runs only when auth is selected and enabled, under the startup deadline. Register callback-owned resources with `app.OnShutdown`.
 
 `Options.AuthPolicy` controls admission, registration availability, and successful-login behavior. Providers must call `Policy.Admit` before creating accounts or linking identities and `Policy.RegistrationAvailable` before registration. External callbacks must recheck both rules. The manager checks the local account before creating a session and calls `AfterLogin` after saving it. Business permissions remain application rules.
 
@@ -147,7 +168,7 @@ Internationalized domains use IDNA. Non-ASCII mailboxes require SMTPUTF8 and 8BI
 Use lower-level APIs only when the application needs a different lifecycle or HTTP stack:
 
 1. Call `server.NewApplicationServer(cfg)` for a validated core router and content manager. It loads no files or optional services. Resolve paths before opening resources.
-2. Open services and register their cleanup with `app.OnShutdown` before initializing consumers. Supply services through module factories or `auth.Dependencies`.
+2. Open services and register their cleanup with `app.OnShutdown` before initializing consumers. Supply services through module factories. For authentication, construct `auth.Module(dependencies, providers)` with `auth.Dependencies` and the provider descriptors.
 3. Configure rendering, then call `handlers.Setup(ctx, app, nil, catalog, selections)`. Direct `Initialize` callers must register `handlers.Close` themselves.
 4. Wrap the mux with `authmiddleware.LoadSessionManagement(accounts, sessions)` or `session.WithSessionManager(sessions)`, then `middleware.Web`. Install `flash.LoadNotifications` if needed. Explicit composition owns middleware order and cross-origin policy.
 5. Use `server.NewHTTPServer` and `app.Run`, or manage a standard `http.Server` and call `Shutdown` after requests drain. The preparation callback for Run must return an HTTP server and listener without starting serving.
@@ -158,4 +179,4 @@ Use lower-level APIs only when the application needs a different lifecycle or HT
 
 If you enable registration, set `cfg.Auth.RegisterRequiresVerification = true` before calling `application.New`. The blog requires proof of email ownership for every role. `Site.Configure` rejects registration without verification.
 
-Create one [`blog.Site`](../modules/blog/site.go) per startup. `Configure(app)` sets rendering and returns the blog descriptor. Supply its `AuthenticationPolicy()` through `Options.AuthPolicy`, select the blog and auth modules, and provide the built-in storage catalogs. See the [blog application](../cmd/web/application.go).
+Create one [`blog.Site`](../modules/blog/site.go) per startup. Supply `site.AuthenticationPolicy()` through `Options.AuthPolicy` and provide the built-in storage catalogs. In `Options.Modules`, call `site.Configure(app)` to set up rendering and return its descriptor alongside `application.AuthModule()` and `analytics.Module()`. See the [blog application](../cmd/web/application.go).

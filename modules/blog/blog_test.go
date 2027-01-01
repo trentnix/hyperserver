@@ -25,7 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trentnix/hyperserver/auth"
+	_ "github.com/trentnix/hyperserver/auth/modules/email"
+	_ "github.com/trentnix/hyperserver/auth/modules/google"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/pkg/application"
 	"github.com/trentnix/hyperserver/pkg/components/content"
@@ -505,7 +506,7 @@ func startHarness(t testing.TB, cfg config.Config, extraModules ...handlers.Desc
 				h.blog = newBlog().(*module)
 				return h.blog
 			}
-			return append([]handlers.Descriptor{blog, auth.Module(auth.Dependencies{}, nil)}, extraModules...), nil
+			return append([]handlers.Descriptor{blog, application.AuthModule()}, extraModules...), nil
 		},
 		AuthPolicy: site.AuthenticationPolicy(),
 	})

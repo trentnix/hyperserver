@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	_ "github.com/trentnix/hyperserver/auth/modules/email"
+	_ "github.com/trentnix/hyperserver/auth/modules/google"
 	"github.com/trentnix/hyperserver/pkg/application"
 	"github.com/trentnix/hyperserver/pkg/services/configured"
 )

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trentnix/hyperserver/auth"
+	_ "github.com/trentnix/hyperserver/auth/modules/email"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/internal/maintenance"
 	"github.com/trentnix/hyperserver/modules/blog"
@@ -56,7 +56,7 @@ func recoveryApp(t *testing.T, cfg config.Config) (*application.Application, fun
 			if err != nil {
 				return nil, err
 			}
-			return []handlers.Descriptor{module, auth.Module(auth.Dependencies{}, nil)}, nil
+			return []handlers.Descriptor{module, application.AuthModule()}, nil
 		},
 		AuthPolicy: site.AuthenticationPolicy(),
 	})

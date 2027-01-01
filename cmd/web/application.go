@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/trentnix/hyperserver/auth"
+	_ "github.com/trentnix/hyperserver/auth/modules/email"
+	_ "github.com/trentnix/hyperserver/auth/modules/google"
 	"github.com/trentnix/hyperserver/config"
 	"github.com/trentnix/hyperserver/modules/analytics"
 	"github.com/trentnix/hyperserver/modules/blog"
@@ -31,7 +32,7 @@ func newApplication(ctx context.Context, cfg config.Config, site *blog.Site) (*a
 			if err != nil {
 				return nil, err
 			}
-			return []handlers.Descriptor{module, auth.Module(auth.Dependencies{}, nil), analytics.Module()}, nil
+			return []handlers.Descriptor{module, application.AuthModule(), analytics.Module()}, nil
 		},
 	})
 }

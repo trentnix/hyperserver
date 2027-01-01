@@ -87,7 +87,7 @@ func TestApplicationWithoutStorage(t *testing.T) {
 	}
 }
 
-func TestApplicationDoesNotImportStorageImplementations(t *testing.T) {
+func TestApplicationDoesNotImportOptionalProviders(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, "go", "list", "-deps", "github.com/trentnix/hyperserver/pkg/application").CombinedOutput()
@@ -96,15 +96,18 @@ func TestApplicationDoesNotImportStorageImplementations(t *testing.T) {
 	}
 	for _, dependency := range strings.Fields(string(output)) {
 		for _, forbidden := range []string{
+			"github.com/coreos/go-oidc",
 			"github.com/mattn/go-sqlite3",
+			"github.com/trentnix/hyperserver/auth/modules",
 			"github.com/trentnix/hyperserver/pkg/database/sqlite",
 			"github.com/trentnix/hyperserver/pkg/services/configured",
 			"github.com/trentnix/hyperserver/pkg/services/user/sqlite",
 			"github.com/trentnix/hyperserver/pkg/services/session/sqlite",
 			"github.com/trentnix/hyperserver/pkg/services/session/cookie",
+			"golang.org/x/oauth2",
 		} {
 			if dependency == forbidden || strings.HasPrefix(dependency, forbidden+"/") {
-				t.Errorf("application imports storage implementation %s", dependency)
+				t.Errorf("application imports optional provider dependency %s", dependency)
 			}
 		}
 	}

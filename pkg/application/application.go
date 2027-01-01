@@ -33,8 +33,8 @@ type Services struct {
 }
 
 // Options selects modules, the browser security policy, and service overrides.
-// Supplied services bypass their factories. Provider catalogs are explicit and
-// local to this application. No storage providers are included by default.
+// Supplied services bypass their factories. No storage providers are included
+// by default. Applications import the authentication providers they use.
 type Options struct {
 	// ContentSecurityPolicy must match the application's assets and HTMX settings.
 	// Empty omits the Content-Security-Policy header.
@@ -46,8 +46,8 @@ type Options struct {
 	SessionProviders map[string]session.ConfiguredProvider
 	// AuthProviders selects providers after Modules returns, with shared services
 	// ready but modules not yet initialized. It runs only when auth is selected
-	// and enabled. A nil callback selects the registered provider catalog. An empty result selects
-	// none. Configuration determines which providers are enabled. Register any
+	// and enabled. A nil callback uses auth.Registered. A callback replaces
+	// that catalog, even when it returns no providers. Register any
 	// callback-owned resources with app.OnShutdown before returning.
 	AuthProviders func(context.Context, *Application) ([]auth.Descriptor, error)
 	// AuthPolicy supplies application admission and login behavior for all providers.
@@ -56,8 +56,8 @@ type Options struct {
 	// dependencies through descriptor factories. A nil callback loads no modules.
 	// Use handlers.Registered explicitly to select the import catalog. Register
 	// callback-owned resources with app.OnShutdown before returning.
-	// A selected auth descriptor is replaced using Services, AuthPolicy, and
-	// AuthProviders. Do not configure its factory separately in this callback.
+	// Select AuthModule() for authentication. New replaces the selected auth
+	// descriptor using Services, AuthPolicy, and AuthProviders.
 	Modules func(context.Context, *Application) ([]handlers.Descriptor, error)
 	// ProviderSelections resolves ambiguous module capabilities by provider name.
 	ProviderSelections map[string]string

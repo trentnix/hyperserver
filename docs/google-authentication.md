@@ -22,9 +22,9 @@ auth:
       clientSecret: YOUR_CLIENT_SECRET
 ```
 
-Enable email, Google, or both in configuration. A custom `Options.AuthProviders` catalog must include Google. See [authentication providers](application.md#authentication-providers).
+The blog imports both providers. In your own application, [import the Google provider](application.md#authentication-providers). If you supply `Options.AuthProviders`, import Google by name and include `google.Provider()` in the catalog.
 
-`http.formActionOrigins` permits Google's form redirect through the application's CSP. Chromium enforces `form-action` on these redirects. The setting changes neither other CSP directives nor incoming cross-origin checks. No Google scripts or third-party browser cookies are required.
+`http.formActionOrigins` requires `Options.ContentSecurityPolicy`. The blog already sets it. The middleware adds Google's origin to `form-action` so Chromium permits the redirect. Other CSP directives and incoming cross-origin checks stay unchanged. No Google scripts or third-party browser cookies are required.
 
 With one registered account, `/login` shows its available methods: email for a stored password, Google for a connected identity, or both. If an availability check fails, the control stays visible and login still validates credentials and admission.
 

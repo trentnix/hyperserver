@@ -16,7 +16,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs these checks on pushes to `m
 
 [Container recovery and soak tests](deployment.md#start-and-test) are opt-in. Ordinary Go test runs and CI skip them. Never run failure/recovery tests alongside a soak test or against real data.
 
-CI also builds the core and `application.New` without CGO. The [stateless fixture](../internal/test/stateless/application_test.go) covers full pages, HTMX fragments, history restoration, and HTML escaping without storage. Dependency checks keep storage implementations out of the application constructor and optional services out of the core.
+CI also builds the core and `application.New` without CGO. The [stateless fixture](../internal/test/stateless/application_test.go) covers full pages, HTMX fragments, history restoration, and HTML escaping without storage. Dependency checks keep concrete storage and authentication providers out of `pkg/application` and optional services out of the core.
 
 ## Standalone quickstart
 

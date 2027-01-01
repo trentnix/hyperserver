@@ -7,13 +7,17 @@ import (
 
 	"github.com/trentnix/hyperserver/auth"
 	authmiddleware "github.com/trentnix/hyperserver/auth/middleware"
-	_ "github.com/trentnix/hyperserver/auth/modules/email"
-	_ "github.com/trentnix/hyperserver/auth/modules/google"
 	"github.com/trentnix/hyperserver/pkg/handlers"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 	"github.com/trentnix/hyperserver/pkg/util"
 )
+
+// AuthModule selects authentication in Options.Modules. New supplies the
+// application's services, policy, and providers when authentication is enabled.
+func AuthModule() handlers.Descriptor {
+	return auth.Module(auth.Dependencies{}, nil)
+}
 
 // configureAuthentication supplies services without implicitly selecting modules.
 // The auth module validates its manager and enabled providers during initialization.
