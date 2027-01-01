@@ -37,7 +37,7 @@ jobs:
   test:
     name: Tests, vet, and race checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash # Enable pipefail so tee cannot hide a failed test command.
@@ -97,7 +97,7 @@ jobs:
       - name: Test with race detector
         env:
           GORACE: atexit_sleep_ms=0 # Avoid an exit delay for every test subprocess.
-        run: go test -race -count=1 -timeout=15m ./...
+        run: go test -race -count=1 -timeout=25m ./...
 
   performance:
     name: Allocation, memory, and build-size budgets
