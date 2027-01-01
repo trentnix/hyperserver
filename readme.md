@@ -13,7 +13,7 @@ HyperServer is an experimental Go framework for server-rendered applications wit
 Sign in with the Admin account you created during [local setup](docs/blog/readme.md#run-locally). If you’ve [invited a Poster](docs/blog/readme.md#users-and-invitations), they can follow the same steps.
 
 1. Open **Posts → New post**. Use `⛴️` as a temporary title and leave **URL slug** blank. Type `Walk on at **Colman Dock**.` in the body. Choose **Preview**, then **Edit Markdown**.
-2. Choose **Save draft**. The server can’t generate a slug from the ferry symbol. The [save handler](modules/blog/handlers.go#L191) returns an error to the [editor form](modules/blog/templates/post-editor.html). Your Markdown stays in place.
+2. Choose **Save draft**. The server can’t generate a slug from the ferry symbol. The [save handler](modules/blog/post_handlers.go#L188) returns an error to the [editor form](modules/blog/templates/post-editor.html). Your Markdown stays in place.
 3. Change the title to **The first ferry to Bainbridge**. Choose **Publish**, then **Publish post**. The [published page](modules/blog/templates/posts.html) now has its own URL.
 4. In a signed-out window, open `/posts`, search for `Bainbridge` and open the result. Press **Back** to return to the same search. The [browser test](modules/blog/testdata/search.js) checks this round trip.
 

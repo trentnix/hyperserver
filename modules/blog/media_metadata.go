@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 	"time"
@@ -138,4 +139,50 @@ func uploadFilename(name string) string {
 		return ""
 	}
 	return string([]rune(name)[:min(utf8.RuneCountInString(name), 240)])
+}
+
+// visitDownloads streams attachments, including their current access decision,
+// from one query. The visitor may check files but must not query this SQLite pool.
+func (s *sqliteRepository) visitDownloads(ctx context.Context, actor string, permission role, extension string, prefixes, profileFiles []string, visit func(id, label string) (bool, error)) error {
+	query := `SELECT m.id, coalesce(nullif(m.filename,''), m.id) FROM blog_media m
+ WHERE length(m.id)=68 AND substr(m.id,65) IN ('.mp3','.pdf','.txt','.zip')`
+	var args []any
+	if extension != "" {
+		query += " AND substr(m.id,65)=?"
+		args = append(args, "."+extension)
+	}
+	if permission != roleAdmin {
+		refs := strings.TrimSuffix(strings.Repeat("? || m.id,", len(prefixes)), ",")
+		query = publishedPages + query + " AND (m.uploaded_by=? OR " + fmt.Sprintf(authorMediaPredicate, refs) + " OR " + fmt.Sprintf(publicMediaPredicate, refs)
+		args = append(args, actor)
+		prefixArgs := make([]any, len(prefixes))
+		for i, prefix := range prefixes {
+			prefixArgs[i] = prefix
+		}
+		args = append(args, prefixArgs...)
+		args = append(args, actor)
+		args = append(args, prefixArgs...)
+		args = append(args, s.now().Unix())
+		args = append(args, prefixArgs...)
+		for _, id := range profileFiles {
+			query += " OR m.id=?"
+			args = append(args, id)
+		}
+		query += ")"
+	}
+	rows, err := s.db.QueryContext(ctx, query+" ORDER BY m.uploaded_at DESC, m.id", args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, label string
+		if err := rows.Scan(&id, &label); err != nil {
+			return err
+		}
+		if next, err := visit(id, label); !next || err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }

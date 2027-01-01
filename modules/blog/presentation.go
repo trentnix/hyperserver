@@ -207,3 +207,13 @@ func (m *module) populateNavigation(r *http.Request, data navigation) navigation
 	}
 	return data
 }
+
+// storageError maps missing records to 404 and keeps other storage details out
+// of the public error response.
+func (m *module) storageError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errNotFound) {
+		m.app.ContentManager.HandleNotFound(w, r)
+		return
+	}
+	m.app.ContentManager.HandleError(w, r, "Unable to access blog storage. Please try again.", err, http.StatusInternalServerError)
+}

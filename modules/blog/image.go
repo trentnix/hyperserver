@@ -2,7 +2,6 @@ package blog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -281,13 +280,4 @@ func (m *module) image(w http.ResponseWriter, r *http.Request) {
 		modified = stored.Modified
 	}
 	http.ServeContent(w, r, "", modified, stored.Content)
-}
-
-// writeJSON sends an editor response and logs encoding or write failures.
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		logger.LogRequestError(r, err)
-	}
 }

@@ -8,7 +8,10 @@ import (
 	"time"
 )
 
-const archivePageSize = 30
+const (
+	archivePageSize   = 30
+	archiveCachePages = 10
+)
 
 // archive groups one page of public post links by month without loading bodies.
 func (m *module) archive(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +50,26 @@ func (m *module) archive(w http.ResponseWriter, r *http.Request) {
 	}
 	m.setSharing(page, r, sharingPreview{Title: page.Title, URL: archiveURL(number), Type: "website"}, "")
 	m.renderPublicReading(w, r, page, "/posts")
+}
+
+// loadArchivePage returns a page plus one lookahead entry from a bounded block.
+// The caller validates number before calculating offsets. Cache entries contain
+// only public metadata and remain read-only after publication to other requests.
+func (m *module) loadArchivePage(ctx context.Context, number int) ([]ArchiveEntry, error) {
+	block := (number - 1) / archiveCachePages
+	posts, err := m.archivePosts.loadUntil(ctx, block, func() ([]ArchiveEntry, time.Time, error) {
+		next, err := m.posts.NextPublication(ctx)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		posts, err := m.posts.ListArchivePage(ctx, archivePageSize*archiveCachePages+1, block*archivePageSize*archiveCachePages)
+		return posts, next, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	start := min((number-1)%archiveCachePages*archivePageSize, len(posts))
+	return posts[start:min(start+archivePageSize+1, len(posts))], nil
 }
 
 // archiveURL gives the first page one canonical address, without query parameters.

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,42 +16,6 @@ import (
 
 type postPickerChoices struct {
 	Choices, Selected []relatedChoice
-}
-
-func (s *sqliteRepository) PublicPostLinks(ctx context.Context, ids []string) ([]Post, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	if len(ids) > components.MaxRelatedLinks {
-		return nil, fmt.Errorf("too many related post IDs")
-	}
-	selection, args := sqlIDList(ids)
-	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current WHERE id IN "+selection+" AND draft=0 AND published<=?", append(args, s.now().Unix())...)
-}
-
-func (s *sqliteRepository) PublicPageLinks(ctx context.Context, ids []string) ([]Page, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	if len(ids) > components.MaxRelatedLinks {
-		return nil, fmt.Errorf("too many related page IDs")
-	}
-	selection, args := sqlIDList(ids)
-	rows, err := s.db.QueryContext(ctx, publishedPages+`SELECT id, slug, title FROM blog_page_current
-WHERE id IN (SELECT id FROM visible) AND id IN `+selection, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var pages []Page
-	for rows.Next() {
-		var page Page
-		if err := rows.Scan(&page.ID, &page.Slug, &page.Title); err != nil {
-			return nil, err
-		}
-		pages = append(pages, page)
-	}
-	return pages, rows.Err()
 }
 
 func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, error) {

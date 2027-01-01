@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/mattn/go-sqlite3"
+	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
@@ -349,4 +351,15 @@ func (s *sqliteRepository) savePost(ctx context.Context, tx *sql.Tx, p Post, ref
 
 func (s *sqliteRepository) Delete(ctx context.Context, id string, version int64) error {
 	return s.deleteContent(ctx, "post", id, version)
+}
+
+func (s *sqliteRepository) PublicPostLinks(ctx context.Context, ids []string) ([]Post, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > components.MaxRelatedLinks {
+		return nil, fmt.Errorf("too many related post IDs")
+	}
+	selection, args := sqlIDList(ids)
+	return s.listPosts(ctx, "SELECT "+postMetadataColumns+" FROM blog_post_current WHERE id IN "+selection+" AND draft=0 AND published<=?", append(args, s.now().Unix())...)
 }
