@@ -209,7 +209,12 @@
         assert(options.headers['HX-Request'] === 'true' && [...options.body.keys()].join() === 'id,source' &&
           options.body.get('id') === 'embed', 'Done must send only the open component using HTMX.');
         checkSignal = options.signal;
-        return new Promise(resolve => { finishCheck = () => resolve(new Response(null, {status: 204})); });
+        return new Promise(resolve => {
+          finishCheck = () => new Promise(finished => {
+            done.addEventListener('htmx:finally:request', finished, {once: true});
+            resolve(new Response(null, {status: 204}));
+          });
+        });
       };
     };
     holdCheck();
@@ -217,11 +222,14 @@
     await waitForComponent(() => finishCheck && done.getAttribute('aria-busy') === 'true', 'pending settings validation');
     assert(cancel.getBoundingClientRect().left === cancelLeft && done.textContent === 'Done',
       'Checking settings must keep both footer buttons in place.');
+    saveAttempted = false;
+    form.requestSubmit();
+    assert(!saveAttempted && dialog.open && !checkSignal.aborted, 'Save must wait for settings validation to finish.');
     title.focus();
     set(title, 'Edited while checking');
-    finishCheck();
-    await waitForComponent(() => section.querySelector('[data-component-settings-error]'), 'outdated settings response');
-    assert(dialog.open && title.value === 'Edited while checking' && document.activeElement === title,
+    await finishCheck();
+    assert(dialog.open && section.querySelector('[data-component-settings-error]') &&
+      title.value === 'Edited while checking' && document.activeElement === title,
       'A response for old settings must keep the newer edits and leave focus in the field.');
 
     holdCheck();
@@ -231,8 +239,7 @@
     markField(form.elements.link, true);
     await waitForComponent(() => third.matches('.component-panel-active'), 'another component receives a save error');
     assert(checkSignal.aborted && !done.hasAttribute('aria-busy'), 'Switching panels must end the old panel’s pending check.');
-    finishCheck();
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await finishCheck();
     assert(third.matches('.component-panel-active') && dialog.open, 'A late response must leave the new panel open.');
     markField(form.elements.link, false);
     cancel.click();
@@ -243,9 +250,9 @@
     await waitForComponent(() => finishCheck, 'pending check before final input');
     title.focus();
     title.addEventListener('blur', () => set(title, 'Final input on blur'), {once: true});
-    finishCheck();
-    await waitForComponent(() => section.querySelector('[data-component-settings-error]'), 'last input is checked again');
-    assert(dialog.open && title.value === 'Final input on blur', 'Done must keep edits that are committed on blur.');
+    await finishCheck();
+    assert(dialog.open && section.querySelector('[data-component-settings-error]') &&
+      title.value === 'Final input on blur', 'Done must keep edits that are committed on blur.');
 
     const setTimeoutOriginal = window.setTimeout;
     window.setTimeout = (callback, delay, ...args) => setTimeoutOriginal(callback, delay === 10000 ? 10 : delay, ...args);
@@ -274,14 +281,21 @@
     holdCheck();
     done.click();
     await waitForComponent(() => finishCheck, 'settings check before Cancel');
+    const finishCanceledCheck = finishCheck;
     cancel.click();
     assert(checkSignal.aborted, 'Cancel must abort the pending settings check.');
-    window.fetch = fetchOriginal;
     row().querySelector('[data-component-edit]').click();
     set(title, 'Reopened settings');
-    await closeComponentSettings(form);
+    holdCheck();
+    done.click();
+    await waitForComponent(() => finishCheck, 'settings check after reopening');
+    await finishCanceledCheck();
+    assert(dialog.open && done.getAttribute('aria-busy') === 'true' && !checkSignal.aborted &&
+      title.value === 'Reopened settings' && !section.querySelector('[data-component-settings-error]'),
+      'A canceled response must leave the new check and its edits intact.');
+    await finishCheck();
+    window.fetch = fetchOriginal;
     assert(!dialog.open && JSON.parse(form.elements.embed.value).title === 'Reopened settings', 'A canceled check must not block Done after reopening.');
-    finishCheck();
 
     const signOut = () => fetchOriginal('/auth/logout', {method: 'POST', redirect: 'manual'});
     const signIn = async () => {

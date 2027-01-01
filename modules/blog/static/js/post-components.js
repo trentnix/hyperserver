@@ -1,7 +1,6 @@
 import {componentRow, hasComponentMarkers, nameComponentRow} from './component-placement.js';
-import {focusField, markField, showFieldValidationError} from './forms.js';
-import {destroyMarkdownEditors, getMarkdownEditor, refreshCompactMarkdownEditors} from './markdown-editor.js';
-import {allowEditorFragment, guardEditorFragment} from './editor-fragment.js';
+import {createComponentSettings} from './component-settings.js';
+import {getMarkdownEditor} from './markdown-editor.js';
 
 const editors = new WeakMap();
 
@@ -88,9 +87,6 @@ function createEditor(root) {
   const saveStatus = form.querySelector('[data-component-save-status]');
   const fallback = form.querySelector('[data-component-fallback]');
   const dialog = root.querySelector('[data-component-dialog-template]').content.firstElementChild.cloneNode(true);
-  const dialogBody = dialog.querySelector('.component-dialog-body');
-  const feedback = dialog.querySelector('#component-settings-feedback');
-  const done = dialog.querySelector('[data-component-done]');
   const endRows = document.createElement('div');
   endRows.className = 'component-end-list';
   const panels = root.querySelectorAll('[data-post-component]');
@@ -103,7 +99,7 @@ function createEditor(root) {
   let anchors = new Map();
   let currentLayout;
   let baseline, savedLayout;
-  let editing, moving, refreshTimer;
+  let moving, refreshTimer;
   let pendingAction;
 
   const editor = () => getMarkdownEditor(content);
@@ -117,8 +113,7 @@ function createEditor(root) {
   const rowFor = type => anchors.has(type) ? placement()?.row(type) : instances.get(type)?.row;
 
   field.after(endRows, dialog);
-  // The dialog is cloned locally rather than inserted by an HTMX swap.
-  queueMicrotask(() => { if (done.isConnected) window.htmx?.process(done); });
+  const settings = createComponentSettings(dialog, {showPending: render, onClose: finishSettings});
   for (const section of panels) addInstance(section.dataset.postComponent, section);
 
   function addInstance(id, section) {
@@ -128,7 +123,7 @@ function createEditor(root) {
     row.classList.add('component-end-row');
     row.hidden = true;
     endRows.append(row);
-    dialogBody.append(section);
+    settings.body.append(section);
     instances.set(id, {section, source, name, row});
     return source;
   }
@@ -156,7 +151,7 @@ function createEditor(root) {
     source.removeAttribute('aria-invalid');
     delete source.dataset.errorDescription;
     section.hidden = true;
-    if (notify) dialogBody.dispatchEvent(new Event('blog:component-panel', {bubbles: true}));
+    if (notify) settings.body.dispatchEvent(new Event('blog:component-panel', {bubbles: true}));
     return source;
   }
   const savedInstances = root.querySelectorAll('[data-component-instance]');
@@ -168,182 +163,35 @@ function createEditor(root) {
     }
     field.remove();
   }
-  if (savedInstances.length) queueMicrotask(() => dialogBody.dispatchEvent(new Event('blog:component-panel', {bubbles: true})));
+  if (savedInstances.length) queueMicrotask(() => settings.body.dispatchEvent(new Event('blog:component-panel', {bubbles: true})));
 
   function focusRow(type, selector = '[data-component-edit]') {
     placement()?.scrollToMarker(type);
     rowFor(type)?.querySelector(selector)?.focus();
   }
 
-  function clearSettingsFeedback() {
-    feedback.replaceChildren();
-    feedback.hidden = true;
+  function editSettings(type, addition) {
+    const current = settings.current;
+    if (form.dataset.uploading || current?.addition && current.type !== type) return;
+    if (!addition && current?.type !== type && !isActive(type)) return;
+    editor()?.showSource();
+    settings.open({type, addition}, instances.get(type));
   }
 
-  function cancelSettingsCheck(session) {
-    const pending = session.validation;
-    session.validation = undefined;
-    pending?.request.abort();
-    done.removeAttribute('aria-busy');
-    done.removeAttribute('aria-disabled');
-    clearSettingsFeedback();
-  }
-
-  function closeSettings({discard = false} = {}) {
-    if (!editing || form.dataset.uploading) return;
-    const {type, snapshot, addition} = editing;
-    const {section, source, callbacks} = instances.get(type);
-    // Let a focused field serialize its final input before ending the session.
-    if (dialog.contains(document.activeElement)) document.activeElement.blur();
-    destroyMarkdownEditors(section);
-    cancelSettingsCheck(editing);
-    editing = undefined;
+  function finishSettings({type, addition}, {discard, snapshot}) {
     cancelInactiveAction();
-    dialog.close();
-    section.classList.remove('component-panel-active');
-    const previous = source.value;
-    if (addition) {
-      delete section.dataset.componentPending;
-      if (discard) {
-        callbacks.restore(snapshot);
-        render();
-      } else {
-        const {layout, line} = addition;
-        commit(layout, [type], write => {
-          order.push(type);
-          if (line !== null) write.place(type, line);
-        }, {beforeSettings: [{type, value: snapshot}]});
-      }
-    } else if (discard) {
-      callbacks.restore(snapshot);
-      if (source.value !== previous) source.dispatchEvent(new Event('input', {bubbles: true}));
-    }
-    if (discard) {
-      for (const control of section.querySelectorAll('[data-error-description]')) {
-        const message = document.getElementById(control.dataset.errorDescription);
-        if (message?.hasAttribute('data-field-error') && (addition || control.validity?.valid)) markField(control, false);
-      }
+    if (addition && !discard) {
+      const {layout, line} = addition;
+      commit(layout, [type], write => {
+        order.push(type);
+        if (line !== null) write.place(type, line);
+      }, {beforeSettings: [{type, value: snapshot}]});
+    } else if (addition) {
+      render();
     }
     if (isActive(type)) focusRow(type);
     else pickerSummary.focus();
   }
-
-  function settingsToCheck() {
-    const session = editing;
-    if (!session || session.validation || form.dataset.uploading) return;
-    const {section, source} = instances.get(session.type);
-    if (document.activeElement !== done && dialog.contains(document.activeElement)) document.activeElement.blur();
-    if (editing !== session || form.dataset.uploading) return;
-    clearSettingsFeedback();
-    const invalid = [...section.querySelectorAll('input, select, textarea')].filter(control => control.willValidate && !control.validity.valid);
-    if (invalid.length) {
-      for (const control of invalid) {
-        if (control.id) showFieldValidationError(control);
-        else control.reportValidity();
-      }
-      focusField(invalid[0]);
-      return;
-    }
-    return new URLSearchParams({id: session.type, source: source.value});
-  }
-  done.addEventListener('click', () => {
-    // Without HTMX, keep local validation and let Save validate on the server.
-    if (!window.htmx && settingsToCheck()) closeSettings();
-  });
-  done.addEventListener('htmx:config:request', event => {
-    const body = settingsToCheck();
-    if (body) event.detail.ctx.request.body = body;
-    else event.preventDefault();
-  });
-  done.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
-    editing.validation = ctx;
-    done.setAttribute('aria-busy', 'true');
-    done.setAttribute('aria-disabled', 'true');
-  });
-  guardEditorFragment(done, event => {
-    const {ctx} = event.detail;
-    allowEditorFragment(event, editing?.validation === ctx && !form.dataset.uploading &&
-      instances.get(editing.type).source.value === ctx.request.body.get('source'),
-      (html, code) => code === 204 || html.startsWith('<p data-component-settings-error'));
-  });
-  done.addEventListener('htmx:error', event => event.stopPropagation());
-  done.addEventListener('htmx:finally:request', ({detail: {ctx}}) => {
-    const session = editing;
-    if (session?.validation !== ctx || !form.isConnected) return;
-    session.validation = undefined;
-    done.removeAttribute('aria-busy');
-    done.removeAttribute('aria-disabled');
-    const {section, source} = instances.get(session.type);
-    const value = ctx.request.body.get('source');
-    const valid = ctx.response?.status === 204 && ctx.status === 'swapped' && !ctx.request.signal.aborted;
-    // An input method can commit text on blur after the request was sent.
-    if (valid && source.value === value && !form.dataset.uploading && section.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
-    if (editing !== session || !form.isConnected) return;
-    const changed = source.value !== value || form.dataset.uploading;
-    if (!changed && valid) {
-      closeSettings();
-      return;
-    }
-    let message = feedback.firstElementChild;
-    if (!message) {
-      message = dialog.querySelector('[data-component-settings-error-template]').content.firstElementChild.cloneNode(true);
-      message.textContent = changed ? 'The component changed while checking. Choose Done again.' : 'Could not check the component. Try again.';
-      feedback.replaceChildren(message);
-    }
-    feedback.hidden = false;
-    if (!changed || !section.contains(document.activeElement)) message.focus();
-  });
-  done.addEventListener('htmx:before:cleanup', () => { if (editing) cancelSettingsCheck(editing); });
-
-  function editSettings(type, addition) {
-    if (form.dataset.uploading || editing?.addition && editing.type !== type) return;
-    if (!addition && editing?.type !== type && !isActive(type)) return;
-    editor()?.showSource();
-    if (editing?.type !== type) {
-      if (editing) {
-        const previous = instances.get(editing.type).section;
-        destroyMarkdownEditors(previous);
-        cancelSettingsCheck(editing);
-        previous.classList.remove('component-panel-active');
-      }
-      const {section, callbacks} = instances.get(type);
-      editing = {type, snapshot: callbacks.snapshot(), addition};
-      if (addition) {
-        section.dataset.componentPending = '';
-        render();
-        callbacks.add?.();
-      }
-      section.classList.add('component-panel-active');
-      section.querySelector('.album-editor-heading').after(feedback);
-      dialog.setAttribute('aria-labelledby', section.getAttribute('aria-labelledby'));
-      dialogBody.scrollTo(0, 0);
-      if (!dialog.open) dialog.showModal();
-      refreshCompactMarkdownEditors(section);
-    }
-    instances.get(type).callbacks?.focus();
-  }
-
-  dialog.querySelector('[data-component-cancel]').addEventListener('click', () => closeSettings({discard: true}));
-  dialog.addEventListener('input', event => {
-    const control = event.target;
-    if (feedback.parentElement?.contains(control) && !feedback.querySelector('[data-editor-feedback-sign-in]')) clearSettingsFeedback();
-    if (control.validity?.valid && control.dataset.errorDescription === control.id + '-error') markField(control, false);
-  });
-  dialog.addEventListener('cancel', event => {
-    // Native file inputs also emit a bubbling cancel event.
-    if (event.target !== dialog) return;
-    event.preventDefault();
-    closeSettings({discard: true});
-  });
-  dialog.addEventListener('keydown', event => {
-    // Component fields share the editor form. Enter in a text field must not
-    // implicitly save while the dialog is open.
-    if (event.key === 'Enter' && !event.isComposing && event.target.matches('input:not([type]), input:is([type=text], [type=url], [type=search], [type=number])')) {
-      event.preventDefault();
-    }
-  });
 
   function updateError(section) {
     const source = section.querySelector('textarea[name]');
@@ -594,7 +442,8 @@ function createEditor(root) {
     removalStatus.hidden = !canChange;
     if (!canChange) moving = undefined;
     const unplaced = trailing();
-    if (editing && !editing.addition && !isActive(editing.type)) closeSettings();
+    const editing = settings.current;
+    if (editing && !editing.addition && !isActive(editing.type)) settings.close();
     const undo = removalStatus.querySelector('[data-component-undo]');
     if (undo && !removed.has(undo.dataset.componentUndo)) removalStatus.replaceChildren();
     for (const [type, {section, source, row}] of instances) {
@@ -736,8 +585,8 @@ function createEditor(root) {
   function requestRemoval(button) {
     const fromRow = button.hasAttribute('data-component-remove-row');
     const type = fromRow ? button.dataset.componentRemoveRow : sectionID(button.closest('[data-post-component]'));
-    const session = editing;
-    const valid = () => isActive(type) && editing === session && (fromRow ? !session : session?.type === type);
+    const session = settings.current;
+    const valid = () => isActive(type) && settings.current === session && (fromRow ? !session : session?.type === type);
     if (!valid()) return;
     return withComponentLayout('Removing the component…', 'The editor changed. Try removing the component again.', layout => {
       applyLayout(layout);
@@ -859,8 +708,8 @@ function createEditor(root) {
   form.addEventListener('blog:markdown-editor', refreshLayout);
   form.addEventListener('submit', event => {
     cancelInactiveAction();
-    if (!pendingAction && !editing?.validation) {
-      if (editing?.addition) closeSettings();
+    if (!pendingAction && !settings.validating) {
+      if (settings.current?.addition) settings.close();
       return;
     }
     event.preventDefault();
