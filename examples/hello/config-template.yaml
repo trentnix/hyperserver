@@ -1,0 +1,6 @@
+http:
+  listenHost: "127.0.0.1"
+  port: 8080
+  readTimeout: 10s
+  writeTimeout: 30s
+  idleTimeout: 60s

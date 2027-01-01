@@ -51,6 +51,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check bundled HTMX copies
+        run: |
+          blog=modules/blog/static/lib/htmx/htmx.min.js
+          cmp "$blog" internal/test/web/testdata/js/vendor/htmx/*/htmx.min.js
+          cmp "$blog" examples/hello/static/htmx.min.js
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -76,6 +82,17 @@ jobs:
         run: |
           go build ./pkg/server ./pkg/application
           go test -count=1 -timeout=5m ./pkg/database ./pkg/server ./internal/test/stateless
+
+      - name: Test the standalone example against this checkout
+        env:
+          CGO_ENABLED: '0'
+          GOWORK: 'off'
+        run: |
+          cp -R examples/hello "$RUNNER_TEMP/hello"
+          cd "$RUNNER_TEMP/hello"
+          go mod edit -replace=github.com/trentnix/hyperserver="$GITHUB_WORKSPACE"
+          go build .
+          go test -count=1 ./...
 
       - name: Test with race detector
         env:

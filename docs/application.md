@@ -27,7 +27,7 @@ In this example, `newsModule` is the application's descriptor. Catalog construct
 
 `Options.Modules` runs after shared services are ready. Configure layouts and response handlers there, before modules prepare templates. Return the selected descriptors. Imports only register available factories. A nil callback selects no modules. Do not repeat `handlers.Setup`.
 
-Serve `app.Handler` through `app.Run`, as shown in the quickstart. `Handler` includes standard web middleware, session loading, and identity loading when authentication is active. Do not serve the bare `app.Web` or install the standard stack twice. Modules must still protect their own routes.
+Serve `app.Handler` through `app.Run`, as shown in the [Hello example](../examples/hello/main.go). `Handler` includes standard web middleware, session loading, and identity loading when authentication is active. Do not serve the bare `app.Web` or install the standard stack twice. Modules must still protect their own routes.
 
 Set `Options.ContentSecurityPolicy` for the application's assets. Empty omits CSP. Attach a `*slog.Logger` with `logger.Set(ctx, log)` before construction to enable startup and request logging. Requests receive IDs even without a logger. See [HTTP behavior](http.md) for middleware, proxies, body limits, and rate limits.
 

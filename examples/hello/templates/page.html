@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorCSS":false}'>
+  <title>Hello</title>
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/htmx-errors.js" defer></script>
+</head>
+<body>
+  <h1>Hello</h1>
+  <form action="/" method="get" hx-get="/" hx-target="#greeting" hx-swap="outerHTML">
+    <label>Name <input name="name" value="{{.Data}}"></label>
+    <button type="submit">Greet</button>
+  </form>
+  {{renderPartial .PartialName .}}
+</body>
+</html>

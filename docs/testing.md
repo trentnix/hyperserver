@@ -16,7 +16,18 @@ The [CI workflow](../.github/workflows/ci.yml) runs these checks on pushes to `m
 
 [Container recovery and soak tests](deployment.md#start-and-test) are opt-in. Ordinary Go test runs and CI skip them. Never run failure/recovery tests alongside a soak test or against real data.
 
-CI also builds the core and `application.New` without CGO. The [stateless fixture](../internal/test/stateless/application_test.go) covers full pages, HTMX fragments, history restoration, and HTML escaping without storage. Dependency checks keep storage implementations out of the application constructor and optional services out of the core. Compatibility with a separately pinned external application is not established by those checks.
+CI also builds the core and `application.New` without CGO. The [stateless fixture](../internal/test/stateless/application_test.go) covers full pages, HTMX fragments, history restoration, and HTML escaping without storage. Dependency checks keep storage implementations out of the application constructor and optional services out of the core.
+
+## Standalone quickstart
+
+The [Hello example](../examples/hello) has its own Go module, so the root test command skips it. Its [tests](../examples/hello/main_test.go) check that the configuration template loads with `127.0.0.1:8080`. Handler tests cover the form, both scripts, full pages, HTMX fragments, and history restoration.
+
+[CI](../.github/workflows/ci.yml) tests a temporary copy against the checkout. The [published dependency check](../.github/workflows/quickstart.yml) tests the pinned revision on pull requests that change the example or its workflow, weekly, and on demand. To test the pin locally, run this from the repository root.
+
+```sh
+cd examples/hello
+GOWORK=off CGO_ENABLED=0 go test ./...
+```
 
 ## Framework fixtures
 
@@ -49,7 +60,9 @@ HS_TEST_CHROMIUM=google-chrome go test -count=1 ./modules/blog -run '^TestBrowse
 
 Blog scenarios use isolated data, not the running blog. Define new scenarios near the feature under test. [browser_fixture_test.go](../modules/blog/browser_fixture_test.go) owns browser startup, reporting, and cleanup.
 
-The [browser dependency check](../.github/workflows/browser-dependencies.yml) flags version differences without updating assets. See the [library inventory](../modules/blog/static/lib/README.md) and [fixture HTMX update instructions](../internal/test/web/testdata/js/vendor/htmx/README.md). If you update HTMX, update both vendored copies and test both browser engines. If you update PDF.js, keep the browser and worker modules on the same version and run the PDF browser checks.
+The [browser dependency check](../.github/workflows/browser-dependencies.yml) flags version differences without updating assets. See the [library inventory](../modules/blog/static/lib/README.md).
+
+When [updating HTMX](../internal/test/web/testdata/js/vendor/htmx/README.md), use the same build in the HTTP fixtures, blog, and Hello example. CI compares all three files byte for byte. Test both browser engines. For PDF.js, keep the browser and worker modules on the same version and run the PDF browser checks.
 
 ### Blog accessibility
 

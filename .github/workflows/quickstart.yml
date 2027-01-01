@@ -1,0 +1,38 @@
+name: Published quickstart
+on:
+  pull_request:
+    paths:
+      - 'examples/hello/**'
+      - '.github/workflows/quickstart.yml'
+  schedule:
+    - cron: '13 10 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quickstart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOWORK: 'off'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: examples/hello/go.mod
+          cache: false
+      - name: Test the standalone example against its published dependency
+        working-directory: examples/hello
+        run: |
+          replacement=$(go list -m -f '{{with .Replace}}{{.Path}}{{end}}' github.com/trentnix/hyperserver)
+          if [ -n "$replacement" ]; then
+            echo "The example must use the published HyperServer revision. Remove the replacement pointing to $replacement." >&2
+            exit 1
+          fi
+          go build .
+          go test -count=1 ./...
