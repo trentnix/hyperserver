@@ -54,8 +54,8 @@ func newApplication(ctx context.Context, cfg config.Config) (*application.Applic
 	return application.New(ctx, cfg, application.Options{
 		ContentSecurityPolicy: "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 		Modules: func(_ context.Context, app *application.Application) ([]handlers.Descriptor, error) {
-			app.ContentManager.AddLayout("page", files, "templates/page.html")
-			app.ContentManager.AddLayout("htmx", files, "templates/fragment.html")
+			app.ContentManager.AddLayout(content.PageType, files, "templates/page.html")
+			app.ContentManager.AddLayout(content.HTMXType, files, "templates/fragment.html")
 			return []handlers.Descriptor{
 				{Name: "greeting", New: func() handlers.Handler { return &greeting{} }},
 			}, nil

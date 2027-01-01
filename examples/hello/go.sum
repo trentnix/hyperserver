@@ -16,8 +16,8 @@ github.com/mattn/go-sqlite3 v1.14.55/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzW
 github.com/pkg/diff v0.0.0-20210226163009-20ebb0f2a09e/go.mod h1:pJLUxLENpZxwdsKMEsNbx1VGcRFpLqf3715MtcvvzbA=
 github.com/rogpeppe/go-internal v1.9.0 h1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=
 github.com/rogpeppe/go-internal v1.9.0/go.mod h1:WtVeX8xhTBvf0smdhujwtBcq4Qrzq/fJaraNFVN+nFs=
-github.com/trentnix/hyperserver v0.0.0-20270101155851-d65a42e1f7fc h1:pjXkA4pjBUrJn9skz+BfTmqTS2syP7Y1ksaLM22VMdc=
-github.com/trentnix/hyperserver v0.0.0-20270101155851-d65a42e1f7fc/go.mod h1:aDnmIIPgOetAwr9wpJtWRlxE1zjV3Be1VZaYdisSilg=
+github.com/trentnix/hyperserver v0.0.0-20270101194526-cde2f71ac975 h1:RxLqvMaB3gc7wtDohhVoxcWTeD0JCxtGCaRnOphAPQk=
+github.com/trentnix/hyperserver v0.0.0-20270101194526-cde2f71ac975/go.mod h1:aDnmIIPgOetAwr9wpJtWRlxE1zjV3Be1VZaYdisSilg=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
 golang.org/x/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg=
 golang.org/x/net v0.65.0 h1:NiZK95UyWpPSIeZVsl5H2z+a8qIkbdgqW0FklA2Bpmw=
