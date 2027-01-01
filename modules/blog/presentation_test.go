@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/components/messages"
 	"github.com/trentnix/hyperserver/pkg/services/session"
+	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
 func TestComponentCatalogMetadata(t *testing.T) {
@@ -141,11 +143,72 @@ func TestNavigationOnlyForShell(t *testing.T) {
 	}
 }
 
-// TestAdministrationScripts limits editor and media behavior to admin shells.
+type accountPanelReads struct {
+	user.AccountRepository
+	user.AdministrationRepository
+	calls int
+}
+
+func (a *accountPanelReads) GetByEmail(context.Context, string) (*user.User, error) {
+	a.calls++
+	return nil, user.ErrUserNotFound
+}
+
+func (a *accountPanelReads) ListUsers(context.Context) ([]user.User, error) {
+	a.calls++
+	return []user.User{{Role: "admin"}, {Role: "poster", Invited: true}}, nil
+}
+
+func TestAccountPanelReads(t *testing.T) {
+	accounts := &accountPanelReads{}
+	site := &Site{access: Access{administration: accounts}}
+	cm := content.NewManager()
+	if err := site.configureRendering(cm, accounts, true); err != nil {
+		t.Fatal(err)
+	}
+	admin := &user.User{ID: "admin", Role: "admin", Verified: true, RegistrationAuthType: "email"}
+	for _, account := range []*user.User{nil, admin} {
+		r := user.AddUserToRequestContext(httptest.NewRequest("GET", "/", nil), account)
+		r.Header.Set("HX-Request", "true")
+		accounts.calls = 0
+		data := cm.BuildLayoutData(r).(navigation)
+		if accounts.calls != 0 || data.Admin != (account != nil) {
+			t.Errorf("fragment lost the current role or queried the account panel: admin=%v calls=%d", data.Admin, accounts.calls)
+		}
+		r.Header.Set("HX-History-Restore-Request", "true")
+		data = cm.BuildLayoutData(r).(navigation)
+		if accounts.calls != 1 || data.UserManagement != (account != nil) || data.Registration != (account == nil) {
+			t.Errorf("history restore: users=%v register=%v calls=%d", data.UserManagement, data.Registration, accounts.calls)
+		}
+	}
+}
+
+func TestValidationBuildsOneLayout(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	cm := h.app.ContentManager
+	build := cm.BuildLayoutData
+	var calls int
+	cm.BuildLayoutData = func(r *http.Request) any {
+		calls++
+		return build(r)
+	}
+	for _, path := range []string{"/post", "/pages", "/profile"} {
+		for _, hx := range []bool{false, true} {
+			calls = 0
+			w := h.request(http.MethodPost, path, url.Values{"version": {"1"}}, hx)
+			requireStatus(t, w, http.StatusUnprocessableEntity)
+			if calls != 1 {
+				t.Errorf("%s HTMX=%v built layout data %d times", path, hx, calls)
+			}
+		}
+	}
+}
+
 func TestAdministrationScripts(t *testing.T) {
 	h := newHarness(t)
 	w := h.request(http.MethodGet, "/", nil, false)
-	for _, script := range []string{"admin.js", "editor.js", "media.js", "editor-drafts.js", "easymde.min.js"} {
+	for _, script := range []string{"admin.js", "writing.js", "editor.js", "media.js", "editor-drafts.js", "easymde.min.js"} {
 		if strings.Contains(w.Body.String(), script) {
 			t.Fatalf("public shell loads %s", script)
 		}
@@ -153,9 +216,23 @@ func TestAdministrationScripts(t *testing.T) {
 	h.register(t)
 	h.verify(t)
 	h.login(t)
-	w = h.request(http.MethodGet, "/", nil, false)
-	if !strings.Contains(w.Body.String(), `type="module" src="/assets/`+h.blog.site.editorVersion+`/js/admin.js"`) {
-		t.Fatal("admin shell must load its native module entry point")
+	for _, tc := range []struct {
+		path    string
+		writing bool
+	}{
+		{"/", false}, {"/post/manage", false},
+		{"/post/create", true}, {"/pages/create", true},
+	} {
+		w := h.request(http.MethodGet, tc.path, nil, false)
+		requireStatus(t, w, http.StatusOK)
+		if !strings.Contains(w.Body.String(), `type="module" src="/assets/`+h.blog.site.editorVersion+`/js/admin.js"`) {
+			t.Errorf("%s missing versioned admin module", tc.path)
+		}
+		for _, script := range []string{"writing.js", "easymde.min.js"} {
+			if strings.Contains(w.Body.String(), script) != tc.writing {
+				t.Errorf("%s should load only on editor pages, checked %s", script, tc.path)
+			}
+		}
 	}
 }
 

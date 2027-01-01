@@ -7,6 +7,13 @@
   try {
     const form = document.querySelector('#page-form, #post-form');
     if (form) {
+      const tracking = !form.querySelector('[data-draft-status]').hidden;
+      const warning = document.querySelector('.editor-unavailable').getClientRects().length > 0;
+      if (window.EasyMDE) {
+        if (tracking || !warning) throw new Error('Missing writing scripts must leave a visible draft recovery warning.');
+      } else if (!tracking || warning) {
+        throw new Error('Draft recovery must still work when only EasyMDE is missing.');
+      }
       const panels = [...form.querySelectorAll('[data-post-component]')];
       if (!panels.length || panels.some(panel => panel.getClientRects().length)) {
         throw new Error('Raw component editors must stay hidden without the editor script.');

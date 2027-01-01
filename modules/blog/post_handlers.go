@@ -12,6 +12,7 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
@@ -289,9 +290,9 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 	if zone, err := m.scheduleZone(r.PostForm.Get("publishTimeZone")); err == nil {
 		data.ScheduleZone = zone.String()
 	}
-	page := m.views["editor"].Content(r, data)
-	if page.IsFragment() {
-		page = m.views["postError"].Content(r, data)
+	view := m.views["editor"]
+	if htmx.GetRequest(r).IsFragment() {
+		view = m.views["postError"]
 	} else {
 		data.ContentEditor = m.prepareContentEditor(r, data.Markdown, components.Form(r.PostForm))
 		data.ContentEditor.RequireBody, data.ContentEditor.NoLibrary = true, data.NoLibrary
@@ -335,8 +336,8 @@ func (m *module) editorError(w http.ResponseWriter, r *http.Request, p Post, mes
 				data.SeriesEditor.RemovalIndex = strconv.Itoa(index)
 			}
 		}
-		page.Data = data
 	}
+	page := view.Content(r, data)
 	page.Title = "New post"
 	if p.ID != "" {
 		page.Title = "Edit post"

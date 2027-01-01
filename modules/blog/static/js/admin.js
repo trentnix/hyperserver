@@ -1,13 +1,37 @@
-import './editor.js';
-import './component-editors.js';
-import './series-editor.js';
-import './editor-drafts.js';
+import './media.js';
 
 document.documentElement.toggleAttribute('data-htmx-unavailable', !window.htmx);
 
+// Direct visits load the writing module in the layout. On other pages, load
+// it once when HTMX first brings in an editor, including on history restore.
+let writingFailed = false;
+function checkWritingTools() {
+  if (document.querySelector('[data-draft-status][hidden]')) writingFailed = true;
+}
+
+async function loadWritingTools() {
+  if (!document.querySelector('.editor-loading')) return;
+  document.removeEventListener('htmx:after:process', loadWritingTools);
+  document.documentElement.classList.add('loading');
+  // Draft recovery also works with the native textarea if EasyMDE fails.
+  await import('/assets/lib/easymde/easymde.min.js').catch(() => {});
+  await import('./writing.js').catch(() => { writingFailed = true; });
+  checkWritingTools();
+  document.documentElement.classList.remove('loading');
+}
+if (document.querySelector('.editor-loading')) {
+  document.addEventListener('DOMContentLoaded', checkWritingTools, {once: true});
+} else {
+  document.addEventListener('htmx:after:process', loadWritingTools);
+}
+
 const editorVersion = new URL(import.meta.url).pathname.split('/')[2];
 document.addEventListener('htmx:config:request', ({detail: {ctx}}) => {
-  if (ctx.request.method === 'GET') ctx.request.headers['X-Blog-Editor-Version'] = editorVersion;
+  // A failed module import is cached for this document. Let the next editor
+  // navigation get a fresh document through the existing version check.
+  if (ctx.request.method === 'GET' && !writingFailed) {
+    ctx.request.headers['X-Blog-Editor-Version'] = editorVersion;
+  }
 });
 
 document.addEventListener('click', event => {
@@ -113,7 +137,28 @@ document.addEventListener('htmx:after:swap', event => {
   focus?.focus({preventScroll: true});
   window.scrollTo({left: position.x, top: position.y, behavior: 'instant'});
 });
+
+// Native suggestions replace the last comma-separated tag, keeping earlier tags.
+// Without JavaScript, the same field still accepts ordinary comma-separated input.
+const tagChoices = new WeakMap();
+function updateTagSuggestions(input) {
+  if (!tagChoices.has(input)) tagChoices.set(input, [...input.list.options].map(option => option.dataset.tag));
+  const prefix = input.value.slice(0, input.value.lastIndexOf(',') + 1);
+  const used = prefix.split(',').map(tag => tag.trim().normalize('NFC').toLowerCase());
+  input.list.replaceChildren(...tagChoices.get(input).filter(tag => !used.includes(tag)).map(tag => {
+    const option = new Option(tag, prefix ? prefix.trimEnd() + ' ' + tag : tag);
+    option.dataset.tag = tag;
+    return option;
+  }));
+}
+for (const name of ['input', 'change']) {
+  document.addEventListener(name, event => {
+    if (event.target.matches('input[name="tags"]')) updateTagSuggestions(event.target);
+  });
+}
+
 function initialize(root) {
+  root.querySelectorAll('input[name="tags"]').forEach(updateTagSuggestions);
   const selector = 'dialog[data-admin-dialog]:not([open])';
   if (root.matches?.(selector)) root.showModal();
   root.querySelectorAll(selector).forEach(dialog => dialog.showModal());

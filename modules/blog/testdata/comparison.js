@@ -108,7 +108,7 @@
     assert(getComputedStyle(stage).display === 'grid' && getComputedStyle(before).position === 'relative', 'Without enhancement, both labeled images must remain visible side by side.');
     comparison.classList.add('comparison-ready');
     await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-    await wait(() => document.querySelector('#comparison-caption'));
+    await waitForEditor();
     assert(document.querySelector('#comparison-caption').value === caption && document.querySelector('#comparison-before-label').value === beforeLabel && document.querySelector('#comparison-after-label').value === afterLabel && !document.querySelector('[data-comparison-editor] [data-component-unsaved]:not([hidden])'), 'Reopening must preserve comparison content and labels with a clean saved indicator.');
     const editor = document.querySelector('[data-comparison-editor]');
     editor.querySelector('[data-image-reset]').click();

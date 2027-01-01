@@ -510,18 +510,20 @@ document.removeEventListener = function(type, callback, options) {
       assert(image, 'Published post has no image: ' + document.querySelector('.post-body').innerHTML);
       await wait(() => image?.complete);
       assert(image.naturalWidth === 2, 'Uploaded image did not load.');
-      const baselineListeners = editorKeyListeners.size;
       document.querySelector('a[href^="/post/update/"]').click();
       await wait(() => document.querySelector('.editor-panel .CodeMirror') && !document.querySelector('#article-content').classList.contains('htmx-settling'));
+      // The first editor also installs the shared component picker shortcut.
+      const openListeners = editorKeyListeners.size;
       document.querySelector('#post-form .form-actions a').click();
       await wait(() => !document.querySelector('#post-form') && !document.querySelector('#article-content').classList.contains('htmx-settling'));
+      assert(editorKeyListeners.size === openListeners - 1, 'Closing must release the editor keyboard listener.');
       assert(location.pathname === '/post/s/browser-post', 'Cancel must return to the viewed post.');
       await htmx.ajax('GET', '/posts/recent', '.archive-nav');
       assert(!document.querySelector('dialog[open]'), 'An unrelated swap reopened the dialog.');
       document.querySelector('a[href^="/post/update/"]').click();
       await wait(() => document.querySelector('.editor-panel .CodeMirror') && !document.querySelector('#article-content').classList.contains('htmx-settling'));
       assert(document.querySelectorAll('.CodeMirror').length === 1, 'Reopening duplicated the editor.');
-      assert(editorKeyListeners.size === baselineListeners + 1, 'Replacing an editor leaked its document listener.');
+      assert(editorKeyListeners.size === openListeners, 'Replacing an editor leaked its document listener.');
 
       const cm = document.querySelector('.CodeMirror').CodeMirror;
       const form = document.querySelector('#post-form');

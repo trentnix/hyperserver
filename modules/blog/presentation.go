@@ -44,14 +44,6 @@ func (s *Site) configureRendering(cm *content.Manager, accounts user.AccountRepo
 			}
 			data := navigation{Profile: profile.Current(), SignedIn: account != nil, NeedsVerification: account != nil && account.NeedsVerification(), Admin: permission == roleAdmin, Writer: permission.valid(), EditorVersion: s.editorVersion}
 			data.Invitation = r.Context().Value(invitationPageKey{}) != nil
-			data.UserManagement = data.Admin && access.multiUser
-			if data.Admin && !access.multiUser {
-				users, err := access.administration.ListUsers(r.Context())
-				if err != nil {
-					logger.LogRequestError(r, err)
-				}
-				data.UserManagement = len(users) > 1
-			}
 			loginPage := r.URL.Path == loginURL
 			registerPage := r.URL.Path == "/register"
 			if r.Context().Value(setupPageKey{}) != nil || access.setup != nil && !access.setup.complete.Load() && (loginPage || registerPage || strings.HasPrefix(r.URL.Path, "/auth/")) {
@@ -85,6 +77,19 @@ func (s *Site) configureRendering(cm *content.Manager, accounts user.AccountRepo
 			if loginPage || registerPage {
 				data.ShowLogin = false
 			}
+			if htmx.GetRequest(r).IsFragment() {
+				return data
+			}
+
+			// The account panel belongs to the full page, including history restores.
+			data.UserManagement = data.Admin && access.multiUser
+			if data.Admin && !access.multiUser {
+				users, err := access.administration.ListUsers(r.Context())
+				if err != nil {
+					logger.LogRequestError(r, err)
+				}
+				data.UserManagement = len(users) > 1
+			}
 			if registration && !data.SignedIn {
 				_, err := accounts.GetByEmail(r.Context(), access.emailKey)
 				data.Registration = errors.Is(err, user.ErrUserNotFound)
@@ -93,8 +98,7 @@ func (s *Site) configureRendering(cm *content.Manager, accounts user.AccountRepo
 					logger.LogRequestError(r, err)
 				}
 			}
-			hx := htmx.GetRequest(r)
-			if s.populateNavigation != nil && !hx.IsFragment() {
+			if s.populateNavigation != nil {
 				data = s.populateNavigation(r, data)
 			}
 			return data

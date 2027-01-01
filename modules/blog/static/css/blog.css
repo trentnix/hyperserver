@@ -588,6 +588,13 @@ form .post-time-field:has(:user-invalid):focus-within { outline: 2px solid var(-
 .draft-recovery { margin: 16px 0; padding: 12px 16px; background: var(--surface); border-left: 3px solid #cbd1da; }
 .draft-recovery p { margin: 0; }
 .draft-recovery .form-actions { margin: 12px 0; }
+/* CodeMirror needs to measure the form before draft tracking enables editing. */
+.editor-loading { display: none; }
+html.loading .editor-loading { display: flex; align-items: center; gap: 1rem; }
+html.loading form[data-draft-owner] { visibility: hidden; }
+/* Keep the warning visible if a shared dependency prevents both modules from running. */
+html.loading .editor-unavailable,
+.editor-panel:has([data-draft-status]:not([hidden])) .editor-unavailable { display: none; }
 /* Keep short recovery messages from shrinking the editor at its scroll limit. */
 .draft-status { min-height: 2lh; margin: 12px 0 0; color: var(--muted); font-size: .85em; }
 .draft-status--error { color: var(--error-ink, #a12626); }

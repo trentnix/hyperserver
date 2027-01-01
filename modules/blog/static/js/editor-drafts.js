@@ -171,6 +171,39 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
     }
   }
 
+  function initialBaseline(state) {
+    const {form} = state;
+    // Rejected ordinary submissions already contain unsaved edits.
+    if (form.hasAttribute('data-unsaved')) return '';
+
+    // The author may have used the native fields before the editor loaded.
+    // Keep the initialized component values, but compare ordinary fields to their HTML defaults.
+    const baseline = snapshot(state);
+    // The image picker can run first. Hidden inputs mirror changes into defaultValue.
+    baseline.previewImage = form.elements.previewImage.dataset.initialValue;
+    for (const field of state.fields) {
+      if (field.type === 'hidden' || state.componentSources.includes(field)) continue;
+      if (field.type === 'radio') {
+        if (field.defaultChecked) baseline[field.name] = field.value;
+      } else if (field.type === 'select-one') {
+        const selected = [...field.options].find(option => option.defaultSelected);
+        baseline[field.name] = (selected || field.options[0])?.value ?? '';
+      } else {
+        baseline[field.name] = field.type === 'checkbox' ? field.defaultChecked : field.defaultValue;
+      }
+    }
+    // A loaded revision is an edit relative to the current saved version.
+    if (form.dataset.currentContent) {
+      for (const [name, value] of Object.entries(JSON.parse(form.dataset.currentContent))) {
+        // Match browser normalization without changing the editor.
+        const field = form.elements.namedItem(name)?.cloneNode();
+        if (field) field.value = value;
+        baseline[name] = field?.value ?? value;
+      }
+    }
+    return JSON.stringify(baseline);
+  }
+
   function initialize() {
     document.querySelectorAll('form[data-draft-owner]').forEach(form => {
       if (states.has(form) || !form.dataset.draftOwner) return;
@@ -185,20 +218,7 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
         componentSources: [...form.querySelectorAll('[data-post-component] textarea[name], [data-post-picker-source]')].filter(field => !field.closest('[data-component-id]')),
         status: form.querySelector('[data-draft-status]')
       };
-      // Rejected ordinary submissions contain unsaved input, not a server baseline.
-      state.baseline = form.hasAttribute('data-unsaved') ? '' : encoded(state);
-      // A loaded saved version is an edit, not the current server baseline.
-      // The concurrency token always belongs to the newly opened editor, not a recovery copy.
-      if (form.dataset.currentContent && !form.hasAttribute('data-unsaved')) {
-        const baseline = snapshot(state);
-        for (const [name, value] of Object.entries(JSON.parse(form.dataset.currentContent))) {
-          // Match the browser's input and textarea normalization without changing the editor.
-          const field = form.elements.namedItem(name)?.cloneNode();
-          if (field) field.value = value;
-          baseline[name] = field?.value ?? value;
-        }
-        state.baseline = JSON.stringify(baseline);
-      }
+      state.baseline = initialBaseline(state);
       states.set(form, state);
       publishBaseline(state);
       state.status.hidden = false;
@@ -403,6 +423,6 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
     }
   });
   document.addEventListener('htmx:finally:request', () => states.forEach(state => { state.approved = null; }));
-  document.addEventListener('DOMContentLoaded', initialize);
+  initialize();
   document.addEventListener('htmx:after:process', initialize);
 })();

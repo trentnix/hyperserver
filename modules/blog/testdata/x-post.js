@@ -186,7 +186,7 @@
     await wait(() => button.hidden && !button.disabled);
     assert(document.activeElement === otherLink, 'Finishing loading must not steal focus after the reader moves away.');
     await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-    await wait(() => document.querySelector('#social-post-description'));
+    await waitForEditor();
     assert(document.querySelector('#social-post-description').value === description && JSON.parse(document.querySelector('[name="socialPost"]').value).imageID === sessionStorage.getItem('x-post-image') && !document.querySelector('[data-post-component="social-post"] [data-component-unsaved]:not([hidden])'), 'Reopening must preserve content and the screenshot with a clean saved indicator.');
     sessionStorage.removeItem('x-post-stage'); sessionStorage.removeItem('x-post-image'); await report('PASS');
   } catch (error) { await report(String(error) + '\n' + (error.stack || '')); }

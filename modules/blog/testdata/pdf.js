@@ -229,7 +229,7 @@
       }
       const oldCanvas = section.querySelector('[data-pdf-slide] canvas');
       await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-      await wait(() => document.querySelector('[data-post-component="pdf-preview"] input'));
+      await waitForEditor();
       assert(document.querySelector('#post-form').elements.pdf.value.includes('two pages'), 'Reopening the editor must retain the PDF fields.');
       assert(!document.querySelector('[data-post-component="pdf-preview"] input[type="checkbox"]').checked, 'Reopening the editor must retain the download setting.');
       const restoredPresentation = document.querySelector('.pdf-editor-presentation-option input');

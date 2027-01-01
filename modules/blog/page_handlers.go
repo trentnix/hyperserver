@@ -14,6 +14,7 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/routing"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
@@ -320,9 +321,9 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 		data.DisplayOrderText = r.PostForm.Get("displayOrder")
 		data.Slug = strings.TrimSpace(r.PostForm.Get("slug"))
 	}
-	page := m.views["pageEditor"].Content(r, data)
-	if page.IsFragment() && status >= 400 {
-		page = m.views["formError"].Content(r, data)
+	view := m.views["pageEditor"]
+	if status >= 400 && htmx.GetRequest(r).IsFragment() {
+		view = m.views["formError"]
 	} else {
 		data.TagSuggestions = m.tagSuggestions(r)
 		data.TimeZone = m.siteTimeZone().String()
@@ -367,8 +368,8 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 			// Preserve the submitted choice if lookup failed or the parent is invalid.
 			data.Parents = append(data.Parents, Page{ID: p.ParentID, Title: "Unavailable parent"})
 		}
-		page.Data = data
 	}
+	page := view.Content(r, data)
 	page.Title = "Edit page"
 	if p.ID == "" {
 		page.Title = "New page"

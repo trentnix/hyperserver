@@ -1,6 +1,6 @@
-// Select the enhanced navigation styles before the browser lays out the body.
-// Without JavaScript, the ordinary navigation links remain available.
-document.documentElement.classList.add('js');
+// Set the initial styles before the body paints. With scripting disabled,
+// ordinary navigation and forms stay available immediately.
+document.documentElement.classList.add('js', 'loading');
 
 // Apply the reader's choice before the body paints. The saved site default
 // supplies the appearance until the reader chooses a mode.
@@ -33,6 +33,7 @@ document.documentElement.classList.add('js');
 
   readMode();
   document.addEventListener('DOMContentLoaded', () => {
+    root.classList.remove('loading');
     toggle = document.querySelector('[data-appearance-toggle]');
     if (!toggle) return;
     updateToggle();

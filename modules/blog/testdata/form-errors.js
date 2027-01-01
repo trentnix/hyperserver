@@ -86,6 +86,7 @@
     }
     if (stage === 'admin') {
       let form = await navigate('/pages/create', '#page-form');
+      await waitForEditor();
       await nativeError(form, 'title');
       edit(form.elements.title, 'Error checks');
       edit(form.elements.displayOrder, '1000001');

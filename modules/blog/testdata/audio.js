@@ -176,7 +176,7 @@
     await wait(() => !player.seeking);
     assert(Math.abs(player.currentTime - 1) < .15, 'Seeking must work.');
     await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-    await wait(() => document.querySelector('#audio-title'));
+    await waitForEditor();
     assert(document.querySelector('#audio-title').value === title && !document.querySelector('[data-audio-editor] [data-component-unsaved]:not([hidden])'), 'Reopening must retain details with a clean saved indicator.');
     const savedNames = [...document.querySelectorAll('#post-form [data-audio-name]')];
     assert(savedNames.length === 2 && savedNames.every(name => name.textContent === sessionStorage.getItem('audio-filename')) && !filenameRequests.length,

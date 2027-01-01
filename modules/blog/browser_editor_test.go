@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
@@ -126,6 +127,68 @@ func TestBrowserStaleEditorNavigation(t *testing.T) {
 			return h
 		},
 	})
+}
+
+func TestBrowserEditorLoading(t *testing.T) {
+	browser := requireFirefox(t)
+	for _, tc := range []struct {
+		name, path string
+		earlyInput bool
+	}{
+		{"direct", "/post/create", false},
+		{"htmx", "/post/manage", false},
+		{"early input", "/post/create?early", true},
+		{"early preview removal", "/post/update/{id}?early", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := registeredHarness(t)
+			h.login(t)
+			path := tc.path
+			if strings.Contains(path, "{id}") {
+				photo := mediaUpload(t, h.blog, "Saved preview")
+				post, err := h.blog.persistPost(t.Context(), Post{
+					Title: "Preview", Slug: "preview", Markdown: "Body", PreviewImage: photo.ID,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = strings.Replace(path, "{id}", post.ID, 1)
+			}
+			testBrowser(t, browser, "390", browserScenario{
+				scriptFile: "testdata/editor-loading.js", startPath: path, authenticated: true, earlyScript: true,
+				setup: func(*testing.T) *harness { return h },
+				routes: func(h *harness) map[string]http.HandlerFunc {
+					// Hold the first download until the browser has checked the native form.
+					release := make(chan struct{})
+					var attempted atomic.Bool
+					routes := map[string]http.HandlerFunc{
+						"/assets/" + h.blog.site.editorVersion + "/js/writing.js": func(w http.ResponseWriter, r *http.Request) {
+							if !attempted.Swap(true) {
+								select {
+								case <-release:
+								case <-r.Context().Done():
+									return
+								}
+								if !tc.earlyInput {
+									http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+									return
+								}
+							}
+							h.app.Handler.ServeHTTP(w, r)
+						},
+						"/test/release-writing": func(w http.ResponseWriter, r *http.Request) {
+							close(release)
+							w.WriteHeader(http.StatusNoContent)
+						},
+					}
+					if tc.earlyInput {
+						routes["/assets/js/startup.js"] = http.NotFound
+					}
+					return routes
+				},
+			})
+		})
+	}
 }
 
 func TestBrowserEditorWithoutHTMX(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/media"
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/components/form"
+	"github.com/trentnix/hyperserver/pkg/components/htmx"
 	"github.com/trentnix/hyperserver/pkg/services/flash"
 	"github.com/trentnix/hyperserver/pkg/services/logger"
 	"github.com/trentnix/hyperserver/pkg/util"
@@ -305,9 +306,8 @@ func (m *module) renderProfileEditor(w http.ResponseWriter, r *http.Request, p P
 	data.InitialProfile = current.Version == 0
 	// Failed HTMX submissions leave the mounted editor and its concurrency token intact.
 	view := m.views["profileEditor"]
-	page := view.Content(r, data)
-	if page.IsFragment() && status >= 400 {
-		page = m.views["formError"].Content(r, data)
+	if status >= 400 && htmx.GetRequest(r).IsFragment() {
+		view = m.views["formError"]
 	} else {
 		versions, err := m.profileStore.ListProfileRevisions(r.Context())
 		if err != nil && status < 400 {
@@ -330,8 +330,8 @@ func (m *module) renderProfileEditor(w http.ResponseWriter, r *http.Request, p P
 		}
 		data.MissingImages = missing
 		data.UploadStorageFull = m.uploadStorageFull(r)
-		page = view.Content(r, data)
 	}
+	page := view.Content(r, data)
 	page.Title, page.ResponseStatusCode = "Site Profile", status
 	if err := page.Render(w, r); err != nil {
 		page.HandleRenderError(w, r, "Unable to display the site profile.", err)

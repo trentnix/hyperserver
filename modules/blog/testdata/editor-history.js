@@ -32,7 +32,8 @@
       return;
     }
     assert(stage === 'editor', 'History navigation unexpectedly reloaded the document.');
-    const {getMarkdownEditor} = await import('/assets/js/markdown-editor.js');
+    const loads = file => performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('/' + file)).length;
+    assert(!window.EasyMDE && !loads('writing.js') && !loads('markdown-editor.js'), 'Post management must leave the writing tools unloaded.');
     sessionStorage.setItem('editor-history-stage', 'restoring');
     const article = document.querySelector('#article-content');
 
@@ -44,6 +45,8 @@
       await wait(() => location.pathname === path && article.querySelector('.action-edit') && !article.classList.contains('htmx-settling'));
       article.querySelector('.action-edit').click();
       await wait(() => article.querySelector('.CodeMirror') && !article.classList.contains('htmx-settling'));
+      assert(getComputedStyle(article.querySelector('form[data-draft-owner]')).visibility === 'visible' && !article.querySelector('[data-draft-status]').hidden,
+        'The editor must be ready for writing with draft recovery active.');
       const cancel = article.querySelector('.form-actions a.button-secondary');
       assert(cancel.getAttribute('href') === path, 'Cancel must return to the viewed content.');
       cancel.click();
@@ -64,12 +67,15 @@
     document.querySelector('#site-menu a[href="/about"]').click();
     await wait(() => location.pathname === '/about' && article.querySelector('h1')?.textContent === 'About Me');
 
+    const {getMarkdownEditor} = await import('/assets/js/markdown-editor.js');
+
     // Repeated restoration must create one working editor, not duplicate instances.
     for (let attempt = 0; attempt < 2; attempt++) {
       history.back();
       await wait(() => location.pathname === '/post/create' && article.querySelector('.CodeMirror'));
       assert(document.querySelector('#article-content') === article, 'History replaced the article container.');
       assert(article.querySelectorAll('.CodeMirror').length === 1, 'History duplicated the editor.');
+      assert(loads('writing.js') === 1 && loads('easymde.min.js') === 1, 'History must reuse the writing tools.');
       const form = article.querySelector('#post-form');
       if (attempt > 0) assert(!form.querySelector('[data-draft-recovery]').hidden, 'History restoration must offer the unsaved writing.');
       const textarea = form.elements.content;

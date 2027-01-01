@@ -194,8 +194,10 @@ func TestBrowserComponentsWithoutEditorScript(t *testing.T) {
 	const slug = "native-editor-review"
 	pageBody := "Original writing.\n\n" + placementMarker("callout")
 	for _, tc := range []struct{ name, path, body, missingScript string }{
-		{"page", "/page/" + slug, pageBody, "/assets/js/admin.js"},
-		{"post", "/post/s/" + slug, "", "/assets/js/admin.js"},
+		{"page", "/page/" + slug, pageBody, "/assets/js/writing.js"},
+		{"post", "/post/s/" + slug, "", "/assets/js/writing.js"},
+		{"post_without_media", "/post/s/" + slug, "", "/assets/js/media.js"},
+		{"page_without_editor_fragment", "/page/" + slug, pageBody, "/assets/js/editor-fragment.js"},
 		{"page_without_easymde", "/page/" + slug, pageBody, "/assets/lib/easymde/easymde.min.js"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -221,7 +223,7 @@ func TestBrowserComponentsWithoutEditorScript(t *testing.T) {
 				routes: func(*harness) map[string]http.HandlerFunc {
 					emptyScript := func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Type", "text/javascript") }
 					return map[string]http.HandlerFunc{
-						tc.missingScript:               emptyScript,
+						tc.missingScript:               http.NotFound,
 						"/assets/lib/htmx/htmx.min.js": emptyScript,
 					}
 				},

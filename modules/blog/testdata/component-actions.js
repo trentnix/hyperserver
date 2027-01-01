@@ -6,6 +6,11 @@ async function waitForComponent(condition, description) {
   }
 }
 
+// An HTMX swap can finish before the editor has restored its fields and started tracking edits.
+async function waitForEditor() {
+  await waitForComponent(() => document.querySelector('form [data-draft-status]:not([hidden])'), 'editor initialization');
+}
+
 async function closeComponentSettings(form) {
   const done = form.querySelector('.component-dialog[open] [data-component-done]');
   if (!done) return;

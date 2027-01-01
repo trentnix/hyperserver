@@ -185,7 +185,7 @@
       assert(frame.src === 'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?autoplay=0&playsinline=1&start=90', 'YouTube must use its validated ID and requested start time.');
       assert(!video.querySelector('a'), 'The player must not have a redundant external viewing link.');
       await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-      await wait(() => document.querySelector('#video-title'));
+      await waitForEditor();
       const form = document.querySelector('#post-form');
       assert(form.querySelector('#video-title').value === title && form.querySelector('#video-caption').value === caption, 'Reopening the editor must preserve video fields.');
       form.querySelector('[data-component-row="video"] [data-component-edit]').click();

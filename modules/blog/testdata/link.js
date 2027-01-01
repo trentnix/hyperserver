@@ -193,7 +193,7 @@
       assert(card.textContent.includes('thoughtfully') && card.textContent.includes('manually edited') && card.textContent.includes('example.test') && !card.querySelector('img'), 'The saved card must retain edits, show its real domain, and honor the image toggle.');
       assert(document.documentElement.scrollWidth <= innerWidth + 1, 'The card must fit narrow and wide viewports.');
       await htmx.ajax('GET', document.querySelector('a[href^="/post/update/"]').getAttribute('href'), {target: '#article-content', swap: 'innerHTML'});
-      await wait(() => document.querySelector('#link-title'));
+      await waitForEditor();
       const form = document.querySelector('#post-form');
       assert(form.querySelector('#link-title').value.includes('thoughtfully') && !form.querySelector('[data-link-editor] input[type="checkbox"]').checked, 'Reopening the editor must preserve the card.');
       form.querySelector('[data-link-editor] input[type="checkbox"]').click();
