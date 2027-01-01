@@ -108,6 +108,35 @@ func (s *Site) configureRendering(cm *contentservice.ContentManagerService, acco
 	}, content.TemplatePath{FS: blogModuleFS, Path: responsesFile})
 }
 
+func prepareViews(cm *contentservice.ContentManagerService) (map[string]*content.View, error) {
+	templates, err := prepareTemplates(cm)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{
+		"albumViewer", "albumSelection", "imageSelection", "imageUploadFeedback", "albumOrder", "albumOrderError",
+		"filePickerResults", "fileUploadFeedback", "postPickerChoices", "seriesSearchResults", "seriesSelection",
+		"mastodonEmbed", "embedFrame", "embedPreview", "socialPreviewFeedback",
+		"metadataPreview", "writingPreview", "componentSettingsError",
+		"users", "userEditor", "userRemove", "invitation",
+		"post", "posts", "archive", "analytics", "search", "recent",
+		"page", "pages", "pageEditor", "editor", "seriesNavigation",
+		"formError", "postError", "delete", "message",
+		"profileEditor", "profileHistory", "profileRevisionPreview",
+		"history", "revisionPreview", "revisionDelete",
+		"media", "mediaLibrary", "mediaUploadError", "mediaDetail", "mediaDelete", "mediaDeleteAll", "mediaDeleteResult",
+	}
+	views := make(map[string]*content.View, len(names))
+	for _, name := range names {
+		view, err := templates.View(cm, "blog."+name)
+		if err != nil {
+			return nil, err
+		}
+		views[name] = view
+	}
+	return views, nil
+}
+
 // prepareTemplates parses the blog's feature templates together at startup so
 // named components can be shared without rereading files for each request.
 func prepareTemplates(cm *contentservice.ContentManagerService) (*content.Templates, error) {

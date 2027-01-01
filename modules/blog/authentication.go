@@ -15,6 +15,45 @@ import (
 // returningUserCookie controls link visibility only. It never grants access.
 const returningUserCookie = "blog_returning_user"
 
+// Access shares blog access with authentication and rendering.
+// Module initialization sets the identity once, before requests are accepted.
+type Access struct {
+	emailKey       string
+	multiUser      bool
+	accounts       user.AccountRepository
+	administration user.AdministrationRepository
+	setup          *setupState
+}
+
+// AllowAccount admits assigned accounts and the initial administrator during setup.
+func (a *Access) AllowAccount(ctx context.Context, address string) (bool, error) {
+	if a == nil || a.accounts == nil {
+		return false, errors.New("blog access is not initialized")
+	}
+	account, err := a.accounts.GetByEmail(ctx, address)
+	if err == nil && role(account.Role).valid() {
+		return a.multiUser || account.RegistrationAuthType != "", nil
+	}
+	if err != nil && !errors.Is(err, user.ErrUserNotFound) {
+		return false, err
+	}
+	if user.EmailKey(address) != a.emailKey {
+		return false, nil
+	}
+	users, err := a.administration.ListUsers(ctx)
+	if err != nil {
+		return false, err
+	}
+	// Another request may have assigned the initial role after GetByEmail.
+	// Use the newer snapshot before denying the configured administrator.
+	for _, current := range users {
+		if user.EmailKey(current.Email) == a.emailKey && role(current.Role).valid() {
+			return a.multiUser || current.RegistrationAuthType != "", nil
+		}
+	}
+	return len(users) == 0, nil
+}
+
 // AuthenticationPolicy supplies the blog's access and onboarding rules
 // for application.Options.AuthPolicy. Configure the site before serving requests.
 // The policy works with every configured provider, not just email and Google.

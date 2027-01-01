@@ -90,6 +90,15 @@ func (m *module) requireRoleWithFeedback(next http.HandlerFunc, allowed func(rol
 	})
 }
 
+// adminPageKey marks management responses without confusing them with public pages viewed by an administrator.
+type adminPageKey struct{}
+
+// requireAdmin rejects accounts that do not satisfy the administrator rule, marks management
+// responses for rendering, and prevents caching, including access denials.
+func (m *module) requireAdmin(next http.HandlerFunc) http.Handler {
+	return m.requireRole(next, func(r role) bool { return r == roleAdmin })
+}
+
 func (m *module) requireWriter(next http.HandlerFunc) http.Handler {
 	return m.requireRole(next, role.valid)
 }
