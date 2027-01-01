@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/trentnix/hyperserver/pkg/components/content"
 	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
@@ -234,14 +234,6 @@ func (s recentRepository) ListRecent(ctx context.Context, limit int) ([]ArchiveE
 // TestRecentHandlerCache checks recovery, module isolation, and request-specific rendering.
 func TestRecentHandlerCache(t *testing.T) {
 	h := newHarness(t)
-	templates, err := prepareTemplates(h.app.ContentManager)
-	if err != nil {
-		t.Fatal(err)
-	}
-	view, err := templates.View(h.app.ContentManager, "blog.recent")
-	if err != nil {
-		t.Fatal(err)
-	}
 	calls := 0
 	store := recentRepository{read: func(_ context.Context, limit int) ([]ArchiveEntry, error) {
 		calls++
@@ -253,7 +245,7 @@ func TestRecentHandlerCache(t *testing.T) {
 		}
 		return []ArchiveEntry{{Slug: "one", Title: "One <post>"}}, nil
 	}}
-	m := &module{app: h.app.ApplicationServer, settings: &Settings{RecentPostCount: 3}, posts: store, views: map[string]*content.View{"recent": view}}
+	m := &module{app: h.app.ApplicationServer, settings: &Settings{RecentPostCount: 3}, posts: store, views: h.blog.views}
 	for i, status := range []int{http.StatusInternalServerError, http.StatusOK, http.StatusOK} {
 		r := session.AddSessionManagerToRequestContext(httptest.NewRequest(http.MethodGet, "/posts/recent", nil), h.app.Sessions)
 		if i == 2 {
@@ -411,4 +403,61 @@ func TestRecentPostChanges(t *testing.T) {
 	id = strings.TrimPrefix(posts.Channel.Items[1].GUID, "https://blog.example/post/id/")
 	requireStatus(t, h.submitDelete(t, "/post/delete/"+id, false), http.StatusSeeOther)
 	read("", "", 1)
+}
+
+// TestRecentPosts keeps navigation short without hiding entries from the archive.
+func TestRecentPosts(t *testing.T) {
+	for _, limit := range []int{1, 3, 10, 20} {
+		t.Run(fmt.Sprintf("limit=%d", limit), func(t *testing.T) {
+			testRecentPosts(t, limit)
+		})
+	}
+}
+
+func testRecentPosts(t *testing.T, limit int) {
+	t.Helper()
+	h := newHarnessWithRecentPostCount(t, limit)
+	h.register(t)
+	h.verify(t)
+	h.login(t)
+	links := regexp.MustCompile(`<li><a href="/post/s/([^"]+)">`)
+	created := 0
+	for _, count := range []int{0, 1, 10, 12} {
+		for created < count {
+			created++
+			requireStatus(t, h.request(http.MethodPost, "/post", url.Values{
+				"slug": {fmt.Sprintf("post-%02d", created)}, "title": {"Post <title>"}, "content": {"Body"},
+			}, false), http.StatusSeeOther)
+			h.publish(t, fmt.Sprintf("post-%02d", created))
+		}
+		for _, path := range []string{"/posts/recent", "/posts"} {
+			t.Run(fmt.Sprintf("%s/%d", path, count), func(t *testing.T) {
+				w := h.request(http.MethodGet, path, nil, true)
+				requireStatus(t, w, http.StatusOK)
+				body := w.Body.String()
+				want := count
+				if path == "/posts/recent" {
+					want = min(count, limit)
+					if !strings.Contains(body, `href="/posts"`) {
+						t.Error("recent posts must link to the full archive")
+					}
+				}
+				matches := links.FindAllStringSubmatch(body, -1)
+				if len(matches) != want {
+					t.Fatalf("got %d post links, want %d", len(matches), want)
+				}
+				for i, match := range matches {
+					if expected := fmt.Sprintf("post-%02d", count-i); match[1] != expected {
+						t.Errorf("link %d = %q, want %q", i, match[1], expected)
+					}
+				}
+				if count == 0 && !strings.Contains(body, "No posts yet.") {
+					t.Error("missing empty state")
+				}
+				if count > 0 && !strings.Contains(body, "Post &lt;title&gt;") {
+					t.Error("post titles must be escaped")
+				}
+			})
+		}
+	}
 }

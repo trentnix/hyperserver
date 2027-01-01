@@ -15,7 +15,7 @@ import (
 func TestComparisonFormsHistoryAndMedia(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			value := components.Comparison{BeforeID: mediaUpload(t, h.blog, "Before").ID, AfterID: mediaUpload(t, h.blog, "After").ID, BeforeLabel: "Original", AfterLabel: "Revised", Caption: "Keep this comparison."}
 			fields := url.Values{"title": {""}, "slug": {"comparison-review"}, "comparison": {writing.JSON(value)}, "componentOrder": {`["image-comparison"]`}}

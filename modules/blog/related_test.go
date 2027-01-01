@@ -63,7 +63,7 @@ func relatedSource(t *testing.T, value components.Related) string {
 }
 
 func TestRepeatedRelatedPosts(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	ctx := t.Context()
 	var ids []string
 	for i := range components.MaxRelatedLinks + 1 {
@@ -93,7 +93,7 @@ func TestRepeatedRelatedPosts(t *testing.T) {
 }
 
 func TestRelatedPageLinksFollowPublication(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	ctx := t.Context()
 	save := func(page Page) Page {
@@ -172,7 +172,7 @@ func TestRelatedPageLinksFollowPublication(t *testing.T) {
 }
 
 func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	ctx := t.Context()
 	first, err := h.blog.persistPost(ctx, Post{Title: "First target", Markdown: "Body"})
@@ -245,7 +245,7 @@ func TestRelatedVisibilityAndCurrentLinks(t *testing.T) {
 func TestRelatedFormsAndHistory(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(strconv.FormatBool(hx), func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			target, err := h.blog.persistPost(t.Context(), Post{Title: "A target", Markdown: "Body"})
 			if err != nil {
@@ -383,7 +383,7 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 }
 
 func TestRelatedSchedulingAndFailures(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	start := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 	advance := publicationClock(h, start)
 	target, err := h.blog.persistPost(t.Context(), Post{Title: "Later target", Markdown: "Body", Published: start.Add(time.Hour)})
@@ -428,7 +428,7 @@ func (failedRelatedPosts) ListMetadata(context.Context) ([]Post, error) {
 }
 
 func TestRelatedChoicesRequireSearch(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	const title = `Searchable <em>"title"</em>`
 	post, err := h.blog.persistPost(t.Context(), Post{Title: title, Markdown: "Body"})
@@ -457,7 +457,7 @@ func TestRelatedChoicesRequireSearch(t *testing.T) {
 }
 
 func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for i := range 31 {
 		if _, err := h.blog.persistPost(t.Context(), Post{Title: "A guide " + strconv.Itoa(i), Markdown: "Body"}); err != nil {
@@ -476,7 +476,7 @@ func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
 }
 
 func TestRelatedSelectionResolvesOnlySelectedKinds(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post, err := h.blog.persistPost(t.Context(), Post{Title: "Related target", Markdown: "Body"})
 	if err != nil {

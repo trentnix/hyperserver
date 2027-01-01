@@ -39,10 +39,6 @@ func finalComponentsBlock(document ast.Node, source []byte) *ast.FencedCodeBlock
 	return block
 }
 
-func parseDocument(source string) (Document, error) {
-	return defaultCatalog.parse(source)
-}
-
 func (catalog Catalog) parse(source string) (Document, error) {
 	var header struct {
 		Version int `json:"version"`

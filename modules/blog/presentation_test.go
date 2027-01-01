@@ -2,15 +2,21 @@ package blog
 
 import (
 	"context"
+	"errors"
+	"html"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
+	"github.com/trentnix/hyperserver/pkg/components/messages"
+	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
 func TestComponentCatalogMetadata(t *testing.T) {
@@ -218,5 +224,235 @@ func TestAuthenticationPagesOmitReaderSearch(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestPageRenderingFailures checks that handlers report render errors without leaking their cause.
+func TestPageRenderingFailures(t *testing.T) {
+	h := newHarness(t)
+	h.app.ContentManager.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
+		return nil, nil, errors.New("private notification failure")
+	}
+	for _, path := range []string{"/", "/about", "/projects", "/posts"} {
+		for _, hx := range []bool{false, true} {
+			w := h.request(http.MethodGet, path, nil, hx)
+			requireStatus(t, w, http.StatusInternalServerError)
+			body := w.Body.String()
+			if !strings.Contains(body, "Unable to display this page.") || strings.Contains(body, "private notification failure") {
+				t.Errorf("path=%s HTMX=%v: unexpected rendering error response: %s", path, hx, body)
+			}
+		}
+	}
+}
+
+// TestNotFoundResponses preserves the blog's message and layout in both response modes.
+func TestNotFoundResponses(t *testing.T) {
+	h := newHarness(t)
+	for _, hx := range []bool{false, true} {
+		for _, path := range []string{"/missing", "/post/s/missing"} {
+			w := h.request(http.MethodGet, path, nil, hx)
+			requireStatus(t, w, http.StatusNotFound)
+			body := w.Body.String()
+			if !strings.Contains(body, `<div class="page-message" role="status">That page could not be found.</div>`) {
+				t.Errorf("path=%s HTMX=%v: missing not-found message in %s", path, hx, body)
+			}
+			if strings.Contains(body, "<html") == hx {
+				t.Errorf("path=%s HTMX=%v: unexpected page layout", path, hx)
+			}
+		}
+	}
+}
+
+// TestManagementResponses preserves direct navigation while serving article fragments
+// for management links and complete pages for uncached browser-history restores.
+func TestManagementResponses(t *testing.T) {
+	h := newHarness(t)
+	h.register(t)
+	h.verify(t)
+	h.login(t)
+	for _, page := range []struct{ path, title string }{
+		{"/post/manage", "Posts"},
+		{"/pages", "Pages"},
+		{"/profile", "Site Profile"},
+		{"/media", "Media"},
+	} {
+		for _, mode := range []string{"direct", "fragment", "history"} {
+			t.Run(page.path+"/"+mode, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodGet, "https://blog.example"+page.path, nil)
+				for _, cookie := range h.cookies {
+					r.AddCookie(cookie)
+				}
+				if mode != "direct" {
+					r.Header.Set("HX-Request", "true")
+					r.Header.Set("HX-Target", "div#article-content")
+				}
+				if mode == "history" {
+					r.Header.Set("HX-History-Restore-Request", "true")
+				}
+				w := httptest.NewRecorder()
+				h.app.Handler.ServeHTTP(w, r)
+				requireStatus(t, w, http.StatusOK)
+
+				body := w.Body.String()
+				if strings.Contains(body, "<html") != (mode != "fragment") || !strings.Contains(body, "<title>Trent Nix | "+page.title+"</title>") {
+					t.Fatal("unexpected management layout or document title", body)
+				}
+				if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("HX-Redirect") != "" {
+					t.Fatal("management response must remain private without forcing a reload", w.Header())
+				}
+			})
+		}
+	}
+}
+
+// TestReadingResponses preserves full-page navigation and limits fragment titles
+// to requests that replace the article, not the sidebar or editor.
+func TestReadingResponses(t *testing.T) {
+	h := newHarness(t)
+	h.register(t)
+	h.verify(t)
+	h.login(t)
+	requireStatus(t, h.request(http.MethodPost, "/post", url.Values{
+		"slug": {"reading"}, "title": {"Reading <post>"}, "content": {"Post body"},
+	}, false), http.StatusSeeOther)
+	h.publish(t, "reading")
+
+	for _, tt := range []struct {
+		name, path, target, title string
+		hx, restore, full         bool
+	}{
+		{name: "ordinary post", path: "/post/s/reading", full: true, title: "Reading <post>"},
+		{name: "article fragment", path: "/post/s/reading", target: "article-content", hx: true, title: "Reading <post>"},
+		{name: "sidebar fragment", path: "/posts/recent", target: "post-archive", hx: true},
+		{name: "other fragment", path: "/post/s/reading", hx: true},
+		{name: "history restore", path: "/post/s/reading", target: "article-content", hx: true, restore: true, full: true, title: "Reading <post>"},
+		{name: "about page", path: "/about", full: true, title: "About Me"},
+		{name: "about fragment", path: "/about", target: "article-content", hx: true, title: "About Me"},
+		{name: "projects page", path: "/projects", full: true, title: "Projects"},
+		{name: "projects fragment", path: "/projects", target: "article-content", hx: true, title: "Projects"},
+		{name: "archive page", path: "/posts", full: true, title: "All Posts"},
+		{name: "archive fragment", path: "/posts", target: "article-content", hx: true, title: "All Posts"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "https://blog.example"+tt.path, nil)
+			r.Header.Set("HX-Target", "div#"+tt.target)
+			if tt.hx {
+				r.Header.Set("HX-Request", "true")
+			}
+			if tt.restore {
+				r.Header.Set("HX-History-Restore-Request", "true")
+			}
+			w := httptest.NewRecorder()
+			h.app.Handler.ServeHTTP(w, r)
+			requireStatus(t, w, http.StatusOK)
+
+			body := w.Body.String()
+			if strings.Contains(body, "<html") != tt.full || strings.Contains(body, "hx-history-elt") != tt.full {
+				t.Errorf("full page = %v: unexpected page shell in %s", tt.full, body)
+			}
+			if strings.Contains(body, "<title>") != (tt.title != "") {
+				t.Errorf("title = %q: unexpected title in %s", tt.title, body)
+			}
+			if tt.title != "" && !strings.Contains(body, "<title>Trent Nix | "+html.EscapeString(tt.title)+"</title>") {
+				t.Errorf("missing escaped title %q in %s", tt.title, body)
+			}
+		})
+	}
+}
+
+// TestNotificationRendering keeps page and HTMX notifications consistent and escaped.
+func TestNotificationRendering(t *testing.T) {
+	h := newHarness(t)
+	h.app.ContentManager.LoadNotifications = func(*http.Request) ([]messages.Notification, func(http.ResponseWriter) error, error) {
+		return []messages.Notification{
+			messages.NewNotification("Saved <script>alert(1)</script>", messages.NotificationTypeSuccess),
+			messages.NewNotification("Delivery failed", messages.NotificationTypeError),
+		}, nil, nil
+	}
+	for _, hx := range []bool{false, true} {
+		response := h.request(http.MethodGet, "/about", nil, hx)
+		requireStatus(t, response, http.StatusOK)
+		body := response.Body.String()
+		for _, want := range []string{
+			`class="notification notification--success"`,
+			`role="status">Saved &lt;script&gt;alert(1)&lt;/script&gt;`,
+			`class="notification notification--error">`,
+			`role="alert">Delivery failed`,
+			`aria-label="Dismiss notification"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("HTMX=%v: missing %q in %s", hx, want, body)
+			}
+		}
+		if strings.Count(body, `class="notification notification--success"`) != 1 {
+			t.Errorf("HTMX=%v: only success notifications should expire", hx)
+		}
+		if hx && !strings.Contains(body, `hx-swap-oob="beforeend"`) {
+			t.Error("HTMX notifications must append to the existing notification region")
+		}
+	}
+}
+
+type navigationRepository struct {
+	repository
+	latest  Post
+	entries []ArchiveEntry
+	err     error
+}
+
+func (s navigationRepository) Latest(context.Context) (Post, error) { return s.latest, s.err }
+func (s navigationRepository) NextPublication(context.Context) (time.Time, error) {
+	return time.Time{}, s.err
+}
+func (s navigationRepository) ListArchive(context.Context) ([]ArchiveEntry, error) {
+	return s.entries, s.err
+}
+func (s navigationRepository) ListArchivePage(_ context.Context, limit, offset int) ([]ArchiveEntry, error) {
+	start := min(offset, len(s.entries))
+	return s.entries[start:min(start+limit, len(s.entries))], s.err
+}
+func (s navigationRepository) ListRecent(_ context.Context, limit int) ([]ArchiveEntry, error) {
+	return s.entries[:min(len(s.entries), limit)], s.err
+}
+
+func TestNavigationHandlers(t *testing.T) {
+	h := newHarness(t)
+	m := &module{
+		app: h.app.ApplicationServer, views: h.blog.views, settings: &Settings{RecentPostCount: 3},
+	}
+	date := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		store   navigationRepository
+		status  int
+		text    string
+	}{
+		{"empty home", m.index, navigationRepository{err: errNotFound}, http.StatusOK, "No posts yet."},
+		{"latest post", m.index, navigationRepository{latest: Post{Title: "Newest post", Markdown: "Latest body", Published: date}}, http.StatusOK, "Latest body"},
+		{"empty archive", m.archive, navigationRepository{}, http.StatusOK, "No posts yet."},
+		{"empty recent posts", m.recent, navigationRepository{}, http.StatusOK, "No posts yet."},
+		{"recent entries", m.recent, navigationRepository{entries: []ArchiveEntry{{Slug: "newest", Title: "Newest post", Published: date}}}, http.StatusOK, `/post/s/newest`},
+		{"archive entries", m.archive, navigationRepository{entries: []ArchiveEntry{{Slug: "older", Title: "Older post", Published: date}}}, http.StatusOK, `/post/s/older`},
+		{"home storage failure", m.index, navigationRepository{err: errors.New("private storage failure")}, http.StatusInternalServerError, "Unable to access blog storage"},
+		{"archive storage failure", m.archive, navigationRepository{err: errors.New("private storage failure")}, http.StatusInternalServerError, "Unable to access blog storage"},
+		{"recent posts storage failure", m.recent, navigationRepository{err: errors.New("private storage failure")}, http.StatusInternalServerError, "Unable to access blog storage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// List is deliberately unavailable: neither navigation handler needs full post collections.
+			m.posts = tc.store
+			m.recentPosts.invalidate()
+			m.archivePosts.invalidate()
+			r := session.AddSessionManagerToRequestContext(httptest.NewRequest("GET", "/", nil), h.app.Sessions)
+			w := httptest.NewRecorder()
+			tc.handler(w, r)
+			requireStatus(t, w, tc.status)
+			if !strings.Contains(w.Body.String(), tc.text) {
+				t.Fatalf("missing %q in response", tc.text)
+			}
+			if strings.Contains(w.Body.String(), "private storage") {
+				t.Fatal("storage error exposed")
+			}
+		})
 	}
 }

@@ -137,7 +137,7 @@ func (r catalogNoteRenderer) RegisterFuncs(register renderer.NodeRendererFuncReg
 
 func TestUnsupportedComponentPayloadIsContentError(t *testing.T) {
 	for _, payload := range []string{`{"unexpected":"value"}`, `["wrong shape"]`, `[{"id":"unused","unknown":true}]`} {
-		_, err := parseDocument(`{"version":2,"components":[{"type":"photo-album","photos":` + payload + `}]}`)
+		_, err := defaultCatalog.parse(`{"version":2,"components":[{"type":"photo-album","photos":` + payload + `}]}`)
 		var invalid writing.Error
 		if !errors.As(err, &invalid) {
 			t.Fatal("malformed stored payload must remain an author-correctable error", err)

@@ -53,7 +53,7 @@ func TestPlacedComponentsPreviewAndFeed(t *testing.T) {
 }
 
 func TestWritingFeedbackFragments(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	markup := "<script>test</script>"
 	preview := h.request("POST", "/post/preview", url.Values{"content": {"# Draft"},
@@ -168,7 +168,7 @@ func TestEditorHTMLResponses(t *testing.T) {
 }
 
 func TestPickerRenderFailure(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	for _, tc := range []struct{ view, path string }{
 		{"postPickerChoices", "/post/related?q=post"},
@@ -188,7 +188,7 @@ func TestPickerRenderFailure(t *testing.T) {
 }
 
 func TestEditorVersionNavigation(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post := seriesPost(t, h, "Editor version fixture")
 	version := h.blog.site.editorVersion

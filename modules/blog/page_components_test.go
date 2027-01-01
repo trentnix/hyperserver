@@ -16,7 +16,7 @@ import (
 )
 
 func TestPageComponentsSaveAndRestore(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	file := testDownload(t, h, "worksheet.txt", "Page component download")
 	filePath := "/files/" + file.ID
@@ -106,7 +106,7 @@ func TestPageComponentsSaveAndRestore(t *testing.T) {
 }
 
 func TestPageRelatedPostValidation(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	fields := pageFields("page-related-test", true)
 	fields.Set("componentOrder", `["related-posts"]`)

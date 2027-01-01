@@ -3,10 +3,13 @@ package blog
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/png"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -445,5 +448,98 @@ func TestImageUploadMetadataFailure(t *testing.T) {
 	name, err := metadata.GetMediaMetadata(t.Context(), id)
 	if err != nil || name.Filename != "Retry.png" {
 		t.Fatal("retry did not recover", name, err)
+	}
+}
+
+func TestImageUpload(t *testing.T) {
+	h := newHarness(t)
+	h.register(t)
+	h.verify(t)
+	h.login(t)
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		status int
+	}{
+		{"valid", pngData.Bytes(), http.StatusOK},
+		{"svg", []byte(`<svg onload="alert(1)"></svg>`), http.StatusUnprocessableEntity},
+		{"truncated", pngData.Bytes()[:len(pngData.Bytes())-8], http.StatusUnprocessableEntity},
+		{"oversized", make([]byte, media.MaxImageBytes+1), http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			part, err := writer.CreateFormFile("image", "../../picture.png")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(tc.data); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest("POST", "https://blog.example/post/images/upload", &body)
+			r.Header.Set("Content-Type", writer.FormDataContentType())
+			for _, cookie := range h.cookies {
+				r.AddCookie(cookie)
+			}
+			w := httptest.NewRecorder()
+			h.app.Handler.ServeHTTP(w, r)
+			requireStatus(t, w, tc.status)
+			if tc.status != http.StatusOK {
+				return
+			}
+			var result struct{ Data struct{ FilePath string } }
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			id := strings.TrimPrefix(result.Data.FilePath, "/images/")
+			metadata, err := h.blog.mediaMetadata.GetMediaMetadata(t.Context(), id)
+			if err != nil || metadata.Filename != "picture.png" {
+				t.Fatal("upload filename was not retained safely", metadata, err)
+			}
+			saved, err := h.blog.images.OpenVariant(t.Context(), id, originalImage)
+			if err != nil {
+				t.Fatalf("uploaded image was not saved in the configured directory: %v", err)
+			}
+			original, err := io.ReadAll(saved.Content)
+			saved.Content.Close()
+			if err != nil || !bytes.Equal(original, tc.data) {
+				t.Fatalf("original changed: %v", err)
+			}
+			prepared, err := media.PrepareImage(t.Context(), tc.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w = h.request("GET", result.Data.FilePath, nil, false)
+			requireStatus(t, w, http.StatusOK)
+			if !bytes.Equal(w.Body.Bytes(), prepared.Display) || w.Header().Get("Content-Type") != "image/png" {
+				t.Fatal("image roundtrip failed")
+			}
+			w = h.request("HEAD", result.Data.FilePath, nil, false)
+			if w.Body.Len() != 0 {
+				t.Fatal("HEAD returned an image body")
+			}
+		})
+	}
+}
+
+func TestImagePixelLimit(t *testing.T) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	data := encoded.Bytes()
+	// Alter the PNG IHDR without allocating an oversized pixel buffer.
+	binary.BigEndian.PutUint32(data[16:20], 5000)
+	binary.BigEndian.PutUint32(data[20:24], 5000)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	if _, err := media.PrepareImage(t.Context(), data); err == nil || !strings.Contains(err.Error(), "20 million") {
+		t.Fatalf("pixel limit not enforced: %v", err)
 	}
 }

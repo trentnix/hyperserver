@@ -18,6 +18,14 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/session"
 )
 
+// load builds a feed with no scheduled expiration.
+func (c *feedCache) load(ctx context.Context, origin string, build func() ([]byte, error)) (*feedDocument, error) {
+	return c.loadUntil(ctx, origin, func() ([]byte, time.Time, error) {
+		data, err := build()
+		return data, time.Time{}, err
+	})
+}
+
 // TestFeedCacheConcurrentBuild checks both coalescing and invalidation during a build.
 func TestFeedCacheConcurrentBuild(t *testing.T) {
 	for _, invalidate := range []bool{false, true} {

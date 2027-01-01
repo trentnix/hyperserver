@@ -22,7 +22,7 @@ func TestBrowserAlbumPreview(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/album-preview.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -53,7 +53,7 @@ func TestBrowserAlbumReader(t *testing.T) {
 					return r.URL.Path == "/test/image.svg" && r.URL.Query().Get("slow") == "1"
 				},
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					var photos []components.AlbumPhoto
 					for _, caption := range []string{"First", "Second <script>plain text</script>", "Third"} {
 						photo := mediaUpload(t, h.blog, caption)
@@ -108,7 +108,7 @@ func TestBrowserAudio(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/audio.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					audioID = testAudio(t, h).ID
 					testPDF(t, h)
@@ -149,7 +149,7 @@ func testPDFBrowser(t *testing.T, presentation bool) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/pdf.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					testPDF(t, h)
 					testDownload(t, h, "Not a PDF.txt", "Only PDF files belong in the preview library")
@@ -173,7 +173,7 @@ func TestBrowserPDFPresentationRetry(t *testing.T) {
 	testBrowser(t, browser, "320", browserScenario{
 		scriptFile: "testdata/pdf-presentation-retry.js", startPath: "/post/s/presentation-retry", authenticated: true, allowFullscreen: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			file = testPDF(t, h)
 			file.Presentation = true

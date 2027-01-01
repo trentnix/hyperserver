@@ -16,14 +16,6 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
-func registeredBrowserHarness(t *testing.T) *harness {
-	t.Helper()
-	h := newHarness(t)
-	h.register(t)
-	h.verify(t)
-	return h
-}
-
 func setupBrowserHarness(t *testing.T) *harness {
 	t.Helper()
 	return startHarness(t, harnessConfig(t, 10))
@@ -55,7 +47,7 @@ func authChoicesBrowserHarness(email, setupComplete bool) func(*testing.T) *harn
 
 func tagsBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	if _, err := h.blog.persistPost(t.Context(), Post{Title: "Tag source", Markdown: "Body", Tags: "Go, self-hosting", Draft: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +59,7 @@ func tagsBrowserHarness(t *testing.T) *harness {
 
 func editorHistoryBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	if _, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: "cancel-source", Title: "Cancel source", Markdown: "Body", Published: time.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +69,7 @@ func editorHistoryBrowserHarness(t *testing.T) *harness {
 
 func posterUploadBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	account, err := h.app.Accounts.GetByEmail(t.Context(), "trentnix@gmail.com")
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +83,7 @@ func posterUploadBrowserHarness(t *testing.T) *harness {
 
 func profileHistoryBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	image := mediaUpload(t, h.blog, "historical profile image")
 	for i := range 12 {
 		p := h.blog.profile.Current()
@@ -112,7 +104,7 @@ func profileHistoryBrowserHarness(t *testing.T) *harness {
 
 func searchBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	seedPublicSearch(t, h)
 	h.blog.recentPosts.invalidate()
 	return h
@@ -120,14 +112,14 @@ func searchBrowserHarness(t *testing.T) *harness {
 
 func archiveBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	seedArchive(t, h, 2*archivePageSize+1)
 	return h
 }
 
 func mediaLibraryBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	for i := range mediaPageSize + 1 {
 		mediaUpload(t, h.blog, fmt.Sprintf("library image %d", i))
 	}
@@ -136,7 +128,7 @@ func mediaLibraryBrowserHarness(t *testing.T) *harness {
 
 func albumBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	for index := range components.MaxAlbumPhotos {
 		mediaUpload(t, h.blog, fmt.Sprintf("album photo %d", index))
 	}
@@ -145,14 +137,14 @@ func albumBrowserHarness(t *testing.T) *harness {
 
 func formErrorsBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	mediaUpload(t, h.blog, "form errors image")
 	return h
 }
 
 func mediaCleanupBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	mediaUpload(t, h.blog, "unused browser image")
 	historical := mediaUpload(t, h.blog, "historical browser image")
 	post, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: "historical-image", Title: "Historical image", Markdown: "![Old](/images/" + historical.ID + ")", PreviewImage: historical.ID, Draft: true})
@@ -172,7 +164,7 @@ func mediaCleanupBrowserHarness(t *testing.T) *harness {
 
 func adminNavigationBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	seedContentSearch(t, h)
 	if _, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Slug: "visible-child", Title: "Visible child", ParentID: h.projectsID, Published: true}); err != nil {
 		t.Fatal(err)
@@ -182,7 +174,7 @@ func adminNavigationBrowserHarness(t *testing.T) *harness {
 
 func postManagementBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	for _, draft := range []bool{true, false} {
 		for i, title := range []string{"Short title", strings.Repeat("A longer post title with several words ", 6), strings.Repeat("W", 240)} {
 			if _, err := savePostFixture(h.blog.posts, t.Context(), Post{Slug: fmt.Sprintf("layout-%t-%d", draft, i), Title: title, Markdown: "Body", Draft: draft}); err != nil {
@@ -195,7 +187,7 @@ func postManagementBrowserHarness(t *testing.T) *harness {
 
 func pagesBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	child, err := savePageFixture(h.blog.pageStore, t.Context(), Page{ParentID: h.projectsID, Slug: "sample-project", Title: "A sample project with a longer title", Published: true})
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +200,7 @@ func pagesBrowserHarness(t *testing.T) *harness {
 
 func navigationBrowserHarness(t *testing.T) *harness {
 	t.Helper()
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	if _, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Slug: "another-page", Title: "Another page with a longer title", Published: true}); err != nil {
 		t.Fatal(err)

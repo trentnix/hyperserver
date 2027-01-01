@@ -72,7 +72,7 @@ func TestBrowserScheduling(t *testing.T) {
 				scriptFile: "testdata/scheduling.js",
 				startPath:  "/login",
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					var err error
 					h.blog.location, err = writing.LoadTimeZone("America/Chicago")
 					if err != nil {
@@ -138,7 +138,7 @@ func TestBrowserRelatedPosts(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/related.js", startPath: "/post/create", authenticated: true, height: height,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					for _, post := range []Post{
 						{Title: "A long target " + strings.Repeat("with wrapping words ", 8), Markdown: "Body"},
@@ -171,7 +171,7 @@ func TestBrowserSeries(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/series.js", startPath: "/post/manage", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					post := seriesPost(t, h, "Series starting point")
 					sourceID = post.ID
@@ -206,7 +206,7 @@ func TestBrowserSeriesRecovery(t *testing.T) {
 			testBrowser(t, browser, "390", browserScenario{
 				scriptFile: "testdata/series-recovery.js", startPath: startPath, authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					first, second := seriesPost(t, h, "Review first"), seriesPost(t, h, "Review second")
 					ids := []string{first.ID, second.ID}

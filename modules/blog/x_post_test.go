@@ -15,7 +15,7 @@ import (
 func TestXPostFormsAndHistory(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			image := mediaUpload(t, h.blog, "X post screenshot").ID
 			value := components.SocialPost{URL: "https://x.com/user/status/560070183650213889", Description: "Keep this context.", ImageID: image}

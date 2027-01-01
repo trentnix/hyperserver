@@ -30,7 +30,7 @@ func TestMarkdownImagePreview(t *testing.T) {
 }
 
 func TestPrepareMarkdownImport(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	request := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, "https://blog.example/post/markdown-import", strings.NewReader(body))
 		r.Header.Set("Content-Type", "text/plain; charset=utf-8")
@@ -87,7 +87,7 @@ func TestMarkdownHeadingLinks(t *testing.T) {
 }
 
 func TestTableOfContentsRendering(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	body := "## Route &amp; timing\n\n" + placementMarker("table-of-contents") + "\n\n" +
 		"### Bring **water**\n\n## Route &amp; timing\n\n### Café [hours](/about)\n\n" +

@@ -20,7 +20,7 @@ func TestContentDeleteRequiresConfirmedVersion(t *testing.T) {
 	for _, kind := range []string{"post", "page"} {
 		for _, hx := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/htmx=%t", kind, hx), func(t *testing.T) {
-				h := registeredBrowserHarness(t)
+				h := registeredHarness(t)
 				h.login(t)
 				ctx := t.Context()
 				store := h.blog.posts.(*sqliteRepository)

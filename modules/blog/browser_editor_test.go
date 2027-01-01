@@ -57,7 +57,7 @@ func TestBrowserNarrowComponentDialogs(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/narrow-component-dialogs.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					mediaUpload(t, h.blog, "Narrow dialog first photo")
 					mediaUpload(t, h.blog, "Narrow dialog second photo")
@@ -76,7 +76,7 @@ func TestBrowserComponentStatus(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/component-status.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					photo := mediaUpload(t, h.blog, "Saved photo")
 					file := testDownload(t, h, "saved.txt", "Saved download")
@@ -121,7 +121,7 @@ func TestBrowserStaleEditorNavigation(t *testing.T) {
 	testBrowser(t, browser, "390", browserScenario{
 		scriptFile: "testdata/stale-editor.js", startPath: "/post/create", authenticated: true, earlyScript: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			return h
 		},
@@ -133,7 +133,7 @@ func TestBrowserEditorWithoutHTMX(t *testing.T) {
 	testBrowser(t, browser, "390", browserScenario{
 		scriptFile: "testdata/editor-without-htmx.js", startPath: "/post/create", authenticated: true, earlyScript: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			return h
 		},
@@ -152,7 +152,7 @@ func TestBrowserPickerSignInRecovery(t *testing.T) {
 	testBrowser(t, browser, "390", browserScenario{
 		scriptFile: "testdata/picker-sign-in.js", startPath: "/post/create", authenticated: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			post := seriesPost(t, h, "Recovery target")
 			if _, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Recovery series"}, []string{post.ID}); err != nil {
@@ -195,7 +195,7 @@ func TestBrowserEmptyComponents(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/empty-components.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -211,7 +211,7 @@ func TestBrowserMarkdownImageSize(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/markdown-image-size.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -231,7 +231,7 @@ func TestBrowserMarkdownImages(t *testing.T) {
 				scriptFile: "testdata/markdown-images.js", startPath: "/post/s/image-review",
 				height: viewport.height,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					writing := "![Wide diagram](/test/image.svg?size=wide)\n\n" +
 						"{size=limit-height}![Fit to screen](/test/image.svg?size=tall)\n\n" +
 						"[![Linked image](/test/image.svg?size=small)](/page/image-review)\n\n" +
@@ -268,7 +268,7 @@ func TestBrowserMarkdownImport(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/markdown-import.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -284,7 +284,7 @@ func TestBrowserMarkdownRequirements(t *testing.T) {
 			testBrowser(t, browser, "390", browserScenario{
 				scriptFile: "testdata/markdown-requirements.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},

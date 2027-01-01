@@ -125,3 +125,15 @@ func TestFileStorageLimitSettings(t *testing.T) {
 		})
 	}
 }
+
+// TestRecentPostCountRequired rejects missing, zero, and negative counts at startup.
+func TestRecentPostCountRequired(t *testing.T) {
+	for _, count := range []int{0, -1} {
+		m := &module{access: &Access{}, settings: &Settings{AdminEmail: "trentnix@gmail.com", RecentPostCount: count}}
+		// Invalid settings must fail before accessing application services or storage.
+		err := m.Init(t.Context(), nil)
+		if err == nil || err.Error() != "blog.recentPostCount must be greater than zero" {
+			t.Errorf("count=%d: got %v", count, err)
+		}
+	}
+}

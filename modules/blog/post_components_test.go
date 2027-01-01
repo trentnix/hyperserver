@@ -91,7 +91,7 @@ func TestComponentOrderFormsAndHistory(t *testing.T) {
 func TestEmptyComponentsCannotBeSaved(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			for _, component := range []struct{ kind, field string }{
 				{"photo-album", "album"}, {"file-downloads", "downloads"}, {"pdf-preview", "pdf"},

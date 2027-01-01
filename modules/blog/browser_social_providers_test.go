@@ -68,7 +68,7 @@ window.addEventListener('message', event => {
 				testBrowser(t, browser, width, browserScenario{
 					scriptFile: "testdata/social-post-providers.js", startPath: "/post/s/social-review", authenticated: true, frameOrigin: provider.URL,
 					setup: func(t *testing.T) *harness {
-						h := registeredBrowserHarness(t)
+						h := registeredHarness(t)
 						h.login(t)
 						image := mediaUpload(t, h.blog, "Social fallback").ID
 						source, err := components.Join("Review", components.Input{"socialPost": writing.JSON(components.SocialPost{URL: sample.url, ImageID: image}), "componentOrder": `["social-post"]`})
@@ -150,7 +150,7 @@ else if (id !== '3') {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/x-post.js", startPath: "/post/create", authenticated: true, frameOrigin: provider.URL,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					mediaUpload(t, h.blog, "X post screenshot")
 					return h

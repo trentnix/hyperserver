@@ -36,17 +36,11 @@ func (c *cachedValue[K, V]) invalidate() {
 	c.mu.Unlock()
 }
 
-// load permits one build at a time and caches successful results, including zero
+// loadUntil permits one build at a time and caches successful results, including zero
 // values. Callers must not modify published values. Waiting requests can cancel
 // without cancelling another request's build.
-func (c *cachedValue[K, V]) load(ctx context.Context, key K, build func() (V, error)) (V, error) {
-	return c.loadUntil(ctx, key, func() (V, time.Time, error) {
-		value, err := build()
-		return value, time.Time{}, err
-	})
-}
-
-// loadUntil caches a value only until the publication boundary returned by build.
+//
+// Values expire at the publication boundary returned by build.
 // The builder must read that boundary before reading content. If publication
 // occurs during the build, rebuild discards the result and retries.
 func (c *cachedValue[K, V]) loadUntil(ctx context.Context, key K, build func() (V, time.Time, error)) (V, error) {

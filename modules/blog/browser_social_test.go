@@ -53,7 +53,7 @@ window.addEventListener('message', event => {
 				testBrowser(t, browser, width, browserScenario{
 					scriptFile: "testdata/social-post.js", startPath: "/post/create?platform=" + platform, authenticated: true, frameOrigin: provider.URL,
 					setup: func(t *testing.T) *harness {
-						h := registeredBrowserHarness(t)
+						h := registeredHarness(t)
 						h.login(t)
 						mediaUpload(t, h.blog, "Social post screenshot")
 						return h
@@ -112,7 +112,7 @@ addEventListener('message', event => {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/social-post-preview.js", startPath: "/post/create", authenticated: true, frameOrigin: provider.URL,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					mediaUpload(t, h.blog, "Social preview fallback")
 					input := components.Input{"socialPost": `{"url":"https://x.com/user/status/123"}`, "componentOrder": `["social-post"]`}

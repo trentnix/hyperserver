@@ -68,7 +68,7 @@ func TestAudioComponent(t *testing.T) {
 	}
 	// Audio cannot be smuggled into another component's payload.
 	envelope := `{"version":2,"components":[{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE"},"audio":` + writing.JSON(audio) + `}]}`
-	if _, err := parseDocument(envelope); err == nil {
+	if _, err := defaultCatalog.parse(envelope); err == nil {
 		t.Fatal("mixed payload accepted")
 	}
 }

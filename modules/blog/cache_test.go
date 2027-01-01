@@ -1,10 +1,19 @@
 package blog
 
 import (
+	"context"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 )
+
+func (c *cachedValue[K, V]) load(ctx context.Context, key K, build func() (V, error)) (V, error) {
+	return c.loadUntil(ctx, key, func() (V, time.Time, error) {
+		value, err := build()
+		return value, time.Time{}, err
+	})
+}
 
 // TestCachedValueConcurrentKeys keeps waiting requests from receiving another key's value.
 func TestCachedValueConcurrentKeys(t *testing.T) {

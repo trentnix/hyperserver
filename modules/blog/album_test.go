@@ -108,7 +108,7 @@ func TestAlbumFormErrors(t *testing.T) {
 }
 
 func TestAlbumOrder(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	const path = "/post/album-order"
 	photos := []components.AlbumPhoto{{ID: strings.Repeat("a", 64) + ".png", Caption: `Unsaved [caption] \\ "<script>"`}, {ID: strings.Repeat("b", 64) + ".png"}}
@@ -184,7 +184,7 @@ func TestAlbumOrderDoesNotGrantImageAccess(t *testing.T) {
 }
 
 func TestAlbumSelection(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	first := mediaUpload(t, h.blog, "First")
 	second := mediaUpload(t, h.blog, "Second")

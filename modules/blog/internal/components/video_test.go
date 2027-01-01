@@ -112,7 +112,7 @@ func TestVideoComponent(t *testing.T) {
 		`{"version":2,"components":[{"type":"link-preview","link":{"url":"https://example.test/","title":"Link"},"video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}}]}`,
 		`{"version":2,"components":[{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}},{"type":"video","video":{"url":"https://youtu.be/M7lc1UVf-VE","title":"Video"}}]}`,
 	} {
-		if _, err := parseDocument(raw); err == nil {
+		if _, err := defaultCatalog.parse(raw); err == nil {
 			t.Fatal("mixed or repeated components accepted", raw)
 		}
 	}

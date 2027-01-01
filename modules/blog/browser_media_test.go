@@ -69,7 +69,7 @@ func TestBrowserDownloads(t *testing.T) {
 	for _, width := range []string{"390", "1100", "3440"} {
 		t.Run(width, func(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{scriptFile: "testdata/downloads.js", startPath: "/post/create", authenticated: true, setup: func(t *testing.T) *harness {
-				h := registeredBrowserHarness(t)
+				h := registeredHarness(t)
 				h.login(t)
 				for i := 0; i <= filePickerLimit; i++ {
 					testDownload(t, h, "Report.txt", fmt.Sprintf("Report %02d", i))

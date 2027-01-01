@@ -212,7 +212,7 @@ func TestAudioOwnership(t *testing.T) {
 }
 
 func TestAudioEditorFilenames(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	data, err := os.ReadFile("testdata/audio.mp3")
 	if err != nil {

@@ -60,7 +60,7 @@ func testBrowser(t *testing.T, browser, width string, scenario browserScenario) 
 	}
 	setup := scenario.setup
 	if setup == nil {
-		setup = registeredBrowserHarness
+		setup = registeredHarness
 	}
 	h := setup(t)
 	script, err := os.ReadFile(scenario.scriptFile)

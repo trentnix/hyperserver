@@ -39,7 +39,7 @@ func TestRevisionEquivalentTags(t *testing.T) {
 }
 
 func TestRestoreSavedRelatedReferences(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	ctx := t.Context()
 	target, err := h.blog.persistPost(ctx, Post{Title: "Related post", Markdown: "A related article."})

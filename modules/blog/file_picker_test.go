@@ -15,7 +15,7 @@ import (
 )
 
 func TestFilePicker(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	const path = "/post/files/pick"
 	response := h.request("GET", path, nil, true)

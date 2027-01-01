@@ -13,7 +13,7 @@ import (
 )
 
 func TestActionLinkPostAndFeed(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	const extra = "action-link:11111111111111111111111111111111"
 	fields := url.Values{
@@ -59,7 +59,7 @@ func TestActionLinkPostAndFeed(t *testing.T) {
 }
 
 func TestCalloutPostAndFeed(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	image := mediaUpload(t, h.blog, "Callout image")
 	note := components.Callout{
@@ -108,7 +108,7 @@ func TestCalloutPostAndFeed(t *testing.T) {
 }
 
 func TestExpandableDetailsPostAndFeed(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	image := mediaUpload(t, h.blog, "Details image")
 	details := components.Details{
@@ -161,7 +161,7 @@ func TestExpandableDetailsPostAndFeed(t *testing.T) {
 }
 
 func TestTimelinePostAndFeed(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	value := components.Timeline{Title: " Project <milestones> ", Milestones: []components.TimelineMilestone{
 		{Date: " 2025-10-18 ", Title: " Version 1.0 ", Detail: "**Released** with a [handout](handout).\n\n<script>alert(1)</script>"},

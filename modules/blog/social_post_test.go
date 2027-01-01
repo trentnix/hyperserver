@@ -15,7 +15,7 @@ import (
 )
 
 func TestMastodonEmbedBoundary(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	callback := strings.Repeat("a", 32)
 	path := "/social/mastodon?" + url.Values{"url": {"https://MASTODON.SOCIAL/@Mastodon/123?tracking=1"}, "id": {callback}}.Encode()
 	response := h.request("GET", path, nil, false)
@@ -78,7 +78,7 @@ func TestSocialPostFormsAndHistory(t *testing.T) {
 	for _, test := range append(socialPostCases(), additionalSocialPostCases()...) {
 		for _, hx := range []bool{false, true} {
 			t.Run(test.name+map[bool]string{false: "/ordinary", true: "/htmx"}[hx], func(t *testing.T) {
-				h := registeredBrowserHarness(t)
+				h := registeredHarness(t)
 				h.login(t)
 				image := mediaUpload(t, h.blog, "Social screenshot").ID
 				input := writing.JSON(components.SocialPost{URL: test.url, Description: "Keep this context.", ImageID: image})
@@ -171,7 +171,7 @@ func TestSocialPostPermissions(t *testing.T) {
 }
 
 func TestLegacySocialPostEditor(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	cases := legacySocialPostCases()
 	for _, test := range cases {
@@ -234,7 +234,7 @@ func TestSocialPostChoicesCoexist(t *testing.T) {
 	cases := legacySocialPostCases()
 	for _, hx := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary", true: "htmx"}[hx], func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			for _, test := range cases {
 				t.Run(test.name, func(t *testing.T) {
@@ -264,7 +264,7 @@ func TestSocialPostChoicesCoexist(t *testing.T) {
 
 func TestSocialPostPreview(t *testing.T) {
 	for _, hx := range []bool{false, true} {
-		h := registeredBrowserHarness(t)
+		h := registeredHarness(t)
 		input := components.SocialPost{URL: "https://x.com/user/status/123", Description: "Context <script> & text", ImageID: strings.Repeat("b", 64) + ".png"}
 		fields := url.Values{"socialPost": {writing.JSON(input)}}
 		signedOut := h.request("POST", "/post/social-preview", fields, hx)

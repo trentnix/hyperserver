@@ -120,7 +120,7 @@ func TestBrowserReadingTools(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/reading-tools.js", startPath: "/", returningUser: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					if _, err := h.blog.persistPost(t.Context(), Post{
 						Slug: "reading-tools", Title: "Reading tools", Markdown: readingExample,
 					}); err != nil {
@@ -150,7 +150,7 @@ func TestBrowserReaderAppearance(t *testing.T) {
 					return append([]byte("const siteTheme = "+strconv.Quote(sample.theme)+";\n"), script...)
 				},
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					if sample.theme != "default" {
 						profile := h.blog.profile.Current()
 						profile.Theme = sample.theme
@@ -206,7 +206,7 @@ func TestBrowserThemePreview(t *testing.T) {
 					}}
 				},
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					if sample.savedTheme != "default" {
 						profile := h.blog.profile.Current()

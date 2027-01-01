@@ -14,7 +14,7 @@ import (
 )
 
 func TestAlbumPreview(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	first := strings.Repeat("a", 64) + ".png"
 	second := strings.Repeat("b", 64) + ".png"
@@ -90,7 +90,7 @@ func TestAlbumPreviewDoesNotGrantImageAccess(t *testing.T) {
 }
 
 func TestAlbumViewer(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	first := mediaUpload(t, h.blog, "First viewer photo")
 	second := mediaUpload(t, h.blog, "Second viewer photo")
@@ -185,7 +185,7 @@ func TestAlbumViewerUsesPostPermissions(t *testing.T) {
 }
 
 func TestAlbumViewerSelectsComponentInstance(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	first := mediaUpload(t, h.blog, "First album")
 	second := mediaUpload(t, h.blog, "Second album")
 	extra := "photo-album:" + strings.Repeat("a", 32)

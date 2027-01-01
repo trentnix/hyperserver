@@ -54,7 +54,7 @@ func seriesPost(t *testing.T, h *harness, title string) Post {
 }
 
 func TestSeriesStorageAndVisibility(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	first, second, third := seriesPost(t, h, "First"), seriesPost(t, h, "Second"), seriesPost(t, h, "Third")
 	ctx := adminWritingContext(t.Context())
 	value, err := h.blog.writeSeries(ctx, Series{Title: `A <script>series</script>`}, []string{third.ID, first.ID, second.ID})
@@ -244,7 +244,7 @@ func TestSeriesAtomicityAndAuthorization(t *testing.T) {
 func TestSeriesHTTPAndScheduling(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(strconv.FormatBool(hx), func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			start := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 			advance := publicationClock(h, start)
@@ -424,7 +424,7 @@ func (p *countedSeriesPosts) GetByID(ctx context.Context, id string, includeDraf
 }
 
 func TestSeriesJoinAndLeave(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	first, second := seriesPost(t, h, `First " & <draft>`), seriesPost(t, h, "Second")
 	value, err := h.blog.writeSeries(adminWritingContext(t.Context()), Series{Title: "Shared series"}, []string{first.ID})
@@ -466,7 +466,7 @@ func TestSeriesJoinAndLeave(t *testing.T) {
 func TestSeriesLeaveDiscardsSeriesEdits(t *testing.T) {
 	for _, lastMember := range []bool{false, true} {
 		t.Run(fmt.Sprintf("last_member=%t", lastMember), func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			first := seriesPost(t, h, "Leaving post")
 			added := seriesPost(t, h, "Unsaved new member")
@@ -534,7 +534,7 @@ func TestSeriesLeaveDiscardsSeriesEdits(t *testing.T) {
 func TestPostAndSeriesSaveAtomic(t *testing.T) {
 	for _, failure := range []string{"none", "stale post", "stale series", "stale removal", "missing member", "invalid series", "foreign member"} {
 		t.Run(failure, func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			first, second := seriesPost(t, h, "First"), seriesPost(t, h, "Second")
 			ctx := adminWritingContext(t.Context())
 			value, err := h.blog.writeSeries(ctx, Series{Title: "Original series"}, []string{first.ID, second.ID})
@@ -583,7 +583,7 @@ func TestPostAndSeriesSaveAtomic(t *testing.T) {
 }
 
 func TestNewPostAndSeriesSave(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	ctx := adminWritingContext(t.Context())
 	post, err := h.blog.writePostWithSeries(ctx, Post{Title: "New member", Markdown: "Body"}, &seriesUpdate{Series: Series{Title: "New series"}, Posts: []string{}}, 0)
 	if err != nil {
@@ -620,7 +620,7 @@ func TestNewPostAndSeriesSave(t *testing.T) {
 func TestRemovedSeriesConflictRetainsPostEdits(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(strconv.FormatBool(hx), func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			post := seriesPost(t, h, "Original post")
 			ctx := adminWritingContext(t.Context())
@@ -652,7 +652,7 @@ func TestUnchangedSeriesLeavesSharedDataAlone(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		for _, change := range []string{"renamed", "reordered", "joined", "removed", "moved"} {
 			t.Run(fmt.Sprintf("%t/%s", hx, change), func(t *testing.T) {
-				h := registeredBrowserHarness(t)
+				h := registeredHarness(t)
 				ctx := adminWritingContext(t.Context())
 				h.login(t)
 				first, second := seriesPost(t, h, "First"), seriesPost(t, h, "Second")
@@ -725,7 +725,7 @@ func TestUnchangedSeriesLeavesSharedDataAlone(t *testing.T) {
 func TestEditedSeriesStillChecksConcurrentChanges(t *testing.T) {
 	for _, hx := range []bool{false, true} {
 		t.Run(strconv.FormatBool(hx), func(t *testing.T) {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			ctx := adminWritingContext(t.Context())
 			post := seriesPost(t, h, "Original writing")

@@ -145,7 +145,7 @@ func TestSeriesSearchBoundsAndCancellation(t *testing.T) {
 }
 
 func TestSeriesSelectionCapacity(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	var ids []string
 	for i := range maxSeriesPosts - 1 {
@@ -215,7 +215,7 @@ func readSeriesSelection(t *testing.T, body string) (string, int64, string) {
 }
 
 func TestSeriesReloadCurrentMembership(t *testing.T) {
-	h := registeredBrowserHarness(t)
+	h := registeredHarness(t)
 	h.login(t)
 	post := seriesPost(t, h, "Current series member")
 	path := "/post/series/" + post.ID

@@ -27,7 +27,7 @@ func TestBrowserComparisonAspectRatio(t *testing.T) {
 			testBrowser(t, browser, tc.width, browserScenario{
 				scriptFile: "testdata/comparison-sizing.js", startPath: tc.path, height: 800,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					upload := func(height int, color byte) string {
 						pixels := image.NewRGBA(image.Rect(0, 0, 128, height))
 						copy(pixels.Pix, []byte{color, 0, 0, 255})
@@ -68,7 +68,7 @@ func TestBrowserComparison(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/comparison.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					mediaUpload(t, h.blog, "Before comparison")
 					mediaUpload(t, h.blog, "After comparison")
@@ -146,7 +146,7 @@ func TestBrowserEvent(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/event.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					var err error
 					h.blog.location, err = writing.LoadTimeZone("America/Denver")
 					if err != nil {
@@ -167,7 +167,7 @@ func TestBrowserLink(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/link.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					installLinkFixture(t, h.blog)
 					return h
@@ -182,7 +182,7 @@ func TestBrowserPageComponents(t *testing.T) {
 	testBrowser(t, browser, "390", browserScenario{
 		scriptFile: "testdata/page-components.js", startPath: "/pages/create", authenticated: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			return h
 		},
@@ -202,7 +202,7 @@ func TestBrowserComponentsWithoutEditorScript(t *testing.T) {
 			testBrowser(t, browser, "390", browserScenario{
 				scriptFile: "testdata/components-native.js", startPath: tc.path, authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					source, err := components.Join(tc.body, components.Input{"callout": `{"body":"Keep this callout."}`})
 					if err != nil {
@@ -237,7 +237,7 @@ func TestBrowserPageOutline(t *testing.T) {
 			testBrowser(t, browser, "2560", browserScenario{
 				scriptFile: "testdata/page-outline.js", startPath: "/page/outline-review", height: 720,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					body := placementMarker("table-of-contents") + "\n\n## Prepare\n\n## Finish"
 					source, err := components.Join(body, components.Input{"tableOfContents": "{}"})
 					if err != nil {
@@ -267,7 +267,7 @@ func TestBrowserTableOfContents(t *testing.T) {
 				scriptFile: "testdata/table-of-contents.js", startPath: "/post/create",
 				height: viewport.height, authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -283,7 +283,7 @@ func TestBrowserVideo(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/video.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					installVideoFixture(t, h.blog)
 					return h
@@ -298,7 +298,7 @@ func TestBrowserActionLink(t *testing.T) {
 	testBrowser(t, browser, "320", browserScenario{
 		scriptFile: "testdata/action-link.js", startPath: "/pages/create", authenticated: true,
 		setup: func(t *testing.T) *harness {
-			h := registeredBrowserHarness(t)
+			h := registeredHarness(t)
 			h.login(t)
 			return h
 		},
@@ -312,7 +312,7 @@ func TestBrowserMarkdownComponents(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/markdown-components.js", startPath: "/post/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
@@ -328,7 +328,7 @@ func TestBrowserTimeline(t *testing.T) {
 			testBrowser(t, browser, width, browserScenario{
 				scriptFile: "testdata/timeline.js", startPath: "/pages/create", authenticated: true,
 				setup: func(t *testing.T) *harness {
-					h := registeredBrowserHarness(t)
+					h := registeredHarness(t)
 					h.login(t)
 					return h
 				},
