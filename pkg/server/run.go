@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -13,18 +14,20 @@ import (
 // The caller must exit or wait for those handlers before closing their services.
 var ErrHTTPDrainIncomplete = errors.New("HTTP shutdown did not finish draining requests; shared services left open until process exit")
 
-// Run prepares and serves one HTTP server, then closes application resources.
-// prepare configures services, modules, middleware, and the listener but must not
-// start serving. Run owns the returned listener, even when prepare returns an error.
-// Register other acquired resources with OnShutdown before returning from prepare.
+// Run calls prepare, serves HTTP and runs the application's shutdown hooks.
+// Call it once per application. The caller handles signals and cancels ctx
+// to stop serving.
 //
-// Cancel ctx to stop serving. http.shutdownTimeout controls request draining and
-// defaults to ten seconds. Resource cleanup uses Shutdown's separate deadline.
-// Startup failures also close application resources. If requests do not drain,
-// Run closes connections and returns ErrHTTPDrainIncomplete without closing
-// services that handlers may still need. The command must then exit or arrange to
-// wait for handlers before cleanup. Hijacked connections need separate management.
-// Call once per application. Signal handling remains the command's responsibility.
+// prepare must return a server and a listener without starting the server.
+// Run closes the listener even if prepare returns an error. Register other
+// resources with [ApplicationServer.OnShutdown] as they are acquired.
+//
+// The HTTP drain timeout defaults to ten seconds and can be set with
+// http.shutdownTimeout. [ApplicationServer.Shutdown] uses a separate deadline.
+// Startup failures also run shutdown hooks. If draining fails, Run skips the
+// hooks and returns an error matching [ErrHTTPDrainIncomplete]. Exit or wait
+// for handlers to finish before releasing shared resources. The caller remains
+// responsible for hijacked connections.
 func (s *ApplicationServer) Run(ctx context.Context, prepare func(context.Context) (*http.Server, net.Listener, error)) (err error) {
 	if s == nil {
 		return fmt.Errorf("run requires an application")
@@ -51,14 +54,11 @@ func (s *ApplicationServer) Run(ctx context.Context, prepare func(context.Contex
 	}
 
 	httpServer, listener, err := prepare(ctx)
-	if listener != nil {
-		defer listener.Close()
-	}
 	if err != nil {
+		if listener != nil {
+			listener.Close()
+		}
 		return err
-	}
-	if httpServer == nil || listener == nil {
-		return fmt.Errorf("preparation must return an HTTP server and listener")
 	}
 
 	err = ServeHTTP(ctx, httpServer, listener, timeout)
@@ -66,24 +66,44 @@ func (s *ApplicationServer) Run(ctx context.Context, prepare func(context.Contex
 	return err
 }
 
-// ServeHTTP serves an existing listener until ctx is canceled or serving fails.
-// It uses ServeTLS when s.TLSConfig is non-nil, with certificates supplied there.
-// It closes the listener and drains requests using a fresh, positive timeout.
-// On drain failure it closes connections and returns ErrHTTPDrainIncomplete.
-// It does not close application services. Use ApplicationServer.Run to manage them.
-// The server must not already be serving. Hijacked connections are caller-owned.
+// Serve closes its listener, but ServeTLS can fail before it reaches Serve.
+type onceCloseListener struct {
+	net.Listener
+	close func() error
+}
+
+func (l *onceCloseListener) Close() error { return l.close() }
+
+// ServeHTTP serves s until ctx is canceled or serving fails. It takes ownership
+// of listener and closes it even on startup failure. For plain HTTP, BaseContext
+// receives the original listener. A non-nil s.TLSConfig selects ServeTLS and
+// must supply the server certificate.
+//
+// The server must not already be serving. The positive timeout limits request
+// draining independently of ctx. If draining fails, ServeHTTP closes connections
+// and returns an error matching [ErrHTTPDrainIncomplete]. The caller manages
+// hijacked connections and application resources. Use [ApplicationServer.Run]
+// to include application cleanup.
 func ServeHTTP(ctx context.Context, s *http.Server, listener net.Listener, timeout time.Duration) error {
-	if listener != nil {
-		defer listener.Close()
+	var err error
+	switch {
+	case s == nil || listener == nil:
+		err = fmt.Errorf("serving requires an HTTP server and listener")
+	case timeout <= 0:
+		err = fmt.Errorf("HTTP drain timeout must be positive")
+	default:
+		err = ctx.Err()
 	}
-	if s == nil || listener == nil {
-		return fmt.Errorf("serving requires an HTTP server and listener")
-	}
-	if timeout <= 0 {
-		return fmt.Errorf("HTTP drain timeout must be positive")
-	}
-	if err := ctx.Err(); err != nil {
+	if err != nil {
+		if listener != nil {
+			listener.Close()
+		}
 		return err
+	}
+
+	if s.TLSConfig != nil {
+		listener = &onceCloseListener{listener, sync.OnceValue(listener.Close)}
+		defer listener.Close()
 	}
 
 	done := make(chan error, 1)
@@ -95,7 +115,6 @@ func ServeHTTP(ctx context.Context, s *http.Server, listener net.Listener, timeo
 		}
 	}()
 
-	var err error
 	select {
 	case err = <-done:
 	case <-ctx.Done():

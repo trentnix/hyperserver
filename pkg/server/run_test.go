@@ -17,11 +17,11 @@ import (
 // and close it before releasing application resources.
 type runTestListener struct {
 	err    error
-	closed bool
+	closes int
 }
 
 func (l *runTestListener) Accept() (net.Conn, error) { return nil, l.err }
-func (l *runTestListener) Close() error              { l.closed = true; return nil }
+func (l *runTestListener) Close() error              { l.closes++; return nil }
 func (*runTestListener) Addr() net.Addr              { return &net.TCPAddr{} }
 
 func TestRunCleansUpStartupFailures(t *testing.T) {
@@ -44,8 +44,8 @@ func TestRunCleansUpStartupFailures(t *testing.T) {
 				if _, ok := ctx.Deadline(); !ok {
 					t.Error("cleanup has no deadline")
 				}
-				if mode != "prepare" && mode != "missing listener" && !listener.closed {
-					t.Error("cleanup ran before the listener closed")
+				if mode != "prepare" && mode != "missing listener" && listener.closes != 1 {
+					t.Errorf("listener closed %d times before cleanup, want 1", listener.closes)
 				}
 				return cleanupErr
 			})
@@ -63,6 +63,13 @@ func TestRunCleansUpStartupFailures(t *testing.T) {
 					return nil, listener, nil
 				case "missing listener":
 					return s, nil, nil
+				case "accept":
+					s.BaseContext = func(got net.Listener) context.Context {
+						if got != listener {
+							t.Error("BaseContext did not receive the original HTTP listener")
+						}
+						return ctx
+					}
 				case "TLS":
 					s.TLSConfig = &tls.Config{} // No certificate: serving must fail.
 				case "cancel during prepare":
@@ -146,8 +153,8 @@ func TestServeHTTPRejectsInvalidInputs(t *testing.T) {
 			if err := ServeHTTP(ctx, s, input, timeout); err == nil {
 				t.Fatal("invalid serving inputs accepted")
 			}
-			if input != nil && !listener.closed {
-				t.Fatal("listener left open")
+			if input != nil && listener.closes != 1 {
+				t.Fatalf("listener closed %d times, want 1", listener.closes)
 			}
 		})
 	}
