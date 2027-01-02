@@ -1,191 +1,95 @@
 # Sessions
 
-The `session` package defines session values, storage contracts, and request handling. Optional providers implement [cookie](cookie/store.go) and [SQLite](sqlite/store.go) storage. `application.New` attaches the configured `SessionManager` through `app.Handler`. With lower-level APIs, attach the manager before using `session.Get` or `session.New`. See [config-template.yaml](../../../config-template.yaml) for `http.session` configuration.
+Use [SQLite](sqlite/store.go) for sign-in or any session you need to revoke. Data stays on the server. The browser receives only an opaque token.
 
-## Storage and limits
+For small, non-sensitive values, [cookie storage](cookie/store.go) works without a database. It requires a [signing key](../../../docs/configuration.md#signing-keys). Users can read the data, and copies of the cookie remain valid after logout until the token expires.
 
-`CookieStore` puts session data in a signed JWT cookie. Signing prevents modification but does not encrypt the contents. Do not store passwords, recovery tokens, credentials, or other secrets in cookie sessions.
+## Add SQLite sessions to Hello
 
-`SQLiteStore` stores session data in SQLite. Its cookie contains a versioned opaque token with 256 random bits, not session data. SQLite stores only a SHA-256 digest bound to the session name. Expiration comes from the stored row. Authentication requires a store that supports revocable rotation, such as SQLite. Cookie-only sessions cannot revoke captured cookies.
+Start with [your copy of Hello](../../../docs/quickstart.md#make-it-yours). SQLite requires CGO and a C compiler. You can use sessions without accounts or mail.
 
-Both providers bind cookies to the session name. Renaming a cookie cannot restore its original session.
-
-Both stores default to versioned JSON encoded in URL-safe base64. Each store can select a different [Serializer](serializer.go).
-
-`Session.Data` still accepts JSON-compatible values. The JSON serializer restores numbers as `json.Number` to preserve integer precision. Go structs and concrete numeric types are not preserved automatically. Use `DecodeValue` to read values into the expected type. That helper uses JSON conversion independently of the storage format.
-
-- `MaxSessionDataSize` limits serialized data to 64 KiB before base64 encoding. Reads reject oversized data before calling the serializer. Saves and rotations reject oversized serializer output before writing storage.
-- `MaxCookieSize` limits each cookie to 4 KiB, including its name and outgoing attributes. JWT and base64 overhead reduce the space available for cookie-store data.
-- Invalid or oversized data returns an error.
-
-These limits apply to each session, not the total size of an HTTP request. Incoming request-header limits are a separate server concern.
-
-## Storage guarantees
-
-Providers serve concurrent requests, but each request owns its mutable session data. SQLite saves replace the entire stored payload. If two requests load the same session and save changes, the later write replaces the earlier data. There is no merge or stale-write check. Do not use session read-modify-write for reliable counters or balances. Cookie-only saves likewise depend on which response the browser applies last.
-
-The [flash service](../flash/messages.go) uses `SQLiteStore.UpdateExisting` to append or acknowledge messages in an existing session. Each operation reads the latest queue in an immediate transaction. Acknowledgment removes the rendered entries by identity and refreshes the request’s copy, even if another request already removed them. Older entries without IDs remain readable. Empty SQLite message sessions keep their original expiration. Updates leave the browser cookie alone so a delayed response cannot clear a newer notification.
-
-Overlapping renders can still display the same message. The SQLite guarantee requires a shared, live session ID. Requests that independently create a session can issue competing cookies. Cookie-only stores and providers without atomic updates rely on the request’s copy and can lose messages when responses overlap.
-
-SQLite creates use unique IDs and reject collisions without replacing existing data. Saving a deleted session fails. Reads reject expired sessions even before cleanup. Saves preserve the original expiration and cannot revive an expired session. Rotation creates a new lifetime and revokes the previous ID atomically. Only one concurrent rotation of a stored session can succeed.
-
-SQLite issues cookies only after successful writes. Persistent database files survive normal close and reopen. Crash durability depends on SQLite settings and the filesystem. In-memory databases do not survive closing their connections.
-
-Cookie-only storage has no server-side persistence or revocation. Its data lasts only as long as the browser retains a valid cookie. Neither provider can guarantee delivery of a response cookie.
-
-Storage I/O must use the request context. Cancellation after a completed write does not undo that write. Authentication rejects providers without `RotatingStore` during initialization. Custom implementations must satisfy its revocation and concurrency rules, not merely implement a method with that name.
-
-`SessionStore.Get` must return an empty, unsaved session with a fresh ID when a session is missing or expired. If loading fails, `session.Get` returns the error without creating or caching a replacement.
-
-`session.New` calls the selected store's `New` method and caches only a successful result. `Session.End` creates an unsaved replacement before revoking the old session. If creation or revocation fails, the request-local session remains unchanged. A successful revocation installs the provider's replacement and clears the old data.
+1. Copy the `session` block from the [template](../../../config-template.yaml) under `http` in `config.yaml`. Add `accounts.db*` to `.gitignore`.
+2. In `main.go`, import `fmt`, `github.com/trentnix/hyperserver/pkg/services/configured` and `github.com/trentnix/hyperserver/pkg/services/session`.
+3. Add `SessionProviders: configured.SessionProviders(cfg),` to `application.Options`. The application opens the selected stores, makes sessions available through `app.Handler` and closes the stores on shutdown.
 
 ## Reading and saving
 
-The following handler increments a counter. `DecodeValue` leaves the destination unchanged when the key is absent and returns an error if the value cannot be decoded into the requested type.
+Register `routes.HandleFunc("GET /visits", countVisits)` in `Routes` before `return routes.Err()`. Add this handler to `main.go`.
 
 ```go
 func countVisits(w http.ResponseWriter, r *http.Request) {
-    s, err := session.Get(r, "visits")
-    if err != nil {
-        http.Error(w, "Unable to load session", http.StatusInternalServerError)
-        return
-    }
+	s, err := session.Get(r, "visits")
+	if err != nil {
+		http.Error(w, "Unable to load session", http.StatusInternalServerError)
+		return
+	}
 
-    var count int
-    if err := s.DecodeValue("count", &count); err != nil {
-        http.Error(w, "Invalid counter", http.StatusInternalServerError)
-        return
-    }
-    s.Data["count"] = count + 1
-    if err := s.Save(w, r); err != nil {
-        http.Error(w, "Unable to save session", http.StatusInternalServerError)
-        return
-    }
+	var count int
+	if err := s.DecodeValue("count", &count); err != nil {
+		http.Error(w, "Invalid counter", http.StatusInternalServerError)
+		return
+	}
+	s.Data["count"] = count + 1
+	if err := s.Save(w, r); err != nil {
+		http.Error(w, "Unable to save session", http.StatusInternalServerError)
+		return
+	}
 
-    fmt.Fprintf(w, "Visit %d", count+1)
+	fmt.Fprintf(w, "Visit %d", count+1)
 }
 ```
 
-Save before writing response headers or a body. A successful save sets `IsNew` to false and publishes `ExpiresAt`. Later saves preserve expiry. A failed save leaves the session unchanged and issues no cookie. Success does not guarantee browser receipt. Simple string values can also be read directly with a checked type assertion: `title, ok := s.Data["title"].(string)`.
+Run `go mod tidy`, then `CGO_ENABLED=1 go run .`. Open [/visits](http://127.0.0.1:8080/visits) twice in the same browser. Expect “Visit 1” then “Visit 2”.
 
-## Rotation and logout
+- `session.Get` reuses the named session within a request. Missing or expired sessions start empty. Invalid cookies and storage failures return errors.
+- Use `DecodeValue` for numbers and structs. The default JSON serializer reads numbers as `json.Number`. A missing key leaves the destination unchanged.
+- Call `Save` before writing headers or a response body. Later saves preserve the original expiration. Failed saves issue no cookie.
 
-`s.Rotate(w, r, data)` replaces a SQLite session with a new ID and data in one transaction. Failure leaves the stored session valid and issues no cookie. Cookie-only stores do not support revocable rotation.
+## Storage guarantees
 
-`s.End(w, r)` revokes a SQLite session and expires its browser cookie. For cookie-only sessions, it only expires the browser cookie. After successful logout, request-local session data is cleared. Ending an already deleted SQLite session is safe.
+**Concurrent saves can lose updates.** Each save replaces the whole session. SQLite keeps the last write. Browsers keep the last cookie they apply. Keep exact counts in transactional storage.
 
-The [cleanup command](../../../cmd/cleanup) removes expired SQLite sessions and account tokens in bounded batches. Expiration checks reject expired records regardless of whether cleanup has run.
+[Flash messages](../flash/messages.go) use atomic updates for an existing SQLite session. Acknowledging messages removes only those rendered and keeps the cookie even when the queue empties. Overlapping requests can still display a message twice.
 
-## Ownership and extension
+### Rotation and logout
 
-`application.New` opens only providers supplied through `Options.SessionProviders` and exposes the manager as `app.Sessions`. The catalog has no implicit entries. Supply `configured.SessionProviders(cfg)` for the built-ins, or choose providers individually:
+- `s.Rotate(w, r, data)` replaces a SQLite session’s ID, data and expiration in one transaction. Only one concurrent rotation can succeed. Failure preserves the original session. Cookie storage cannot rotate sessions.
+- `s.End(w, r)` expires the cookie, clears the request’s session data and revokes the SQLite session. A later save cannot revive it.
+- Both stores check expiration on every load, independently of [cleanup](../../../docs/storage.md#expired-record-cleanup).
 
-```go
-providers := map[string]session.ConfiguredProvider{
-    "cookiestore": cookie.ConfiguredProvider(*cfg),
-    "sqlitestore": sqlite.ConfiguredProvider(*cfg),
-}
-manager, err := session.NewConfiguredManager(ctx, cfg, providers)
-```
+### Storage and limits
 
-`http.session.types` selects from those providers. Provider names are case-insensitive. `NewConfiguredManager` validates configuration and opens each selected provider once. The manager owns the stores and must be closed after requests stop. Failed setup closes acquired resources. For programmatic setup without configuration, use `NewSessionManager` with store factories directly.
+`http.session.types` maps session names to enabled stores. A named mapping overrides `default`. Session names are case-sensitive, including in environment overrides. Provider names such as `sqliteStore` and `cookieStore` ignore case.
 
-Custom `ConfiguredProvider` callbacks validate without I/O and receive private option maps. `CleanupConfiguredStores` uses maintenance factories without requiring signing keys or initializing schema. See [expired-record cleanup](../../../docs/storage.md#expired-record-cleanup).
+Set `tokenAge` and `cookieAge` to at least one second. Each session allows 64 KiB of serialized data before base64 encoding. Each cookie must fit in 4 KiB including its name, attributes and any signed payload.
 
-Each SQLite store owns a one-connection pool and initializes its table, expiration index, and version metadata in one transaction. Transactions use `BEGIN IMMEDIATE`, overriding `_txlock`, to reserve the writer before inspecting storage. Separate managers use separate pools and share records only when configured for the same file and table. See [SQLite connection behavior](../../../docs/storage.md#sqlite-connections-and-native-access).
+## SQLite schema migrations
 
-Startup checks writable `id` and `session` columns with text affinity and `expires_at`, `created_at`, and `updated_at` columns declared as `DATE`, `DATETIME`, or `TIMESTAMP`. The table must have a non-partial unique key on `id` alone with binary comparison. Nullable declarations remain supported. Each configured table requires clean schema version 1. Setup does not alter existing columns, repair indexes, or validate stored values. The selected serializer checks payload formats when sessions are read.
+First startup creates the [session table and index](sqlite/migrations/000001_sessions.up.sql). Existing tables must pass [schema checks](sqlite/schema.go) and have clean version 1 in `hyperserver_session_version_<table>`.
 
-### SQLite schema migrations
+For offline migrations, [install the CLI](../../../docs/storage.md#account-schema-migrations), stop writers and cleanup jobs, prevent restarts and verify a backup. Run one migration at a time per database. Reversing the baseline deletes all sessions.
 
-First startup executes the [initial migration](sqlite/migrations/000001_sessions.up.sql), substitutes the configured table and index names, and records version 1. Version metadata uses `hyperserver_session_version_<table>`. For example, `sessions` uses `hyperserver_session_version_sessions`. Different tables have independent versions. SQLite's identifier case rules apply to both table and metadata names.
-
-Later migrations run explicitly with the [separately installed CLI](../../../docs/storage.md#account-schema-migrations). For the default `sessions` table, run from the repository root:
+For the default `sessions` table, replace the database path and run from the repository root.
 
 ```sh
 migrate -path pkg/services/session/sqlite/migrations \
   -database 'sqlite3://file:///absolute/path/database.db?x-migrations-table=hyperserver_session_version_sessions&_foreign_keys=on' up
 ```
 
-For a custom table, make a deployment-local copy of the migration files. Change the quoted `"sessions"` and `"sessions_expiration"` identifiers to your table and index names in the up/down SQL. Set `x-migrations-table` to `hyperserver_session_version_<table>`. If the metadata name needs SQL quoting, include the double quotes in the query parameter value and URL-encode that value. Stop writers and run only one migration process per database at a time.
+For a custom table, copy the migration files and replace `"sessions"` and `"sessions_expiration"` with your table and index names wherever they appear in the up and down SQL. Set `x-migrations-table` to `hyperserver_session_version_<table>`. If the name needs SQL quoting, URL-encode the quoted name.
 
-Missing, malformed, dirty, or unsupported versions stop startup. After `down 1`, startup rejects the empty marker until explicit `up` recreates storage. Follow the shared [migration precautions](../../../docs/storage.md#account-schema-migrations) for backups, dirty markers, and recovery.
+Before restarting, confirm version 1 with `dirty = 0` in the version table.
 
-### Ownership
+## Custom stores
 
-Built-in constructors accept `cookie.Options` or `sqlite.Options`. Both require lifetimes of at least one second. Cookie stores require a [signing key](../../../docs/configuration.md#signing-keys). SQLite requires a connection and table, not a signing key. Successful constructors return enabled stores.
+Implement [SessionStore](store.go) and, for authentication, [RotatingStore](session.go). Register a [ConfiguredProvider](configuration.go) in the map returned by [configured.SessionProviders](../configured/sessions.go). Validate settings without I/O. Release partial resources on failure and implement `io.Closer` for resources the store owns. Run the [provider tests](../../../docs/storage.md#testing-a-replacement-provider).
 
-The application closes managers it creates after consumers stop. Managers supplied through `Options.Services.Sessions` remain caller-owned. With lower-level setup, register owned managers with `app.OnShutdown` before their consumers. Do not reuse closed managers or change mappings while serving requests. Sessions are request-local mutable values and must not be shared across concurrent requests.
-
-### Custom stores
-
-Custom stores implement `SessionStore`. Stores supporting revocable rotation also implement `RotatingStore`. Providers with owned resources implement `io.Closer`. Supply factories directly without importing the built-in providers:
-
-```go
-manager, err := session.NewSessionManager(ctx,
-    map[string]string{"default": "custom", "auth-user-session": "custom"},
-    map[string]session.StoreFactory{"custom": openMySessionStore},
-)
-if err != nil {
-    return err
-}
-app.OnShutdown("sessions", func(context.Context) error { return manager.Close() })
-```
-
-Pass the same manager to auth factories and `authmiddleware.LoadSessionManagement(accounts, manager)`, or use `session.WithSessionManager(manager)` when authentication is not needed. Register cleanup only if this application owns the manager.
-
-`openMySessionStore` must accept `context.Context` and return `(session.SessionStore, error)`. Success means the store is ready for use. If the store is unavailable, the factory must release partial resources and return an error. The manager owns successful results, closes them in reverse initialization order, and closes each selected provider only once. Provider names are case-insensitive. Session names are case-sensitive.
-
-File configuration preserves session names. Environment overrides must use the same spelling, such as `HYPERSERVER_HTTP_SESSION_TYPES_ShoppingCart`. Underscores within the session name are preserved. `HYPERSERVER_HTTP_SESSION_TYPES_DEFAULT` selects the `default` fallback.
-
-A named selection overrides `default`. Unknown selections and ambiguous provider names fail before any factory runs.
-
-Providers can use `NewSession` to create an unsaved value. Pass the same serializer to `EncodedData` and `LoadSession`. A nil serializer selects JSON. Providers remain responsible for identity and expiration checks.
-
-Maintenance uses the same provider names and session mappings, but separate factories that open existing storage without creating or migrating it:
-
-```go
-count, err := session.CleanupExpired(ctx, sessionTypes,
-    map[string]session.MaintenanceFactory{"custom": openMySessionMaintenance},
-    500,
-)
-```
-
-`openMySessionMaintenance` returns `(session.ExpiredSessionMaintenance, func() error, error)`. Cleanup calls the returned close function even if opening fails. Return a nil maintenance value when no cleanup is needed, as with cookie-only sessions. A missing or nil factory means maintenance is unsupported. Aliases share one batch, unselected factories are not called, and independent providers are still attempted after a failure.
+For [explicit setup](../../../docs/application.md#explicit-setup), pass your providers to `session.NewConfiguredManager(ctx, &cfg, providers)` after resolving paths. Close the manager after requests drain, even if you pass it to `Options.Services.Sessions`.
 
 ## Replacing serialization
 
-Set a built-in store's `Serializer` in its factory, before serving requests. For example, supply this factory to `session.NewSessionManager`:
+Set the store’s [Serializer](serializer.go) in its factory before serving requests. A nil serializer uses JSON. Custom serializers must handle concurrent calls, preserve numeric precision, bound decoding work and return independent maps.
 
-```go
-openSessions := func(ctx context.Context) (session.SessionStore, error) {
-    store, err := sqlite.NewSQLiteStore(ctx, sqlite.Options{
-        Connection:     sessionDatabasePath,
-        Table:          "sessions",
-        TokenLifetime:  24 * time.Hour,
-        CookieLifetime: 24 * time.Hour,
-    })
-    if err != nil {
-        return nil, err
-    }
-    store.Serializer = mySerializer
-    return store, nil
-}
-```
+The default format is `[1,{"key":"value"}]` in URL-safe base64. The payload version is independent of the SQLite schema. Unversioned JSON objects remain readable until the next save writes version 1. Unknown versions and malformed data return errors.
 
-`CookieStore` supports the same field. Nil selects `session.JSONSerializer{}`. Serializer selection belongs to application setup, not a process-wide registry or YAML type name. Do not change it while requests are active.
-
-A serializer implements `Encode(map[string]any) ([]byte, error)` and `Decode([]byte) (map[string]any, error)`. Implementations must be safe for concurrent calls, preserve numeric precision, return independent maps, and reject malformed data. They must also bound their own allocations and decoding work. The byte limit alone cannot prevent a custom decoder from expanding a small input into a large object.
-
-Base64 framing, cookie signing, expiration, revocation, and size limits stay outside serialization. Neither selecting a serializer nor encoding data encrypts it. Decode failures return errors rather than new sessions. Encode failures issue no cookie and leave stored data unchanged.
-
-The default payload is `[1,{"key":"value"}]` wrapped in padded URL-safe base64. The array contains the payload version and the application's data object. Object keys, including `version` and `data`, belong to the application. Unknown versions and malformed payloads return errors. Payload versions are independent of database schema versions.
-
-SQLite stores the payload in its session table. Cookie-only sessions carry it in signed claims.
-
-The default reader also accepts unversioned JSON objects. Reading leaves storage unchanged. A successful save writes version 1 without changing the session ID or expiration.
-
-The four-byte version wrapper counts toward existing limits. If a rewrite exceeds the payload or cookie limit, saving fails without replacing the stored data or issuing a cookie. Reduce the session's data or invalidate the session before retrying. Applications that cannot read version 1 must invalidate affected sessions before rolling back to an older serializer.
-
-A custom serializer owns its format and compatibility rules. The stores do not add a version wrapper to custom output. A replacement must explicitly read existing data or the application must invalidate those sessions before switching formats. SQLite cookies contain session identifiers rather than stored payloads, so changing the stored payload format does not require changing those cookies.
+Before changing formats, make sure the new reader can decode existing sessions. Otherwise, invalidate them first.

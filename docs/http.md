@@ -1,14 +1,14 @@
 # HTTP behavior
 
-Use `application.New` and serve `app.Handler` for the standard middleware stack. The core and explicit middleware APIs remain available for applications that need another stack.
+Serve `app.Handler` from `application.New` to use the standard middleware.
 
 ## Addresses, TLS, and proxies
 
-`http.listenHost` and `http.port` select the listener. `http.publicOrigin` selects the address used in generated links. When the origin is empty, links use listener settings and the connection's TLS state. Wildcard listeners require an explicit origin. Request Host and forwarding headers never supply the link's address.
+`http.listenHost` and `http.port` select the listener. `http.publicOrigin` sets the public address for generated links. Without it, links use listener settings and the connection’s TLS state. Set an origin behind a proxy or when generating links with a wildcard listener or port zero.
 
-For direct HTTPS, set `http.tls.enabled`, `http.tls.certificate`, and `http.tls.key`. The listener supports TLS 1.2 or newer. Restart to reload certificates. Certificate issuance, renewal, and HTTP-to-HTTPS redirects are not automatic.
+For direct HTTPS, set `http.tls.enabled`, `http.tls.certificate` and `http.tls.key`. The listener requires TLS 1.2 or newer. Arrange certificate renewal and HTTP redirects separately. Restart to reload certificates.
 
-For one HTTPS-terminating proxy that connects over HTTP:
+For one local proxy terminating HTTPS, use these settings.
 
 ```yaml
 http:
@@ -18,69 +18,59 @@ http:
   trustedProxies: ["127.0.0.1/32"]
 ```
 
-Trust only the direct proxy peer and restrict backend access to it. Trusting loopback also trusts local processes. The proxy must overwrite `X-Forwarded-For` with one client IP and `X-Forwarded-Proto` with `http` or `https`, preserving the browser-facing Host and origin headers. Missing, duplicate, chained, or malformed forwarding values from trusted peers receive 400. Other peers' forwarding headers are ignored.
+Restrict backend access to the direct proxy. Trusting loopback also trusts local processes. The proxy must preserve Host and origin headers and overwrite `X-Forwarded-For` with one client IP and `X-Forwarded-Proto` with `http` or `https`. Missing, malformed or multiple values from trusted peers receive 400. Other peers’ forwarding headers are ignored.
 
-Verified proxy information controls client-IP limits and cookie security. `publicOrigin` alone does not enable TLS or secure cookies. For a custom HTTP stack, install [proxy verification](../pkg/requestinfo/request.go) before rate limits and session loading.
+Verified forwarding controls IP limits and cookie security. `publicOrigin` alone cannot enable HTTPS or secure cookies. In a custom stack, run [proxy verification](../pkg/requestinfo/request.go) before rate limits and sessions.
 
-The standard stack includes security headers and Go's `http.CrossOriginProtection`. For explicit setup, use `middleware.Web(handler, cfg.HTTP, contentSecurityPolicy, log)` with session loading inside `handler`. For HTTPS-only deployments, `http.hstsMaxAge` enables HSTS for direct or verified proxy HTTPS. The default `0` omits it but does not clear a browser's existing policy.
+The standard stack includes security headers and `http.CrossOriginProtection`. Set `http.hstsMaxAge` for HTTPS-only deployments. The default `0` omits the header and leaves existing browser policies intact.
 
 ## Responses and body limits
 
-Prepared templates reuse parsed HTML, not request data. Rebuild the application to change embedded templates or assets. See [rendering and forms](../pkg/components/readme.md).
+[Rendered pages and fragments](../pkg/components/readme.md#htmx-responses) default to `Cache-Control: no-store` and vary by `HX-Request`, `HX-History-Restore-Request` and `HX-Request-Type`. Keep this policy for personalized content. To allow caching on a public response, set `Cache-Control` in `page.Headers` before rendering. Redirect paths must start with a single `/`.
 
-Rendered pages and fragments default to `Cache-Control: no-store` and vary by `HX-Request`, `HX-History-Restore-Request`, and `HX-Request-Type`. Keep that policy for personalized content. Public responses can opt in through `page.Headers`. The framework does not cache rendered responses.
-
-Redirect destinations must begin with a single `/`. Ordinary requests receive 303. HTMX requests receive 200 with `HX-Redirect`. History restoration uses full-page responses and ordinary redirects.
-
-`routing.Routes` limits body reads to 64 KiB:
+The module’s `*routing.Routes` caps body reads at 64 KiB by default. Direct mux registration bypasses this limit and inherited rate limits.
 
 ```go
-routes := routing.NewRoutes(mux)
 routes.Handle("POST /contact", contactHandler)
 routes.HandleWithBodyLimit("POST /upload", uploadHandler, 8*routing.MiB)
 routes.HandleWithoutBodyLimit("POST /stream", streamHandler)
+return routes.Err()
 ```
 
-Direct mux registration bypasses these limits. Handlers must check read errors before changing data and return 413 for `*http.MaxBytesError`.
-
-[Form parsing](../pkg/components/form/request.go) separately limits decoded fields to 16 KiB and encoded queries to 64 KiB. Parser options can change field limits, not route body or query limits. JSON and multipart handlers own their parsing.
+Check read errors before changing data. Return 413 for `*http.MaxBytesError`. [Form parsing](../pkg/components/form/request.go) separately limits decoded fields to 16 KiB and encoded queries to 64 KiB. Parser options can change field limits. Parse JSON and multipart bodies in your handler.
 
 ## Rate limits
 
-Rate limits apply per client IP: the verified forwarded address when a trusted proxy is configured, otherwise the direct peer. Clients behind NAT share an allowance.
-
-A handler policy replaces its module policy, which replaces the application default. Each registered method/path pattern has its own counter. Path parameters and query strings do not create new counters. HEAD shares its GET pattern's allowance.
+Limits apply per client IP. Clients behind NAT share an allowance. A handler policy overrides its module policy, which overrides the application default. Each registered method and path pattern has its own counter. HEAD shares GET’s allowance.
 
 ```go
 policy := ratelimit.Policy{Requests: 20, Window: time.Minute, MaxClients: 4096}
 limited, err := routes.WithRateLimit(policy)
 if err != nil {
-    return err
+	return err
 }
 limited.Handle("POST /submit", submitHandler)
 limited.WithoutRateLimit().Handle("GET /stream", streamHandler)
+return routes.Err()
 ```
 
-Scopes copy policies. Changing a child scope does not change its parent or previously registered routes. Opting out removes the inherited route policy, not body limits or a separately attached limiter.
-
-A shared limiter caps combined use across routes:
+Child scopes leave earlier routes unchanged. `WithoutRateLimit` removes only the inherited route policy. To share a budget across two routes, use one limiter.
 
 ```go
 budget, err := ratelimit.New("mail", ratelimit.Policy{
-    Requests: 5, Window: time.Minute, MaxClients: 4096,
+	Requests: 5, Window: time.Minute, MaxClients: 4096,
 })
 if err != nil {
-    return err
+	return err
 }
 routes.Handle("POST /contact", budget.Handler(contactHandler))
 routes.Handle("POST /resend", budget.Handler(resendHandler))
+return routes.Err()
 ```
 
-Both routes consume the same five-request allowance per IP. Every attached limit must admit the request. Admission consumes an allowance even if a later limiter rejects it. Never wrap a request twice with the same limiter instance.
+Each attached limiter must admit the request. An earlier limiter consumes its allowance even if a later one rejects the request. Never attach the same limiter twice.
 
 ### Application settings
-
-Add these independent controls to the application configuration when needed:
 
 ```yaml
 http:
@@ -92,16 +82,12 @@ http:
     requests: 120
 ```
 
-Both default to one-minute windows and 4,096 tracked IPs per limiter. Both are disabled by default. The inherited default applies to each route. The shared budget runs before sessions and covers all requests, including assets, logout, and unmatched routes. A route override cannot bypass it.
+Both limits default to disabled, with one-minute windows and 4,096 IPs per limiter. `defaultRateLimit` applies per route. `sharedRateLimit` runs before sessions and covers assets, logout and unmatched routes. Route overrides cannot bypass it.
 
-Authentication mutations use 20 requests/minute per route. Logout opts out of the inherited limit, but not the shared budget. Authentication capacity comes from `auth.rateLimit.maxClients`, which defaults to 4,096 and must be positive. HTTP default capacities do not change it. Modules can declare their own route limits and optional configuration. Module files have no environment overrides.
-
-Startup warns when a route allowance exceeds an enabled shared allowance with the same window duration. Both limits remain enforced.
+Authentication submissions allow 20 requests per minute per route. `auth.rateLimit.maxClients` sets their capacity separately and defaults to 4,096. Logout skips the inherited route limit.
 
 ### Capacity and failures
 
-When all `maxClients` slots are unexpired, new IPs receive 429, even on their first request. Existing clients retain their allowance. Expired entries are removed on later requests. Size capacity for distinct IPs within the window, not registered accounts.
+When all slots are occupied, new IPs receive 429 even on their first request. Size `maxClients` for distinct IPs within a window. Rejections include `Retry-After` and plain text, including for HTMX. Logs distinguish exhausted allowances from capacity limits.
 
-Rejections are plain-text 429 responses with `Retry-After`, including HTMX requests. Request logs identify the route or shared budget and whether allowance or client capacity was exhausted. They omit submitted account values.
-
-Each fixed window starts with the client's first admitted request. State resets on restart and is not shared across servers. Limits do not cap concurrent work or prevent distributed abuse.
+Each window starts with the client’s first admitted request. State is local to one process and resets on restart. Rate limits do not cap concurrent work.

@@ -15,8 +15,8 @@ import (
 
 // Render dispatches a page, HTMX fragment, or local redirect using Content as the
 // response description. RedirectURL takes precedence and skips notification loading
-// and rendering. HTMX.Response and OutOfBand apply only to HTMX requests.
-// For HTMX, NoContent skips rendering and notification loading and sends HTTP 204.
+// and rendering. HTMX.Response and OutOfBand apply only to fragment requests.
+// For fragments, NoContent skips rendering and notification loading and sends HTTP 204.
 // Otherwise, templates and out-of-band updates finish before response headers or
 // body are written. Notifications are acknowledged after rendering succeeds and
 // before headers are written. HEAD and empty bodies do not acknowledge notifications.
@@ -24,7 +24,7 @@ import (
 // Delivery errors wrap ErrDeliveringResponse and can follow partial writes.
 // Use HandleRenderError for failures. Call Render before committing the response.
 // Use http.ResponseWriter directly for streaming and other specialized responses.
-// History restoration renders a full page without fragment response metadata.
+// History restoration and full-document HTMX requests use the page layout.
 // Responses vary on HTMX request, request-type, and history headers and default to no-store.
 // An existing cache policy takes precedence over Content.Headers.
 // ResponseStatusCode defaults to 200.

@@ -1,8 +1,6 @@
 # Developing content components
 
-The blog owns components. Each component supplies its content rules, reader rendering, editor template, and editor script. The framework does not need to know component types.
-
-Components stay in the Markdown revision for each post or page. The final `post-components` fence stores a versioned JSON envelope. A component can have a placement marker in the body. This boundary requires no database changes.
+A blog component defines how authors edit content, how it’s saved and how readers see it. Components live in the Markdown revision for each post or page.
 
 ## Add a component
 
@@ -11,50 +9,41 @@ Components stay in the Markdown revision for each post or page. The final `post-
 3. Add the definition to `defaultCatalog` in the [component catalog](../../modules/blog/internal/components/catalog.go).
 4. Add validation, reader, and browser tests for its behavior.
 
-The definition names the kind, form field, JSON payload key, editor template, icon, and script. It supplies the parser, reader renderer, and error for an added empty component. `Decode` is needed only when stored content differs from editor input, as with photo albums. `EditorData` can supply additional template data. `AliasFor` keeps an older stored kind editable under a canonical component choice and hides its picker entry. A submitted alias cannot accompany its canonical component.
+The definition supplies the kind, form field, JSON key, editor template, icon, script, parser, renderer and empty-component error. The catalog generates `/assets/js/component-editors.js` and prepares templates.
 
-The catalog drives template preparation, picker entries, form parsing, and reader rendering. It also generates `/assets/js/component-editors.js`, which loads editor modules before draft recovery.
+Add optional hooks only where needed.
 
-A component can supply a `FeedRenderer` for RSS. The feed uses the component's ordinary `Renderer` by default.
-
-A component can supply `TransformDocument` when rendering requires the surrounding Markdown. The transformer runs after the component nodes are placed. Table of Contents uses it to collect headings and assign their link targets.
-
-A component can select a provider internally, as [Social media](social-posts.md) does from its URL. Legacy definitions preserve existing envelopes without adding picker entries.
+| Hook | Use |
+| --- | --- |
+| `Decode` | Read stored content that differs from editor input. |
+| `EditorData` | Supply additional template data. |
+| `FeedRenderer` | Render RSS differently from the reader view. |
+| `TransformDocument` | Inspect the surrounding Markdown, as Table of Contents does for headings. |
 
 ## Content contract
 
-A component's parser must reject unsupported fields and invalid content. An added empty component must fail Save. The author must fill it or remove it.
+Reject unsupported fields, invalid input and empty components on save. Escape authored text and keep raw HTML disabled.
 
-The content type supplies:
+| Method | Return |
+| --- | --- |
+| `Empty` | Whether the component lacks content. |
+| `EditorSource` | The editable source for saved content. |
+| `SearchText` | Human-readable text for body search. |
+| `Media` | Every referenced upload, including hidden images and playback files. Include `Bytes` when size must be verified. |
+| `Node` | The Goldmark node for the reader renderer. |
 
-- `Empty`: whether the component has content.
-- `EditorSource`: the editable source for saved content.
-- `SearchText`: human text to include in body search.
-- `Media`: every referenced upload, including hidden images or download links. Include `Bytes` when Save must verify a file's recorded size.
-- `Node`: the Goldmark node handled by the component's reader renderer.
-
-Reader rendering must escape authored text. Raw HTML remains disabled in Markdown. Media authorization, storage, quotas, and cleanup stay shared.
-
-Content with related links supplies `RelatedReferences` for save validation and rendering. The application resolves public titles and URLs when it renders the writing. Pure Markdown rendering omits unresolved links. See [related content](components.md#related-content).
+For [related content](components.md#related-content), supply `RelatedReferences`. The application resolves public titles and URLs at render time. Enforce current visibility and [media access](media.md#privacy-and-storage) in reader pages, feeds and historical previews.
 
 ## Editor contract
 
-Use `initializeComponentPanels` to initialize sections when the page loads or when the editor adds another instance. Register each section with `registerComponent` and supply snapshot, clear, restore, focus, and normalization callbacks. Normalization defines which optional empty fields equal omitted fields. `jsonComponentValue` provides the shared JSON comparison.
+Use `initializeComponentPanels` for existing and newly added instances. Call `registerComponent` with snapshot, clear, restore, focus, normalization and label callbacks. Scope selectors to the panel and use shared ID helpers so repeated components work independently.
 
-Supply a `label` callback to identify an instance by its title, filename, or another detail in the editor. The editor adds a short reference when repeated instances need distinct labels.
+Use HTMX for server-rendered pickers, previews and validation. Keep unsaved edits and drag interactions local. Preserve edits made while a lookup is pending.
 
-Reuse shared pickers and editor feedback. Use HTMX when the server can return a picker, preview, or validation fragment. Keep browser-only state, such as unsaved edits and drag interactions, local. When an HTMX lookup fills live editor fields, preserve edits made while it was pending.
-
-Related content and [Series](content.md#series) share `post-picker.js` and `blog.postPicker`. Series membership lives in `blog_collections` and `blog_collection_content`, outside the component catalog. Post and series updates share one transaction.
-
-The shared controller owns placement, removal, Undo, field errors, and unsaved indicators. It opens component settings in one dialog and keeps each component's fields mounted when its row moves. Goldmark supplies both the visible marker positions and valid destinations. Each instance has its own panel and form field. Use the panel as the scope for selectors and use the shared ID helpers for generated field IDs. Draft recovery includes the source for each active instance. A new component must not add another type switch or field list to those paths.
-
-`TestComponentCatalogExtension` demonstrates a local component without changing the application catalog. Existing browser scenarios cover Save, rejected input, Undo, recovery, history, and narrow viewports.
+The shared controller handles placement, removal, Undo, field errors and draft recovery. Avoid adding type switches there. See [TestComponentCatalogExtension](../../modules/blog/internal/components/catalog_test.go) for a local component. Test repeated instances, invalid input, recovery, history and narrow screens.
 
 ## Saved formats
 
-Components use the final top-level `post-components` fence. Version 2 stores an ordered `components` list. Version 3 adds standalone markers such as `<!-- hyperserver:component photo-album -->`. Version 4 adds optional instance IDs to the same list. Repeated instances store an `id` in the form `kind:<32 lowercase hex digits>`. Their markers use that ID. Earlier records use the component kind as their ID. Each marker renders its component at that position. Unplaced components render at the end in envelope order. Album-only posts can retain the original `photo-album` fence. Version 1 remains readable in its original album-then-downloads order. Unsupported versions remain visible as source and must be corrected before saving.
+The final top-level `post-components` fence stores versioned JSON. Version 4 supports repeated instances with IDs such as `kind:<32 lowercase hex digits>`. Each placement marker references the instance ID. Unplaced components render at the end in list order.
 
-The [catalog](../../modules/blog/internal/components/catalog.go) defines each kind, payload key, parser, and renderer. Component content types define JSON fields. Existing `x-post`, `bluesky-post`, `threads-post`, and `facebook-post` records retain their envelope keys and use the Social media editor. A unified Social media component can appear alongside those records.
-
-Image and file references use shared media metadata and revision tables. Hidden images and playback files must retain references. Reader pages, feeds, and historical previews must enforce current publication and media-access rules. Search indexes human text rather than JSON fields and IDs. See [media storage](media.md#privacy-and-storage) and [backup compatibility](backup.md#compatibility).
+Older records can use the component kind as their ID, as in `<!-- hyperserver:component photo-album -->`. Use `AliasFor` to share an editor while keeping existing payload keys. This lets older [social posts](../../modules/blog/internal/components/social_post.go) appear alongside new ones. Preserve unsupported versions as source and require correction before saving.

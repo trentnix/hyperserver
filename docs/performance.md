@@ -1,10 +1,8 @@
 # Performance checks
 
-Measure the workload you intend to deploy before optimizing. Framework benchmarks use HTTP fixtures, not a running blog or network server. Keep local results and profiles in the ignored `tmp/` directory rather than committing machine-specific output.
+Run these commands from the repository root with the Go version in [go.mod](../go.mod), CGO and a C compiler. Record the commit, toolchain, machine, storage, settings and workload when comparing runs.
 
 ## Framework regression checks
-
-Run from the repository root with the Go version in [go.mod](../go.mod), CGO, and a C compiler:
 
 ```bash
 set -euo pipefail
@@ -21,29 +19,21 @@ go run ./internal/test/perfcheck -results tmp/performance/results.txt -binary tm
 HS_TEST_PERFORMANCE=1 go test -v -count=5 ./internal/test/web -run '^TestFrameworkHeapBudget$'
 ```
 
-[CI](../.github/workflows/ci.yml) runs these allocation, retained-heap, and binary-size checks. [performance-budgets.json](performance-budgets.json) contains the enforced limits and required environment. The checker requires at least five samples and compares medians. It rejects missing results, failed runs, and mismatched Go versions, operating systems, architectures, or parallelism.
+[CI](../.github/workflows/ci.yml) checks allocations, retained heap and stripped binary size against [these budgets](performance-budgets.json). The checker compares medians from at least five samples in the specified environment. The executable includes SQLite, templates and browser assets.
 
-CI does not enforce latency budgets. Use `perfcheck -timing` only on the recorded CPU with comparable storage and no competing workload. Review the workload and environment before changing a budget. These checks are regression guards, not production capacity guarantees.
-
-The binary-size budget covers the stripped blog executable, including Go, SQLite, templates, browser assets, fonts, and time-zone data. Binary size does not measure request memory use or what a reader downloads.
+Use `perfcheck -timing` only on the recorded CPU with comparable storage and no competing workload. CI has no latency budget. Framework fixtures run without a network server.
 
 ## Blog response cache
-
-Compare uncached, cold, and warm reads of one Markdown post through the blog's HTTP handler:
 
 ```sh
 go test ./modules/blog -run '^$' -bench '^BenchmarkPublicResponseCache$' -benchmem -benchtime=500ms -count=5
 ```
 
-The fixture uses temporary SQLite files without a network server. Cold reads clear the response cache before each request. Warm reads reuse one response. The benchmark measures handler time and Go allocations, not network latency or the production cache hit rate.
+This compares uncached, cold and warm requests for one Markdown post through the HTTP handler. Cold reads clear the cache before each request. Warm reads reuse one response. Measure the actual hit rate on your deployment.
 
 ## Blog search
 
-Search scans current metadata and text. It is not a full-text index. SQLite checks publication visibility on every public search and orders metadata without sorting Markdown bodies. Results prefer title, tags, summary, then body matches.
-
-The repository caches normalized bodies by content type, ID, and saved version. Metadata and uncached bodies are read in one transaction. The cache holds at most 64 MiB of text and IDs and 16,384 entries, plus map and list overhead.
-
-Run the benchmarks with the environment above:
+Search scans visible content. The cache holds up to 64 MiB of normalized text and IDs and 16,384 entries. Use the environment above.
 
 ```sh
 go test ./modules/blog -run '^$' -bench '^BenchmarkSearch$/posts=/public/(title|body|unicode|miss)/workers=1$' -benchmem -benchtime=500ms -count=5
@@ -52,27 +42,21 @@ go test ./modules/blog -run '^$' -bench '^BenchmarkSearch$/posts=/(admin|cold)/'
 go test ./modules/blog -run '^$' -bench '^BenchmarkSearchOverflow$' -benchmem -benchtime=10x -count=5
 ```
 
-Fixtures use temporary SQLite files, a one-connection pool, varied Markdown bodies, drafts, scheduled posts, nested pages, and saved revisions. Regular cases warm the cache first. Cold cases clear it before every search. The overflow case uses 20,000 posts and 2,000 pages, exceeding the cache budget.
+Regular runs warm the cache. Cold runs clear it before each search. The overflow case uses 20,000 posts and 2,000 pages. Public cases use the two-second deadline and skip HTTP rendering and rate limits.
 
-Public benchmarks apply the handler's two-second deadline but bypass HTTP rendering and per-client admission. `ns/op` measures throughput-normalized cost. Percentiles include connection-pool waiting and timeouts. Allocation counts measure Go heap traffic, not SQLite's native memory. Short runs do not establish reliable tail latency.
-
-Before deployment, measure mixed reading, writing, and search with cold and warm caches on the target host. Include collections larger than the cache. Search still scans uncached content and shares database capacity with other operations.
+`ns/op` measures cost per operation across workers. Percentiles include pool waits and timeouts. Go allocations exclude SQLite’s native memory. Before deploying, measure mixed reads, writes and searches on the target host with data larger than the cache.
 
 ## Blog media library
-
-The benchmarks compare usage and metadata lookups for the whole library, one image, and a 24-image page. Library-wide search and cleanup can inspect more references than browsing a page.
-
-Run the repository benchmarks with the environment above:
 
 ```sh
 go test ./modules/blog -run '^$' -bench '^BenchmarkMediaLookups$' -benchmem -benchtime=500ms -count=5
 ```
 
-Fixtures use temporary SQLite files with 100, 1,000, and 10,000 images. Each image has metadata, three post revisions, and a current reference. Results measure warmed repository lookups and Go allocations, not file enumeration, authentication, or rendering.
+Compare warmed repository lookups for one image, a 24-image page and the entire library at 100, 1,000 and 10,000 images. Each image has three revisions and a current reference. File enumeration, authentication and rendering are outside the measurement.
 
 ## Profiling
 
-After creating `tmp/performance`, capture a profile of the workload you want to improve:
+After creating `tmp/performance`, capture CPU and allocation profiles for the workload you want to improve.
 
 ```sh
 go test ./internal/test/web -run '^$' -bench '^BenchmarkFrameworkLoad$' -benchtime=5s \
@@ -83,4 +67,4 @@ go tool pprof -top tmp/performance/web.test tmp/performance/cpu.pprof
 go tool pprof -top -alloc_space tmp/performance/web.test tmp/performance/heap.pprof
 ```
 
-Profiles can include fixture setup and benchmark calibration even when benchmark timers exclude them. Record the commit, toolchain, machine, storage, settings, and workload when comparing results. Investigate the measured bottleneck before adding a cache, dependency, or abstraction.
+Profiles can include fixture setup and benchmark calibration even when timers exclude them.

@@ -1,10 +1,10 @@
 # Build a tiny app
 
-The [Hello example](../examples/hello) serves a greeting from a single Go handler. It includes HTMX and needs no database, sign-in, or C compiler. Its [Go module](../examples/hello/go.mod) pins a published HyperServer revision, so you can copy the directory into a project of your own.
+The [Hello example](../examples/hello) serves a greeting from a single Go handler. It includes HTMX and needs no database, sign-in, or C compiler. Its [Go module](../examples/hello/go.mod) pins a published HyperServer revision. `GOWORK=off` uses that revision even in a workspace.
 
 ## Run it
 
-Use the Go version in the example’s `go.mod`. From the repository root, run these commands. The copy step preserves any existing local settings.
+Use the Go version in the example’s `go.mod`. From the HyperServer repository root, run the following commands. They preserve any existing `config.yaml`.
 
 ```sh
 cd examples/hello
@@ -20,6 +20,26 @@ Open <http://127.0.0.1:8080/>, enter a name, and choose **Greet**. Only the gree
 2. The [handler](../examples/hello/main.go) reads the name and renders the [greeting](../examples/hello/templates/greeting.html) through a prepared view. Go escapes the name in both the input and the greeting.
 3. An ordinary request or a history restore gets the whole page. An HTMX form submission gets the [fragment](../examples/hello/templates/fragment.html), which replaces the greeting.
 
-Try changing the greeting text and restarting the server. Go embeds the templates and scripts at build time.
+The [tests](../examples/hello/main_test.go) check all three responses through `app.Handler` without opening a port.
 
-See the [example tests](../examples/hello/main_test.go) for the three responses and [application setup](application.md) for modules, optional services, and shutdown.
+## Make it yours
+
+From the HyperServer repository root, copy the example into a new sibling directory. These commands use Git and tar to copy tracked files, including `.gitignore`. They leave local settings behind.
+
+```sh
+mkdir ../myapp &&
+  git archive HEAD:examples/hello | tar -xf - -C ../myapp
+```
+
+After the copy succeeds, set your module path and run the tests. Replace `example.com/myapp` with your path.
+
+```sh
+cd ../myapp
+go mod edit -module=example.com/myapp
+test -e config.yaml || cp config-template.yaml config.yaml
+go test ./...
+```
+
+To serve the greeting at `/hello`, change `GET /{$}` to `GET /hello` in `main.go`. Set both `action` and `hx-get` to `/hello` in `templates/page.html`. In `main_test.go`, change the request to `/hello?name=Reader` and update both expected attributes. Run `go test ./...` again, start with `go run .` and open <http://127.0.0.1:8080/hello>.
+
+Next, [set up your application](application.md) or [add sign-in](application.md#authentication-providers).

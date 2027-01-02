@@ -1,33 +1,33 @@
 # Configuration
 
-The [loader](../config/load.go) reads the first `config.yaml` in `.`, `config`, `../config`, or `../../config`. Precedence is defaults, then file, then `HYPERSERVER_` environment values, including empty values. For example, `HYPERSERVER_MAIL_PASSWORD` overrides `mail.password`. Unknown settings and invalid values stop startup. Durations require units, except `0`.
+The [loader](../config/load.go) uses the first `config.yaml` it finds in `.`, `config`, `../config` or `../../config`. File settings override defaults. `HYPERSERVER_` environment variables override the file, even when empty. For example, `HYPERSERVER_MAIL_PASSWORD` sets `mail.password`.
 
-Commands load configuration at startup. Restart to apply changes. Supplying `config.Config` directly bypasses file loading and its defaults.
+Unknown settings and invalid values stop startup. Durations need units except for `0`. Restart to apply changes. Passing `config.Config` directly skips file loading and its defaults.
 
-Module configuration files (`modules/<name>/config.yaml`) and relative storage, asset, and TLS paths resolve from `app.workingDirectory`. It defaults to the directory containing the selected `config.yaml`. This setting does not change the process directory.
+`app.workingDirectory` defaults to the directory containing `config.yaml`. Relative storage, asset and TLS paths and `modules/<name>/config.yaml` resolve from there. The process directory stays unchanged.
 
-Provider option keys keep their exact spelling in YAML and programmatic configuration. In the shell, export overrides before starting the app. Use `__` to preserve case and underscores in option names. This example sets the SQLite session table used by the [blog template](../config-template.yaml).
+## Provider options
+
+Use the exact option names in YAML. In environment variables, separate names with `__` to preserve case and underscores. This sets the SQLite session table for the [blog template](../config-template.yaml).
 
 ```sh
 export HYPERSERVER_HTTP_SESSION_STORES__sqlitestore__sessionTable=sessions
 ```
 
-Single underscores also work as separators for lowercase options when neither the provider nor the option name contains an underscore. For example, `HYPERSERVER_AUTH_ACCOUNTSTORAGE_OPTIONS_CONNECTION` sets `connection`. Provider names in session and auth maps are case-insensitive. Option names must be nonempty and cannot contain dots.
-
-Custom providers define their own options. For example, `HYPERSERVER_AUTH_SERVICES__custom__api_key` sets `api_key` for a hypothetical authentication provider named `custom`. The blog ships with email and Google providers.
+Single underscores work for lowercase options without underscores, as in `HYPERSERVER_AUTH_ACCOUNTSTORAGE_OPTIONS_CONNECTION`. Session store and `auth.services` names ignore case. `auth.accountStorage.provider` is case-sensitive.
 
 ## Signing keys
 
-SQLite sessions and account tokens use opaque random tokens and need no signing keys.
+SQLite sessions and account tokens need no signing key. Sign-in requires a store with atomic rotation and revocation, such as SQLite.
 
-Cookie-backed sessions require `http.session.jwtKey`. Generate it with `openssl rand -hex 32`. The output is used as bytes, without hex decoding. The cookie provider rejects keys shorter than 32 bytes and known placeholders. Cookies are signed, not encrypted.
+For cookie sessions, generate `http.session.jwtKey` with `openssl rand -hex 32`. Use the output as text. The provider rejects keys shorter than 32 bytes and known placeholders. Anyone holding the signed cookie can read its contents.
 
 ## Registration and email
 
-The framework disables registration by default. The blog template enables it with `auth.enabled: true` and `auth.registrationEnabled: true`. Existing accounts can still log in and reset passwords when registration is disabled.
+[Set up sign-in](application.md#authentication-providers) and set `auth.registrationEnabled: true` to open registration. It defaults to off. Existing users can still sign in and reset passwords.
 
-Email verification and password reset use emailed, single-use links. If an enabled provider requires verification mail, startup checks delivery configuration. Failed delivery leaves the account pending verification. The user can log in to reach `/auth/request/verify` and resend the email. [Google-only authentication](google-authentication.md) requires no mail service.
+Set `auth.registerRequiresVerification: true` to require email verification. The [blog](../cmd/web/application.go) always requires it. If delivery fails, sign in and request another link at `/auth/request/verify`. [Google-only sign-in](google-authentication.md) needs no mail service.
 
-Mail is sent during the request. `auth.resetMinimumResponseTime` defaults to `2s` for admitted, valid reset submissions. It delays fast responses, not slow ones, and does not cancel delivery. Set it to `0` to disable the wait. `mail.timeout` is independent. There is no durable delivery queue or automatic retry.
+Mail is sent during the request without automatic retries. SMTP acceptance can precede inbox delivery. If confirmation fails, check before resending.
 
-Authentication requires atomic session rotation and server-side revocation. The SQLite session provider supports both. Cookie-only sessions cannot provide authentication storage. Cookie-store data is signed, not encrypted, and must not contain secrets.
+`auth.resetMinimumResponseTime` delays fast responses to valid, admitted reset requests. It defaults to `2s`. Set `0` to disable the delay. `mail.timeout` controls delivery separately.
