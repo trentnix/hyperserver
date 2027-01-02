@@ -5,12 +5,11 @@ Google and email/password use the same local accounts and revocable sessions. Th
 ## Configure
 
 1. Create an OAuth web application in Google Cloud. Configure its consent screen and obtain a client ID and client secret.
-2. Register the exact callback URL: `http.publicOrigin` followed by `/auth/callback/google`. Use HTTPS outside loopback development.
-3. Keep credentials in the ignored runtime configuration, not in source control. Enable the desired providers:
+2. Register the exact callback URL formed by appending `/auth/callback/google` to `http.publicOrigin`. For the local template, use `http://127.0.0.1:8080/auth/callback/google`. Use HTTPS outside loopback development.
+3. To enable both providers, update the fields shown below in your application’s `config.yaml`. Preserve the [application template’s](../config-template.yaml) session and account storage settings. Keep credentials out of source control.
 
 ```yaml
 http:
-  publicOrigin: https://blog.example.com
   formActionOrigins: [https://accounts.google.com]
 auth:
   services:
@@ -22,6 +21,8 @@ auth:
       clientSecret: YOUR_CLIENT_SECRET
 ```
 
+For Google alone, set `auth.services.email.enabled` to `"false"`. Google sign-in works without SMTP. [Sending invitations](blog/readme.md#users-and-invitations) still requires email delivery.
+
 The blog imports both providers. In your own application, [import the Google provider](application.md#authentication-providers). If you supply `Options.AuthProviders`, import Google by name and include `google.Provider()` in the catalog.
 
 `http.formActionOrigins` requires `Options.ContentSecurityPolicy`. The blog already sets it. The middleware adds Google's origin to `form-action` so Chromium permits the redirect. Other CSP directives and incoming cross-origin checks stay unchanged. No Google scripts or third-party browser cookies are required.
@@ -30,7 +31,7 @@ With one registered account, `/login` shows its available methods: email for a s
 
 Registration offers all enabled registration methods. Login offers all enabled methods when multiple users have access or invitations are pending. Removed users and canceled invitations do not affect those choices.
 
-Forms work without JavaScript. Disabled providers cannot log in or accept callbacks. Google-only authentication needs no mail service. Global auth and session settings still apply.
+Forms work without JavaScript. Disabled providers cannot log in or accept callbacks.
 
 Account storage must support external identities and use the [current schema](storage.md#account-schema-migrations). Fresh SQLite databases initialize automatically.
 

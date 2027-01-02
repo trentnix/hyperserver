@@ -4,18 +4,20 @@ The included application supports Markdown posts, nested pages, media, search, R
 
 ## Run locally
 
-Use the Go version in [go.mod](../../go.mod), CGO, and a C compiler. From the repository root, copy the [application](../../config-template.yaml) and [module](../../modules/blog/config-template.yaml) templates only if the destination files do not exist:
+Use the Go version in [go.mod](../../go.mod) with CGO enabled and a C compiler. The supplied settings enable email registration and send mail to Mailpit. The Mailpit command below requires Docker.
+
+If you already have a [configuration](../configuration.md), skip the copy step. A new `config.yaml` in the repository root takes precedence over other locations.
+
+For a fresh installation with the default layout, copy the [application](../../config-template.yaml) and [blog](../../modules/blog/config-template.yaml) templates from the repository root.
 
 ```sh
-cp config-template.yaml config.yaml
-cp modules/blog/config-template.yaml modules/blog/config.yaml
+test -e config.yaml || cp config-template.yaml config.yaml
+test -e modules/blog/config.yaml || cp modules/blog/config-template.yaml modules/blog/config.yaml
 ```
 
-Set `adminEmail` in `modules/blog/config.yaml`. The owner of that address must register first and becomes the first Admin. The blog requires proof of email ownership for every role.
+Set `adminEmail` in `modules/blog/config.yaml` for the first Admin. Only that address can register during setup. For [Google-only setup](#use-google-instead), use a Gmail or Google Workspace address, configure Google now, and skip Mailpit.
 
-If you enable email registration, configure mail delivery. [Google authentication](../google-authentication.md) can run alongside email or on its own. Connect existing administrators to Google before disabling their previous login method.
-
-For local email authentication, start Mailpit in one terminal. The test credentials and both ports are for loopback use only. If you use Google alone, skip Mailpit.
+Start Mailpit in one terminal. It captures the verification email locally. Keep both ports and the test credentials on loopback.
 
 ```sh
 docker run --rm --name blog-mailpit \
@@ -24,9 +26,25 @@ docker run --rm --name blog-mailpit \
   axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
 ```
 
-In another terminal, run `go run ./cmd/web` from the repository root. Open <http://127.0.0.1:8080/> and register as the configured administrator. For email registration, open the verification link in [Mailpit](http://127.0.0.1:8025), then sign in. Google registration signs in immediately.
+Start the blog from the repository root in a separate terminal.
 
-First sign-in opens **Site Profile**. Add your name and bio, then save. To add About or Projects, create them through **Pages**. Stop with Ctrl+C. Restart after changing configuration. Keep registration enabled until the administrator is set up. You can then disable it unless you need invitations.
+```sh
+go run ./cmd/web
+```
+
+Stop with Ctrl+C. Restart after changing configuration. After setup, you can disable registration unless you need invitations.
+
+### Register by email
+
+1. Open [the blog](http://127.0.0.1:8080/). On **Set up your blog**, register with the address you set in `adminEmail`.
+2. Open the message in [Mailpit](http://127.0.0.1:8025/). Follow the link and choose **Verify email address**.
+3. Sign in to open **Site Profile**. Enter a display name and short bio, then choose **Save profile**. The home page shows your changes.
+
+**No verification email?** Make sure Mailpit is running, sign in, and choose **Send verification email**. With the supplied settings, [readiness](http://127.0.0.1:8080/health/ready) returns 503 while Mailpit is offline, even if the registration page loads and [liveness](http://127.0.0.1:8080/health/live) returns 204.
+
+### Use Google instead
+
+[Configure Google](../google-authentication.md) alongside email or on its own. Start the blog and choose **Sign up with Google** using the [eligible address](../google-authentication.md#first-time-setup) in `adminEmail`. Registration signs you in and opens **Site Profile**. Connect existing administrators to Google before disabling email sign-in.
 
 ## Users and invitations
 

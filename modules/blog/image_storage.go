@@ -38,7 +38,7 @@ const (
 // fileImageStore confines file access to one application-owned uploads directory.
 type fileImageStore struct{ mediaDirectory }
 
-// openImageStore resolves relative paths against the application configuration directory.
+// openImageStore resolves relative paths against app.workingDirectory.
 // The caller owns the returned store and must close it after requests have drained.
 func openImageStore(directory, workingDirectory string) (*fileImageStore, error) {
 	if strings.TrimSpace(directory) == "" {

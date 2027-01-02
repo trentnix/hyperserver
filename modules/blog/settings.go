@@ -44,11 +44,11 @@ type Settings struct {
 	// FileStorageLimitMiB caps image bundles, downloads, PDFs, and audio stored by the site.
 	FileStorageLimitMiB int64 `yaml:"fileStorageLimitMiB"`
 
-	// UploadsDirectory holds uploaded images and files, relative to the application configuration directory.
+	// UploadsDirectory holds uploaded images and files. Relative paths use app.workingDirectory.
 	UploadsDirectory string `yaml:"uploadsDirectory"`
 
 	// AssetsDirectory optionally serves application-owned files at /local-assets/{name}.
-	// The directory must exist. Relative paths use the application configuration directory.
+	// The directory must exist. Relative paths use app.workingDirectory.
 	AssetsDirectory string `yaml:"assetsDirectory"`
 
 	Storage struct {

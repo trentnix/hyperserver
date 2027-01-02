@@ -11,7 +11,8 @@ timeZone: UTC
 # HTTPS origins for the Embed component, such as https://charts.example.com. Restart after changing.
 embedOrigins: []
 # Optional public files at /local-assets/{filename}. Create the directory before enabling.
-# Paths are relative to the application configuration directory. Keep private files elsewhere.
+# Relative paths resolve from app.workingDirectory, which defaults to the directory
+# containing the application config.yaml. Keep private files elsewhere.
 assetsDirectory: ""
 # Number of links in Recent Posts. Must be greater than zero. All posts stays complete.
 recentPostCount: 10
