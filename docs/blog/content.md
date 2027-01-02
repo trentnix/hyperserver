@@ -20,7 +20,7 @@ In a new post choose **Import** (under **More** on phones). Select a UTF-8 Markd
 
 ## Series
 
-Use **Series** in the post editor to create or find a series and arrange up to 100 posts. Each post belongs to at most one series. Readers see published members in order with previous and next links.
+Use **Series** in the post editor to create or find a series and arrange up to 100 posts. Find posts by title or exact slug. Each post belongs to at most one series. Readers see published members in order with previous and next links.
 
 Save the post to apply series changes. If someone else changed the series, reload it using the recovery link to keep your post edits. Restoring a post revision leaves series membership unchanged. Removing the last member deletes the series.
 

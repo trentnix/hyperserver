@@ -12,6 +12,7 @@ export function createPostPicker(section, {
   keepEmpty = false, onRemove = () => {}, parameters = () => ({}),
 }) {
   const sourceLabel = section.querySelector('[data-post-picker-source-label]');
+  const sourceError = section.querySelector('[data-post-picker-source-error]');
   const controls = section.querySelector('[data-post-picker-controls]');
   const title = section.querySelector('[data-post-picker-title]');
   const search = section.querySelector('[data-post-picker-search]');
@@ -27,6 +28,7 @@ export function createPostPicker(section, {
   const item = includePages ? 'link' : 'post';
   const content = includePages ? 'posts and pages' : 'posts';
   const validLink = id => validID(id) || (includePages && typeof id === 'string' && id.startsWith('page:') && validID(id.slice(5)));
+  const choiceName = post => post.slug ? `${post.title} (${post.slug})` : post.title;
   const choiceLabel = (target, state) => [includePages && target?.kind, state].filter(Boolean).join(' · ');
   limit.textContent = `${maxPosts} ${item}s selected. Remove one to choose another.`;
   const lifetime = new AbortController();
@@ -43,7 +45,7 @@ export function createPostPicker(section, {
   function closeSuggestions() {
     suggesting = false;
     hideSuggestions();
-    if (searchPanel.contains(status) && !status.querySelector('[data-editor-feedback-sign-in]')) status.textContent = '';
+    if (!status.querySelector('[data-editor-feedback-sign-in]')) status.textContent = '';
   }
 
   function highlight(index) {
@@ -77,7 +79,7 @@ export function createPostPicker(section, {
     const description = choiceLabel(post, post.state);
     button.setAttribute('aria-selected', String(added));
     button.setAttribute('aria-disabled', String(added));
-    button.setAttribute('aria-label', `${added ? 'Added' : 'Add'} ${post.title}${description ? ` (${description})` : ''}`);
+    button.setAttribute('aria-label', `${added ? 'Added' : 'Add'} ${choiceName(post)}${description ? ` (${description})` : ''}`);
     button.querySelector('small').textContent = choiceLabel(post, added ? 'Added' : post.state);
     button.querySelector('path').setAttribute('d', added ? 'm5 12 4 4L19 6' : 'M12 5v14M5 12h14');
   }
@@ -96,6 +98,7 @@ export function createPostPicker(section, {
       const name = row.querySelector('strong');
       name.textContent = target?.title || (resolved ? `${includePages ? 'Link' : 'Post'} unavailable` : `Selected ${item}`);
       name.title = name.textContent;
+      if (target?.slug) row.querySelector('bdi').textContent = target.slug;
       const stateLabel = target?.state || (!target && resolved ? 'Unavailable' : '');
       const state = row.querySelector('small');
       state.textContent = [id === currentID && 'This post', choiceLabel(target, stateLabel)].filter(Boolean).join(' · ');
@@ -106,7 +109,7 @@ export function createPostPicker(section, {
       }
       for (const button of row.querySelectorAll('button')) {
         const direction = button.dataset.move;
-        const label = target?.title || item;
+        const label = target ? choiceName(target) : item;
         button.title = direction ? `Move ${label} ${direction}` : `Remove ${label}`;
         button.setAttribute('aria-label', button.title);
         button.disabled = direction === 'up' && index === 0 || direction === 'down' && index === selectedIDs.length - 1;
@@ -131,7 +134,10 @@ export function createPostPicker(section, {
   }
 
   const loadChoices = () => window.htmx?.trigger(search, 'post-picker:load');
-  const choice = node => ({id: node.dataset.choiceId, title: node.title, kind: node.dataset.choiceKind, state: node.dataset.choiceState});
+  const choice = node => ({
+    id: node.dataset.choiceId, title: node.title, slug: node.dataset.choiceSlug,
+    kind: node.dataset.choiceKind, state: node.dataset.choiceState,
+  });
   function updateSelection() {
     serialize();
     renderSelections();
@@ -236,6 +242,7 @@ export function createPostPicker(section, {
     resolved = true;
     renderSelections();
     const open = suggesting && !search.disabled && results.children.length > 0 && document.activeElement === search;
+    if (open && metadata.dataset.more) status.textContent = metadata.dataset.more;
     results.hidden = !open;
     search.setAttribute('aria-expanded', String(open));
     if (suggesting && !results.children.length) status.textContent = `No matching ${includePages ? 'posts or pages' : 'posts'}.`;
@@ -254,10 +261,8 @@ export function createPostPicker(section, {
       if (!Array.isArray(ids) || !ids.every(valid) || ids.length > maxPosts || new Set(ids).size !== ids.length ||
           Object.keys(value).some(key => key !== selectionField && (key !== 'title' || typeof value.title !== 'string'))) throw new Error();
     } catch {
-      source.hidden = sourceLabel.hidden = false;
+      source.hidden = sourceLabel.hidden = sourceError.hidden = false;
       controls.hidden = controls.disabled = true;
-      controls.after(status);
-      status.textContent = `The ${item} selection source is invalid. Correct it before saving.`;
       return;
     }
     selectedIDs = ids;
@@ -266,10 +271,9 @@ export function createPostPicker(section, {
     targets.clear();
     for (const node of members || []) targets.set(node.dataset.choiceId, choice(node));
     title.value = value.title || '';
-    source.hidden = sourceLabel.hidden = true;
+    source.hidden = sourceLabel.hidden = sourceError.hidden = true;
     controls.hidden = false;
     controls.disabled = section.hidden;
-    searchPanel.append(status);
     results.replaceChildren();
     closeSuggestions();
     status.textContent = '';

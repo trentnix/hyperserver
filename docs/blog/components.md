@@ -105,6 +105,6 @@ The blog displays a link unless the site’s exact HTTPS origin appears in `embe
 
 ## Related content
 
-Search by title and choose up to 12 posts or pages. Arrange them with the arrows. Authors can select public content and private posts they can edit. Admins can also select private pages.
+Search by title or exact slug and choose up to 12 posts or pages. Arrange them with the arrows. Authors can select public content and private posts they can edit. Admins can also select private pages.
 
 Readers see current titles and links for public selections only. An item hidden by a draft, schedule or draft parent returns to its place when public again. If no selection is public, the component disappears.

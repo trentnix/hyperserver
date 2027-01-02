@@ -1,14 +1,16 @@
 {{ define "blog.postPicker" }}
 <label for="{{ .ID }}" data-post-picker-source-label>{{ if .IncludePages }}Link{{ else }}Post{{ end }} selection (JSON)</label>
 <textarea id="{{ .ID }}" name="{{ .Name }}" rows="3" aria-describedby="{{ .ID }}-help" data-post-picker-source>{{ .Source }}</textarea>
+<p class="field-error" data-post-picker-source-error role="alert" hidden>The {{ if .IncludePages }}link{{ else }}post{{ end }} selection source is invalid. Correct it before saving.</p>
 <fieldset data-post-picker-controls data-component-fields hidden disabled>
   <div class="post-picker-heading-field"><label for="{{ .ID }}-title">{{ .TitleLabel }}{{ if .OptionalTitle }} <span>(optional)</span>{{ end }}</label><input id="{{ .ID }}-title" maxlength="240"{{ if .OptionalTitle }} placeholder="Related content"{{ else }} required{{ end }} data-post-picker-title></div>
   <div class="post-picker-layout">
     <div class="post-picker-search-panel">
       <label for="{{ .ID }}-search">{{ if .IncludePages }}Add a post or page{{ else }}Add a post{{ end }}</label>
       <div class="post-picker-search-field">
-        <input id="{{ .ID }}-search" type="search" maxlength="240" placeholder="{{ if .IncludePages }}Search by title…{{ else }}Start typing a post title…{{ end }}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="{{ .ID }}-help {{ .ID }}-status" data-post-picker-search aria-controls="{{ .ID }}-results"
+        <input id="{{ .ID }}-search" type="search" maxlength="240" placeholder="Title or exact slug…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-describedby="{{ .ID }}-help {{ .ID }}-status" data-post-picker-search aria-controls="{{ .ID }}-results"
                hx-get="{{ .SearchURL }}" hx-trigger="input delay:200ms, post-picker:load" hx-target="next [data-post-picker-results]" hx-swap="innerHTML show:none settle:0" hx-sync="this:replace" hx-config='{"timeout":10000,"redirect":"error"}'>
+        <div class="form-hint" id="{{ .ID }}-status" data-post-picker-status role="status"></div>
         <div class="post-picker-results" id="{{ .ID }}-results" data-post-picker-results role="listbox" aria-multiselectable="true" aria-label="{{ if .IncludePages }}Matching posts and pages{{ else }}Matching posts{{ end }}" hidden></div>
       </div>
       <p class="form-hint" id="{{ .ID }}-limit" data-post-picker-limit hidden>{{ .MaxPosts }} {{ if .IncludePages }}links{{ else }}posts{{ end }} selected. Remove one to choose another.</p>
@@ -19,12 +21,11 @@
     </div>
   </div>
 </fieldset>
-<div class="form-hint" id="{{ .ID }}-status" data-post-picker-status role="status"></div>
 {{ if .IncludePages }}{{ template "blog.pickerSignInTemplate" . }}{{ end }}
 <template data-post-picker-retry><button type="button" class="text-button">Retry</button></template>
 <template data-post-picker-row>
   <li>
-    <div class="post-picker-selection-details"><strong></strong><small hidden></small></div>
+    <div class="post-picker-selection-details"><span class="post-picker-name"><strong></strong><bdi></bdi></span><small hidden></small></div>
     <div class="post-picker-selection-actions">
       <button type="button" class="text-button" data-move="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
       <button type="button" class="text-button" data-move="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
@@ -39,11 +40,11 @@
 {{ end }}
 
 {{ define "blog.postPickerChoices" -}}
-<template data-post-picker-metadata>
+<template data-post-picker-metadata{{ if .Data.More }} data-more="Showing the first {{ len .Data.Choices }} matches. Refine the title or enter an exact slug."{{ end }}>
   {{ template "blog.postPickerSelected" .Data.Selected }}
 </template>
 {{ range .Data.Choices }}
-<button type="button" role="option" tabindex="-1" title="{{ .Title }}" {{ template "blog.postPickerChoiceData" . }}><span>{{ .Title }}</span><small></small><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+<button type="button" role="option" tabindex="-1" title="{{ .Title }}" {{ template "blog.postPickerChoiceData" . }}><span class="post-picker-name"><span>{{ .Title }}</span>{{ if .ShowSlug }}<bdi>{{ .Slug }}</bdi>{{ end }}</span><small></small><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
 {{ end }}
 {{- end }}
 
@@ -52,5 +53,5 @@
 {{- end }}
 
 {{ define "blog.postPickerChoiceData" -}}
-data-choice-id="{{ .ID }}" data-choice-state="{{ .State }}" data-choice-kind="{{ .Kind }}"
+data-choice-id="{{ .ID }}" data-choice-state="{{ .State }}" data-choice-kind="{{ .Kind }}"{{ if .ShowSlug }} data-choice-slug="{{ .Slug }}"{{ end }}
 {{- end }}

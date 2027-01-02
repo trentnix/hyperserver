@@ -175,6 +175,13 @@ func TestBrowserSeries(t *testing.T) {
 					h.login(t)
 					post := seriesPost(t, h, "Series starting point")
 					sourceID = post.ID
+					seriesPost(t, h, "Ferry")
+					for i := range 28 {
+						seriesPost(t, h, "Ferry notes "+strconv.Itoa(i))
+					}
+					for range 2 {
+						seriesPost(t, h, "Ferry"+strings.Repeat(" crossing times", 6))
+					}
 					for _, post := range []Post{
 						{Title: "Series target second", Markdown: "Body"},
 						{Title: "Series target " + strings.Repeat("with a long wrapping title ", 5), Markdown: "Body"},

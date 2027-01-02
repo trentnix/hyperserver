@@ -12,6 +12,34 @@
   const set = (input, value) => { input.value = value; input.dispatchEvent(new Event('input', {bubbles: true})); };
   const panel = () => document.querySelector('[data-series-panel]');
   const postForm = () => document.querySelector('#post-form');
+
+  async function checkCappedResults(search, results) {
+    set(search, 'Ferry');
+    await wait(() => !results.hidden && results.children.length === 30);
+    search.scrollIntoView({block: 'center'});
+    const first = results.firstElementChild;
+    const box = first.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    assert(panel().querySelector('[data-post-picker-status]').textContent && first.title === 'Ferry' && first.contains(hit),
+      'The search limit message must leave the first result clickable.');
+    const duplicates = [...results.querySelectorAll('[data-choice-slug]')];
+    assert(duplicates.length === 2 && duplicates[0].title === duplicates[1].title &&
+      duplicates[0].dataset.choiceSlug !== duplicates[1].dataset.choiceSlug, 'Duplicate titles must have distinct slugs.');
+    function checkSlug(row, label, expected) {
+      const slug = row.querySelector('bdi');
+      assert(slug.textContent === expected && slug.clientHeight > 0 &&
+        slug.scrollHeight <= slug.clientHeight + 1 && slug.scrollWidth <= slug.clientWidth + 1 &&
+        label.getAttribute('aria-label').includes(expected), 'Long duplicate titles must keep the full slug visible and accessible.');
+    }
+    for (const option of duplicates) checkSlug(option, option, option.dataset.choiceSlug);
+    duplicates[0].click();
+    const selected = panel().querySelector('[data-post-picker-selections]').lastElementChild;
+    const remove = selected.querySelector('button:last-child');
+    checkSlug(selected, remove, duplicates[0].dataset.choiceSlug);
+    remove.click();
+    search.focus();
+  }
+
   try {
     if (sessionStorage.getItem('series-stage') === 'joined') {
       await wait(() => document.querySelector('.series-navigation') && document.querySelector('.post-heading h1')?.textContent === 'New series member');
@@ -226,9 +254,10 @@
     assert(JSON.parse(postForm().elements.series.value).posts[0] === 'SOURCE_ID', 'A new series must include its source post.');
     set(panel().querySelector('[data-post-picker-title]'), 'An ordered guide');
     const search = panel().querySelector('[data-post-picker-search]');
-    search.focus();
-    set(search, 'Series target');
     const results = panel().querySelector('[data-post-picker-results]');
+    search.focus();
+    await checkCappedResults(search, results);
+    set(search, 'Series target');
     await wait(() => !results.hidden && results.children.length === 3);
     for (const option of [...results.children]) option.click();
     assert(JSON.parse(postForm().elements.series.value).posts.length === 4 && !results.hidden, 'The shared picker must add multiple series members without dismissing results.');

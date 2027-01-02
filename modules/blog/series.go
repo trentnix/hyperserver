@@ -176,6 +176,7 @@ func (m *module) seriesEditor(w http.ResponseWriter, r *http.Request, current Po
 			members = append(members, seriesPostChoice(current, now))
 		}
 	}
+	markDuplicateTitles(members)
 	m.writeEditorPartial(w, r, "seriesSelection", http.StatusOK, struct {
 		*seriesEditorData
 		Members []relatedChoice
@@ -309,25 +310,19 @@ func (m *module) seriesPostChoices(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
-	var result postPickerChoices
-	match := newContentMatcher(query)
+	search := pickerSearch{match: newContentMatcher(query), ids: ids}
 	now := m.currentTime()
 	for _, post := range posts {
 		if !m.canEditPost(r.Context(), post) {
 			continue
 		}
-		choice := seriesPostChoice(post, now)
-		if slices.Contains(ids, post.ID) {
-			result.Selected = append(result.Selected, choice)
-		} else if query != "" && match.rank(post.Title, "", "") >= 0 && len(result.Choices) < 30 {
-			result.Choices = append(result.Choices, choice)
-		}
+		search.add(seriesPostChoice(post, now))
 	}
-	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, result)
+	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, search.results())
 }
 
 func seriesPostChoice(post Post, now time.Time) relatedChoice {
-	choice := relatedChoice{ID: post.ID, Title: post.Title}
+	choice := relatedChoice{ID: post.ID, Title: post.Title, Slug: post.Slug}
 	if post.Draft {
 		choice.State = "Draft"
 	} else if post.Scheduled(now) {

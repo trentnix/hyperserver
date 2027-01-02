@@ -14,10 +14,6 @@ import (
 	"github.com/yuin/goldmark/renderer"
 )
 
-type postPickerChoices struct {
-	Choices, Selected []relatedChoice
-}
-
 func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, error) {
 	if pageID, ok := strings.CutPrefix(id, components.RelatedPagePrefix); ok {
 		permission := m.authorizeAdminWrite(ctx)
@@ -41,11 +37,88 @@ func (m *module) canSelectRelatedLink(ctx context.Context, id string) (bool, err
 	return err == nil && m.canEditPost(ctx, post), err
 }
 
+type postPickerChoices struct {
+	Choices, Selected []relatedChoice
+	More              bool
+}
+
 type relatedChoice struct {
-	ID    string
-	Title string
-	State string
-	Kind  string
+	ID       string
+	Title    string
+	Slug     string
+	ShowSlug bool
+	State    string
+	Kind     string
+}
+
+const pickerLimit = 30
+
+type pickerSearch struct {
+	match                          *contentMatcher
+	ids                            []string
+	alphabetical                   bool
+	slug, exact, partial, selected []relatedChoice
+}
+
+func (s *pickerSearch) add(choice relatedChoice) {
+	if slices.Contains(s.ids, choice.ID) {
+		s.selected = append(s.selected, choice)
+		return
+	}
+	if s.match.query == "" {
+		return
+	}
+	title := s.match.normalize(choice.Title)
+	query := []byte(s.match.query)
+	exactTitle := bytes.Equal(title, query)
+	// Keep one extra match to signal truncation. Only the alphabetical
+	// picker needs every partial match before it can sort them.
+	switch {
+	case choice.Slug == s.match.query:
+		choice.ShowSlug = !exactTitle
+		s.slug = append(s.slug, choice)
+	case exactTitle:
+		if len(s.exact) <= pickerLimit {
+			s.exact = append(s.exact, choice)
+		}
+	case (s.alphabetical || len(s.partial) <= pickerLimit) && bytes.Contains(title, query):
+		s.partial = append(s.partial, choice)
+	}
+}
+
+func (s *pickerSearch) results() postPickerChoices {
+	remaining := max(0, pickerLimit+1-len(s.slug)-len(s.exact))
+	if s.alphabetical && remaining > 0 {
+		slices.SortStableFunc(s.partial, func(left, right relatedChoice) int {
+			return strings.Compare(strings.ToLower(left.Title), strings.ToLower(right.Title))
+		})
+	}
+	matches := slices.Concat(s.slug, s.exact, s.partial[:min(len(s.partial), remaining)])
+	result := postPickerChoices{
+		Choices:  matches[:min(pickerLimit, len(matches))],
+		Selected: s.selected,
+		More:     len(matches) > pickerLimit,
+	}
+	markDuplicateTitles(result.Choices, result.Selected)
+	return result
+}
+
+// Include selected rows so adding one of two identical titles keeps them distinct.
+func markDuplicateTitles(groups ...[]relatedChoice) {
+	match := newContentMatcher("")
+	first := make(map[string]*relatedChoice)
+	for _, group := range groups {
+		for i := range group {
+			choice := &group[i]
+			title := string(match.normalize(choice.Title))
+			if other := first[title]; other != nil {
+				other.ShowSlug = true
+				choice.ShowSlug = true
+			} else {
+				first[title] = choice
+			}
+		}
+	}
 }
 
 // Choices expose private content only to writers who can edit it.
@@ -69,7 +142,6 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 			postIDs = append(postIDs, id)
 		}
 	}
-	var result postPickerChoices
 	var posts []Post
 	var pages []relatedChoice
 	var err error
@@ -91,26 +163,12 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 		m.storageError(w, r, err)
 		return
 	}
-	match := newContentMatcher(query)
-	needle := []byte(match.query)
-	var exact []relatedChoice
-	add := func(choice relatedChoice) {
-		if choice.ID == exclude {
-			return
-		}
-		if slices.Contains(ids, choice.ID) {
-			result.Selected = append(result.Selected, choice)
-		} else if query != "" {
-			title := match.normalize(choice.Title)
-			if bytes.Equal(title, needle) {
-				exact = append(exact, choice)
-			} else if bytes.Contains(title, needle) {
-				result.Choices = append(result.Choices, choice)
-			}
-		}
-	}
+	search := pickerSearch{match: newContentMatcher(query), ids: ids, alphabetical: true}
 	now := m.currentTime()
 	for _, post := range posts {
+		if post.ID == exclude {
+			continue
+		}
 		state := ""
 		if post.Draft || post.Scheduled(now) {
 			if !m.canEditPost(r.Context(), post) {
@@ -121,19 +179,14 @@ func (m *module) relatedChoices(w http.ResponseWriter, r *http.Request) {
 				state = "Scheduled"
 			}
 		}
-		add(relatedChoice{ID: post.ID, Title: post.Title, State: state, Kind: "Post"})
+		search.add(relatedChoice{ID: post.ID, Title: post.Title, Slug: post.Slug, State: state, Kind: "Post"})
 	}
 	for _, page := range pages {
-		add(page)
+		if page.ID != exclude {
+			search.add(page)
+		}
 	}
-	slices.SortStableFunc(result.Choices, func(left, right relatedChoice) int {
-		return strings.Compare(strings.ToLower(left.Title), strings.ToLower(right.Title))
-	})
-	if len(exact) > 0 {
-		result.Choices = append(exact, result.Choices...)
-	}
-	result.Choices = result.Choices[:min(len(result.Choices), 30)]
-	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, result)
+	m.writeEditorPartial(w, r, "postPickerChoices", http.StatusOK, search.results())
 }
 
 func (m *module) relatedPageChoices(ctx context.Context, admin bool) ([]relatedChoice, error) {
@@ -154,13 +207,13 @@ func (m *module) relatedPageChoices(ctx context.Context, admin bool) ([]relatedC
 	}
 	choices := make([]relatedChoice, 0, len(pages))
 	for _, page := range pages {
-		choices = append(choices, relatedPageChoice(page.ID, page.Title, page.Published, !admin || visible[page.ID]))
+		choices = append(choices, relatedPageChoice(page.ID, page.Title, page.Slug, page.Published, !admin || visible[page.ID]))
 	}
 	return choices, nil
 }
 
-func relatedPageChoice(id, title string, published, visible bool) relatedChoice {
-	choice := relatedChoice{ID: components.RelatedPagePrefix + id, Title: title, Kind: "Page"}
+func relatedPageChoice(id, title, slug string, published, visible bool) relatedChoice {
+	choice := relatedChoice{ID: components.RelatedPagePrefix + id, Title: title, Slug: slug, Kind: "Page"}
 	if !published {
 		choice.State = "Draft"
 	} else if !visible {

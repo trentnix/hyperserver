@@ -36,6 +36,10 @@
     const title = document.title;
     await reply(marker + '<title>Unexpected</title>');
     assert(status.querySelector('button') && document.title === title, 'Picker results must not change the page title.');
+    await reply('<template data-post-picker-metadata data-more="More matches"></template>' +
+      '<button data-choice-id="sample" title="Sample"><small></small><svg><path/></svg></button>');
+    assert(status.textContent === 'More matches' && status.getBoundingClientRect().bottom <= search.getBoundingClientRect().top,
+      'The result limit must be visible above the open suggestions.');
     await reply('<template class="choices" aria-label="Choices" data-post-picker-metadata></template>');
     assert(status.textContent === 'No matching posts or pages.', 'Extra attributes before the metadata marker must be accepted.');
     outside.remove();
@@ -300,10 +304,12 @@
     window.fetch = nativeFetch;
     source.value = '{"posts":[false]}';
     source.dispatchEvent(new Event('change', {bubbles: true}));
-    assert(!source.hidden && section.querySelector('[data-post-picker-controls]').disabled, 'Invalid source must remain repairable without enhancement.');
+    const sourceError = section.querySelector('[data-post-picker-source-error]');
+    assert(!source.hidden && !sourceError.hidden && section.querySelector('[data-post-picker-controls]').disabled, 'Invalid source must remain repairable without enhancement.');
     source.value = savedSource;
     source.dispatchEvent(new Event('change', {bubbles: true}));
     await wait(() => source.hidden && !results.hasAttribute('aria-busy'));
+    assert(sourceError.hidden, 'Correcting the source must clear the error.');
     for (const button of section.querySelectorAll('.post-picker-selection-actions button')) {
       const box = button.getBoundingClientRect();
       assert(box.width >= 44 && box.height >= 44, 'Selected-post controls must provide touch targets.');

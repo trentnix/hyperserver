@@ -787,7 +787,7 @@ dialog::backdrop { background: rgb(20 25 35 / 55%); }
 .post-picker-heading-field label span { color: var(--muted); font-weight: 400; }
 .post-picker-layout { display: grid; gap: 12px; }
 .post-picker-layout > div { min-width: 0; }
-.post-picker-search-panel, .post-picker-search-field { position: relative; }
+.post-picker-search-field { position: relative; display: flex; flex-direction: column; }
 .post-picker-list-heading { display: flex; align-items: center; gap: 8px; }
 .post-picker-list-heading span { color: var(--muted); font-weight: 400; }
 .post-picker-selections { margin: 0; padding: 0; list-style: none; border: 1px solid #dce2e9; border-radius: 10px; background: #fff; }
@@ -798,7 +798,10 @@ dialog::backdrop { background: rgb(20 25 35 / 55%); }
 .post-picker-selections > li:only-child { border-radius: 9px; }
 .post-picker-selections > li:is(:hover, :focus-within) { background: var(--highlight, #f7f9fc); }
 .post-picker-selection-details { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.post-picker-selection-details strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.post-picker-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.post-picker-name > :first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.post-picker-name bdi { display: block; font-size: 13px; color: var(--muted); }
+.post-picker-selection-details strong { font-size: 16px; font-weight: 500; line-height: 1.4; }
 .post-picker-selection-details small { flex: none; padding: 2px 7px; border-radius: 4px; background: #edf0f4; color: #626975; font-size: 12px; line-height: 1.5; white-space: nowrap; }
 .post-picker-selection-details [data-state="draft"] { background: #fbf2e1; color: #795720; }
 .post-picker-selection-details [data-state="scheduled"] { background: #eaf1fa; color: #38587f; }
@@ -811,7 +814,6 @@ dialog::backdrop { background: rgb(20 25 35 / 55%); }
 .post-picker-selection-actions svg, .post-picker-results svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .post-picker-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 3; display: grid; max-height: min(260px, 45vh); padding: 4px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid #cbd3df; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px #1b30501f; }
 .post-picker-results > button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: #303946; font-size: 15px; text-align: left; }
-.post-picker-results > button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
 .post-picker-results > [aria-selected="true"] { background: var(--picker-selected-bg, #f2f7f3); }
 .post-picker-results > button:hover, .post-picker-results > [data-active="true"] { background: var(--highlight, #edf2f8); }
 .post-picker-results small { flex: none; width: 9ch; color: var(--muted); font-size: 13px; text-align: right; }
@@ -820,11 +822,11 @@ dialog::backdrop { background: rgb(20 25 35 / 55%); }
 .post-picker-results svg { flex: none; color: #526275; }
 .post-picker-editor [data-post-picker-status] { margin: 0; font-size: 13px; }
 .post-picker-editor [data-post-picker-limit] { margin: 6px 0 0; font-size: 13px; }
-.post-picker-editor > [data-post-picker-status]:not(:empty) { margin-top: 8px; }
 .post-picker-search-panel [data-post-picker-status]:not(:empty) { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 4; padding: 10px 12px; border: 1px solid var(--control-border, #cbd3df); border-radius: 8px; background: var(--picker-surface, #fff); box-shadow: 0 8px 24px #1b30501f; }
 .component-dialog .post-picker-results,
 .component-dialog .post-picker-search-panel [data-post-picker-status]:not(:empty) { position: static; margin-top: 6px; }
-.post-picker-search-panel:has(input:disabled) [data-post-picker-status]:not(:empty) { position: static; margin-top: 6px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.post-picker-search-field input[aria-expanded="true"] + [data-post-picker-status]:not(:empty) { order: -1; position: static; margin: 0 0 6px; }
+.post-picker-search-field input:disabled + [data-post-picker-status]:not(:empty) { position: static; margin-top: 6px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 @container (max-width: 440px) {
   .post-picker-selections > li { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 10px; }
   .post-picker-selection-actions { justify-self: end; }

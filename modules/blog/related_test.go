@@ -32,8 +32,12 @@ func readPostPickerChoices(t *testing.T, w *httptest.ResponseRecorder) postPicke
 		var choice relatedChoice
 		for _, attr := range node.Attr {
 			switch attr.Key {
+			case "data-more":
+				result.More = true
 			case "data-choice-id":
 				choice.ID = attr.Val
+			case "data-choice-slug":
+				choice.Slug = attr.Val
 			case "data-choice-state":
 				choice.State = attr.Val
 			case "data-choice-kind":
@@ -326,6 +330,12 @@ func TestRelatedPrivateChoicesAndReferences(t *testing.T) {
 	child := save(Page{Title: "Page choice child", Slug: "private-child", ParentID: parent.ID, Published: true})
 	grandchild := save(Page{Title: "Locked grandchild", Slug: "private-grandchild", ParentID: child.ID, Published: true})
 	public := save(Page{Title: "Page choice public", Slug: "public-page", Published: true, ParentID: h.projectsID})
+	for _, slug := range []string{private.Slug, child.Slug} {
+		result := readPostPickerChoices(t, h.request("GET", "/post/related?q="+slug, nil, true))
+		if len(result.Choices) != 0 {
+			t.Errorf("slug search exposed private content: %+v", result)
+		}
+	}
 	query := "/post/related?" + url.Values{"q": {"Page choice"}, "ids": {components.RelatedPagePrefix + child.ID}}.Encode()
 	response := h.request(http.MethodGet, query, nil, true)
 	result := readPostPickerChoices(t, response)
@@ -464,7 +474,7 @@ func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Title: "Guide", Slug: "guide", Published: true})
+	page, err := savePageFixture(h.blog.pageStore, t.Context(), Page{Title: "Guide", Slug: "guide-page", Published: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,6 +482,71 @@ func TestRelatedChoicesPrioritizeExactTitle(t *testing.T) {
 	result := readPostPickerChoices(t, w)
 	if len(result.Choices) != 30 || result.Choices[0].ID != components.RelatedPagePrefix+page.ID {
 		t.Fatalf("the exact page title must lead the capped matches: %+v", result)
+	}
+}
+
+func TestPostPickersRankBeforeLimiting(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	selected := seriesPost(t, h, "Already chosen")
+	first := seriesPost(t, h, "Café")
+	second := seriesPost(t, h, "Café")
+	for i := range 30 {
+		seriesPost(t, h, "Café notes "+strconv.Itoa(i))
+	}
+	for _, path := range []string{"/post/related?", "/post/series?choices=1&"} {
+		w := h.request("GET", path+"q=CAFE%CC%81&ids="+selected.ID, nil, true)
+		result := readPostPickerChoices(t, w)
+		if !result.More || len(result.Choices) != 30 || len(result.Selected) != 1 || result.Selected[0].ID != selected.ID {
+			t.Fatalf("%s: expected capped results and an independent selection", path)
+		}
+		if result.Choices[2].Slug != "" {
+			t.Errorf("%s: unique titles should omit the slug", path)
+		}
+		for i, want := range []Post{second, first} {
+			got := result.Choices[i]
+			if got.ID != want.ID || got.Title != want.Title || got.Slug != want.Slug {
+				t.Errorf("%s: choice %d = %+v, want exact match %s", path, i, got, want.Slug)
+			}
+		}
+	}
+}
+
+func TestPostPickersExplainSlugMatches(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	for _, post := range []Post{
+		{Title: "Handbook", Slug: "guide", Markdown: "Body"},
+		{Title: "Guide", Slug: "guide-2027", Markdown: "Body"},
+	} {
+		if _, err := h.blog.persistPost(t.Context(), post); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/post/related?q=guide", "/post/series?choices=1&q=guide"} {
+		got := readPostPickerChoices(t, h.request("GET", path, nil, true)).Choices
+		if len(got) != 2 || got[0].Title != "Handbook" || got[0].Slug != "guide" || got[1].Title != "Guide" || got[1].Slug != "" {
+			t.Errorf("%s: want Handbook (guide) followed by Guide, got %+v", path, got)
+		}
+	}
+}
+
+func TestPostPickersFindDuplicateTitlesBySlug(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	oldest := seriesPost(t, h, "Weekly recap")
+	for range pickerLimit {
+		seriesPost(t, h, "Weekly recap")
+	}
+	for _, path := range []string{"/post/related?q=", "/post/series?choices=1&q="} {
+		byTitle := readPostPickerChoices(t, h.request("GET", path+"Weekly+recap", nil, true))
+		if !byTitle.More || slices.ContainsFunc(byTitle.Choices, func(c relatedChoice) bool { return c.ID == oldest.ID }) {
+			t.Fatalf("%s: expected oldest post outside the title results", path)
+		}
+		bySlug := readPostPickerChoices(t, h.request("GET", path+strings.ToUpper(oldest.Slug), nil, true))
+		if bySlug.More || len(bySlug.Choices) != 1 || bySlug.Choices[0].ID != oldest.ID {
+			t.Errorf("%s: exact slug did not identify the oldest post: %+v", path, bySlug)
+		}
 	}
 }
 
