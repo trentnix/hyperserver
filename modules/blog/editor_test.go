@@ -5,15 +5,32 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 	"github.com/trentnix/hyperserver/pkg/services/user"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 func placementMarker(kind string) string { return "<!-- hyperserver:component " + kind + " -->" }
+
+func requireEditorFragment(t *testing.T, body, tag, marker string) {
+	t.Helper()
+	body = strings.TrimSpace(body)
+	context := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := html.ParseFragment(strings.NewReader(body), context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(body, "<"+tag) || len(nodes) != 1 || nodes[0].Data != tag ||
+		!slices.ContainsFunc(nodes[0].Attr, func(a html.Attribute) bool { return a.Key == marker }) {
+		t.Fatalf("expected a single <%s> with %s, got %.300s", tag, marker, body)
+	}
+}
 
 func TestPlacedComponentsPreviewAndFeed(t *testing.T) {
 	h := embedTestHarness(t)
@@ -35,9 +52,7 @@ func TestPlacedComponentsPreviewAndFeed(t *testing.T) {
 	check(preview.Body.String())
 	preview = h.request("POST", "/post/preview", fields, true)
 	requireStatus(t, preview, http.StatusOK)
-	if !strings.HasPrefix(strings.TrimSpace(preview.Body.String()), "<div data-writing-preview-result>") {
-		t.Fatal("HTMX preview must return a preview fragment")
-	}
+	requireEditorFragment(t, preview.Body.String(), "div", "data-writing-preview-result")
 	check(preview.Body.String())
 	requireStatus(t, h.request("POST", "/post", fields, false), http.StatusSeeOther)
 	page := h.request("GET", "/post/s/placed-embed", nil, false)
@@ -52,6 +67,37 @@ func TestPlacedComponentsPreviewAndFeed(t *testing.T) {
 	check(rss.Channel.Items[0].Content)
 }
 
+func TestWritingLimitIncludesComponents(t *testing.T) {
+	h := registeredHarness(t)
+	h.login(t)
+	form := url.Values{
+		"title": {"Ferry"}, "version": {"0"},
+		"componentOrder": {`["expandable-details"]`},
+		"details":        {`{"title":"Times","body":"Evenings"}`},
+	}
+	joined, err := components.Join("é", components.Form(form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "é" + strings.Repeat("x", components.MaxMarkdownBytes-len(joined))
+	form.Set("content", body)
+	requireStatus(t, h.request("POST", "/post/preview", form, true), http.StatusOK)
+	form.Set("content", body+"x")
+	for _, path := range []string{"/post/preview", "/post", "/pages"} {
+		w := h.request("POST", path, form, true)
+		requireStatus(t, w, http.StatusUnprocessableEntity)
+		if !strings.Contains(w.Body.String(), markdownValidationMessage) {
+			t.Errorf("%s did not explain the combined size limit", path)
+		}
+	}
+	form.Del("componentOrder")
+	preview := h.request("POST", "/post/preview", form, true)
+	requireStatus(t, preview, http.StatusUnprocessableEntity)
+	if !strings.Contains(preview.Body.String(), markdownValidationMessage) {
+		t.Error("preview ignored components without an explicit order")
+	}
+}
+
 func TestWritingFeedbackFragments(t *testing.T) {
 	h := registeredHarness(t)
 	h.login(t)
@@ -59,8 +105,8 @@ func TestWritingFeedbackFragments(t *testing.T) {
 	preview := h.request("POST", "/post/preview", url.Values{"content": {"# Draft"},
 		"componentOrder": {`["embed"]`}, "embed": {""}}, true)
 	requireStatus(t, preview, http.StatusUnprocessableEntity)
-	if body := preview.Body.String(); !strings.Contains(body, "<div data-writing-preview-result>") ||
-		!strings.Contains(body, `role="alert"`) || !strings.Contains(body, "Enter an embed URL and title") {
+	requireEditorFragment(t, preview.Body.String(), "div", "data-writing-preview-result")
+	if body := preview.Body.String(); !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "Enter an embed URL and title") {
 		t.Fatal("preview validation must return scoped HTML feedback", body)
 	}
 	for _, tc := range []struct {
@@ -78,8 +124,10 @@ func TestWritingFeedbackFragments(t *testing.T) {
 			if body != "" {
 				t.Fatal("successful validation must not send a replacement", body)
 			}
-		} else if !strings.HasPrefix(strings.TrimSpace(body), "<p data-component-settings-error") ||
-			!strings.Contains(body, tc.message) || strings.Contains(body, markup) {
+			continue
+		}
+		requireEditorFragment(t, body, "p", "data-component-settings-error")
+		if !strings.Contains(body, tc.message) || strings.Contains(body, markup) {
 			t.Fatal("settings validation must return escaped inline feedback", body)
 		}
 	}
@@ -87,15 +135,15 @@ func TestWritingFeedbackFragments(t *testing.T) {
 
 func TestWritingFeedbackAccess(t *testing.T) {
 	h := embedTestHarness(t)
-	for _, endpoint := range []struct{ path, view, marker string }{
-		{"/post/preview", "writingPreview", "<div data-writing-preview-result>"},
-		{"/post/component-settings", "componentSettingsError", "<p data-component-settings-error"},
+	for _, endpoint := range []struct{ path, view, tag, marker string }{
+		{"/post/preview", "writingPreview", "div", "data-writing-preview-result"},
+		{"/post/component-settings", "componentSettingsError", "p", "data-component-settings-error"},
 	} {
 		t.Run(endpoint.path, func(t *testing.T) {
 			response := h.request(http.MethodPost, endpoint.path, url.Values{}, true)
 			requireStatus(t, response, http.StatusUnauthorized)
-			if body := strings.TrimSpace(response.Body.String()); !strings.HasPrefix(body, endpoint.marker) ||
-				!strings.Contains(body, `href="/login" target="_blank"`) || response.Header().Get("Cache-Control") != "no-store" {
+			requireEditorFragment(t, response.Body.String(), endpoint.tag, endpoint.marker)
+			if body := response.Body.String(); !strings.Contains(body, `href="/login" target="_blank"`) || response.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("expected an uncached sign-in prompt for the editor", body)
 			}
 
@@ -106,8 +154,8 @@ func TestWritingFeedbackAccess(t *testing.T) {
 			response = httptest.NewRecorder()
 			guard.ServeHTTP(response, request)
 			requireStatus(t, response, http.StatusForbidden)
-			if body := strings.TrimSpace(response.Body.String()); !strings.HasPrefix(body, endpoint.marker) ||
-				!strings.Contains(body, "permission") || strings.Contains(body, `href="/login"`) {
+			requireEditorFragment(t, response.Body.String(), endpoint.tag, endpoint.marker)
+			if body := response.Body.String(); !strings.Contains(body, "permission") || strings.Contains(body, `href="/login"`) {
 				t.Fatal("expected an access-denied message, not a sign-in prompt", body)
 			}
 		})
@@ -144,7 +192,8 @@ func TestEditorHTMLResponses(t *testing.T) {
 	fields := url.Values{"id": {"embed"}, "source": {`{}`}}
 	w := h.request(http.MethodPost, "/post/component-settings", fields, false)
 	requireStatus(t, w, http.StatusUnprocessableEntity)
-	if !strings.Contains(w.Body.String(), "data-component-settings-error") || !strings.Contains(w.Body.String(), "HTTPS embed URL") {
+	requireEditorFragment(t, w.Body.String(), "p", "data-component-settings-error")
+	if !strings.Contains(w.Body.String(), "HTTPS embed URL") {
 		t.Fatal("expected inline validation feedback")
 	}
 	requireStatus(t, h.request(http.MethodGet, "/post/files", nil, false), http.StatusNotFound)

@@ -24,20 +24,26 @@ export function isHTML(response) {
   return response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() === 'text/html';
 }
 
-// Pickers return a leading metadata template and optional choices, all for one target.
-export function guardPicker(source, target, marker, active) {
+export function guardEditorSwap(source, target, active, accept) {
   guardEditorFragment(source, event => {
     const {ctx} = event.detail;
-    if (!active(ctx) || ctx.request.signal.aborted || ctx.response.status !== 200 || !isHTML(ctx.response)) rejectResponse(event);
+    if (!active(ctx) || ctx.request.signal.aborted || !isHTML(ctx.response)) rejectResponse(event);
   });
   source.addEventListener('htmx:before:swap', event => {
     const {ctx, tasks} = event.detail;
     const [task] = tasks;
     // Reject the entire response if HTMX extracted a title, partial or out-of-band swap.
-    if (ctx.title || tasks.length !== 1 || task.type !== 'main' || task.sourceElement !== source ||
-        task.target !== target || !task.fragment.firstElementChild?.matches(marker)) event.preventDefault();
+    if (!active(ctx) || ctx.request.signal.aborted || ctx.title || tasks.length !== 1 ||
+        task.type !== 'main' || task.sourceElement !== source || task.target !== target ||
+        !accept(task.fragment, ctx.response.status)) event.preventDefault();
   });
   source.addEventListener('htmx:error', event => event.stopPropagation());
+}
+
+// Pickers return a leading metadata template and optional choices, all for one target.
+export function guardPicker(source, target, marker, active) {
+  guardEditorSwap(source, target, active, (fragment, status) =>
+    status === 200 && fragment.firstElementChild?.matches(marker));
 }
 
 // A widget owns its target and accepts only its own HTML.

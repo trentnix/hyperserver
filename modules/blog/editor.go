@@ -152,12 +152,16 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Has("imageSettings") {
 		rendered, err = components.ImagePreview(text)
 	} else {
-		if r.PostForm.Has("componentOrder") {
-			text, err = components.Join(text, components.Form(r.PostForm))
+		if input := components.Form(r.PostForm); len(input) > 0 {
+			text, err = components.Join(text, input)
 			if err != nil {
 				fail(err.Error(), http.StatusUnprocessableEntity)
 				return
 			}
+		}
+		if len(text) > components.MaxMarkdownBytes {
+			fail(markdownValidationMessage, http.StatusUnprocessableEntity)
+			return
 		}
 		rendered, err = m.renderWriting(r.Context(), text, "", components.AlbumRenderer{Preview: true})
 	}

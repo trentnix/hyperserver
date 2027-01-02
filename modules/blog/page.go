@@ -88,7 +88,7 @@ func validatePageField(p Page) (string, string) {
 		return "slug", "Use a slug of at most 120 lowercase letters, numbers, and single hyphens."
 	}
 	if !utf8.ValidString(p.Markdown) || len(p.Markdown) > components.MaxMarkdownBytes {
-		return "content", "Enter valid Markdown of at most 256 KiB."
+		return "content", markdownValidationMessage
 	}
 	if !utf8.ValidString(p.Summary) || utf8.RuneCountInString(p.Summary) > 2000 {
 		return "summary", "Enter a preview description of at most 2,000 characters."

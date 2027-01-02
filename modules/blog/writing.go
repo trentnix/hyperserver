@@ -12,6 +12,8 @@ import (
 
 const slugConflictMessage = "This URL slug is already in use. Choose a different one, or leave it blank to generate one from the title."
 
+const markdownValidationMessage = "Enter valid Markdown of at most 256 KiB, including components."
+
 // writePost authorizes the actor before validating and saving writing.
 func (m *module) writePost(ctx context.Context, p Post) (Post, error) {
 	return m.writePostWithSeries(ctx, p, nil, 0)

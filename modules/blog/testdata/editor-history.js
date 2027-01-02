@@ -95,20 +95,36 @@
         'HTMX must send only the writing and active components.');
       assert(article.querySelector('.CodeMirror') === code && document.activeElement === preview && location.pathname === '/post/create',
         'Preview must keep the editor, focus, and URL in place.');
+      preview.click();
       if (attempt === 0) {
-        preview.click();
-        const fetchPreview = window.fetch;
-        window.fetch = (path, options) => path === '/post/preview'
-          ? Promise.resolve(new Response('<form id="unexpected-login"></form>', {headers: {'HX-Redirect': '/login'}}))
-          : fetchPreview(path, options);
-        preview.click();
-        await wait(() => article.querySelector('[data-writing-preview-status]').textContent.includes('Try again'));
-        assert(!article.querySelector('#unexpected-login') && location.pathname === '/post/create' && textarea.value === '# Restored preview',
-          'A preview failure must not navigate, inject a login page, or lose the source.');
-        window.fetch = fetchPreview;
+        const title = document.title;
+        const feedback = '<div class="preview" data-writing-preview-result>Feedback</div>';
+        const respond = (body, status = 200, headers = {}) => {
+          code.addEventListener('htmx:before:request', ({detail: {ctx}}) => {
+            ctx.fetch = async () => new Response(body, {status, headers: {'Content-Type': 'text/html', ...headers}});
+          }, {once: true});
+          preview.click();
+        };
+        for (const status of [200, 401, 422]) {
+          respond(feedback, status);
+          await wait(() => article.querySelector('[data-writing-preview-result]')?.textContent === 'Feedback');
+          preview.click();
+        }
+        for (const [body, headers] of [
+          ['<form id="unexpected-login"></form>', {'HX-Redirect': '/login'}],
+          [feedback + '<title>Unexpected</title>'],
+          [feedback + '<div id="editor-errors" hx-swap-oob="innerHTML">Unexpected</div>'],
+          [feedback + '<div>Unexpected</div>']
+        ]) {
+          respond(body, 200, headers);
+          await wait(() => article.querySelector('[data-writing-preview-status]').textContent.includes('Try again'));
+          assert(!article.querySelector('#unexpected-login, [data-writing-preview-result]') && !article.querySelector('#editor-errors').textContent.trim() &&
+            document.title === title && location.pathname === '/post/create' && textarea.value === '# Restored preview',
+            'A rejected preview must leave the editor, title and source intact.');
+          preview.click();
+        }
       }
       // Leave a preview pending so navigation must cancel application-owned work.
-      article.querySelector('.tool-preview').click();
       const originalFetch = window.fetch;
       let previewSignal;
       window.fetch = (path, options) => {

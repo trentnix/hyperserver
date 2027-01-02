@@ -117,7 +117,7 @@ func validatePostField(p Post) (string, string) {
 		return "summary", "Keep the summary under 2,000 characters."
 	}
 	if strings.TrimSpace(p.Markdown) == "" || len(p.Markdown) > components.MaxMarkdownBytes || !utf8.ValidString(p.Markdown) {
-		return "content", "Enter valid Markdown of at most 256 KiB."
+		return "content", markdownValidationMessage
 	}
 	if !writing.ValidSlug(p.Slug) {
 		return "slug", "Use a slug of at most 120 lowercase letters, numbers, and single hyphens."
