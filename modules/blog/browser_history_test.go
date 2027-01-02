@@ -69,6 +69,22 @@ func TestBrowserDraftRecovery(t *testing.T) {
 	}
 }
 
+func TestBrowserPageParentRecovery(t *testing.T) {
+	testBrowser(t, requireFirefox(t), "1100", browserScenario{
+		scriptFile: "testdata/page-parent-recovery.js", startPath: "/pages/create", authenticated: true,
+		setup: func(t *testing.T) *harness {
+			h := registeredHarness(t)
+			h.login(t)
+			for _, slug := range []string{"draft-parent", "existing", "moved"} {
+				if _, err := h.blog.persistPage(t.Context(), Page{Title: slug, Slug: slug, ChildrenDisplay: "hidden"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return h
+		},
+	})
+}
+
 // TestBrowserProfile checks profile edits across the header, favicon, and theme.
 func TestBrowserProfile(t *testing.T) {
 	browser := requireFirefox(t)

@@ -34,6 +34,7 @@ type pageContent struct {
 	Parent            *Page
 	Children          []Page
 	Parents           []Page
+	UnavailableParent bool
 	DisplayOrderText  string
 	PublishedSlug     string
 	TagSuggestions    []string
@@ -366,7 +367,7 @@ func (m *module) renderPageEditor(w http.ResponseWriter, r *http.Request, p Page
 		choices(pageTree(pages, nil))
 		if p.ParentID != "" && !slices.ContainsFunc(data.Parents, func(parent Page) bool { return parent.ID == p.ParentID }) {
 			// Preserve the submitted choice if lookup failed or the parent is invalid.
-			data.Parents = append(data.Parents, Page{ID: p.ParentID, Title: "Unavailable parent"})
+			data.UnavailableParent = true
 		}
 	}
 	page := view.Content(r, data)

@@ -9,7 +9,12 @@
   <label for="page-title">Title</label><input id="page-title" name="title" value="{{ .Data.Title }}" maxlength="240" required>
   <label for="page-slug">URL slug</label><input id="page-slug" name="slug" value="{{ .Data.Slug }}"{{ if .Data.PublishedSlug }} data-published-slug="{{ .Data.PublishedSlug }}"{{ end }} maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-describedby="slug-help">
   {{ template "blog.slugHelp" .Data }}
-  <label for="page-parent">Parent page</label><select id="page-parent" name="parentID"><option value="">None — top-level page</option>{{ range .Data.Parents }}<option value="{{ .ID }}"{{ if eq .ID $.Data.ParentID }} selected{{ end }}>{{ .Title }} ({{ .Slug }})</option>{{ end }}</select>
+  <label for="page-parent">Parent page</label>
+  <select id="page-parent" name="parentID">
+    <option value="">None — top-level page</option>
+    {{ if .Data.UnavailableParent }}<option value="{{ .Data.ParentID }}" selected data-unavailable>Unavailable parent</option>{{ end }}
+    {{ range .Data.Parents }}<option value="{{ .ID }}"{{ if eq .ID $.Data.ParentID }} selected{{ end }}>{{ .Title }} ({{ .Slug }})</option>{{ end }}
+  </select>
   <label for="page-children">Show subpages on this page</label><select id="page-children" name="childrenDisplay">
     <option value="hidden"{{ if eq .Data.ChildrenDisplay "hidden" }} selected{{ end }}>Do not show</option>
     <option value="list"{{ if eq .Data.ChildrenDisplay "list" }} selected{{ end }}>Preview list</option>

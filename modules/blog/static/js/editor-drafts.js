@@ -1,3 +1,4 @@
+import {showFieldValidationError} from './forms.js';
 import {getMarkdownEditor} from './markdown-editor.js';
 import {componentValue, restoreComponentInstances} from './post-components.js';
 
@@ -86,6 +87,21 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
   function unavailablePublication(state, copy) {
     return Object.hasOwn(copy.data.fields, 'published') &&
       ![...state.form.querySelectorAll('[name="published"]')].some(field => field.value === copy.data.fields.published);
+  }
+
+  function restoreParent(select, id) {
+    select.querySelector('[data-unavailable]')?.remove();
+    select.value = id;
+    if (select.selectedIndex >= 0) return;
+    // Keep the ID in FormData even if native validation is bypassed.
+    const missing = new Option('Unavailable parent', id, false, true);
+    select.add(missing);
+    select.setCustomValidity('Choose an available parent or select None for a top-level page.');
+    showFieldValidationError(select);
+    select.addEventListener('change', () => {
+      select.setCustomValidity('');
+      missing.remove();
+    }, {once: true});
   }
 
   function recoveryOptions(copies) {
@@ -266,7 +282,8 @@ import {componentValue, restoreComponentInstances} from './post-components.js';
           }
           if (field.name === 'published' && keepPublication) continue;
           if (field.name === 'publishTimeZone' && !copy.data.fields.publishDate && !copy.data.fields.publishTime) continue;
-          if (field.type === 'checkbox') field.checked = copy.data.fields[field.name];
+          if (field.name === 'parentID') restoreParent(field, copy.data.fields.parentID);
+          else if (field.type === 'checkbox') field.checked = copy.data.fields[field.name];
           else if (field.type === 'radio') field.checked = field.value === copy.data.fields[field.name];
           else field.value = copy.data.fields[field.name];
         }
