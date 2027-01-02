@@ -2,12 +2,14 @@
 
 Run these commands from the repository root with the Go version in [go.mod](../go.mod), CGO and a C compiler. Record the commit, toolchain, machine, storage, settings and workload when comparing runs.
 
-## Framework regression checks
+## Framework and blog budgets
+
+[CI](../.github/workflows/ci.yml) checks framework allocations and retained heap separately from the stripped blog executable. The [24,600,000-byte limit](performance-budgets.json) covers all of `cmd/web`, including SQLite, templates, scripts and artwork. The reference build runs on GitHub’s `ubuntu-24.04` runner with Linux amd64 and CGO enabled. A different C compiler or linker can change the file size. If the build exceeds the limit, CI lists the compilers and the largest embedded files.
 
 ```bash
 set -euo pipefail
 mkdir -p tmp/performance
-export GOTOOLCHAIN=local GOMAXPROCS=2 CGO_ENABLED=1 GOGC=100 GOMEMLIMIT=off
+export GOMAXPROCS=2 CGO_ENABLED=1 GOGC=100 GOMEMLIMIT=off
 {
   go version
   go test -run '^$' -bench 'Benchmark(RenderTemplates|Middleware|Session|Framework)' \
@@ -19,9 +21,7 @@ go run ./internal/test/perfcheck -results tmp/performance/results.txt -binary tm
 HS_TEST_PERFORMANCE=1 go test -v -count=5 ./internal/test/web -run '^TestFrameworkHeapBudget$'
 ```
 
-[CI](../.github/workflows/ci.yml) checks allocations, retained heap and stripped binary size against [these budgets](performance-budgets.json). The checker compares medians from at least five samples in the specified environment. The executable includes SQLite, templates and browser assets.
-
-Use `perfcheck -timing` only on the recorded CPU with comparable storage and no competing workload. CI has no latency budget. Framework fixtures run without a network server.
+The checker compares benchmark medians from at least five samples. Use `perfcheck -timing` only on the recorded CPU with comparable storage and no competing workload. CI has no latency budget. Framework fixtures run without a network server.
 
 ## Blog response cache
 

@@ -139,6 +139,15 @@ jobs:
           go run ./internal/test/perfcheck -results tmp/performance/results.txt -binary tmp/performance/web
           HS_TEST_PERFORMANCE=1 go test -v -count=5 ./internal/test/web -run '^TestFrameworkHeapBudget$'
 
+      - name: Report build tools and largest embedded files on failure
+        if: failure() && hashFiles('tmp/performance/web') != ''
+        run: |
+          go version
+          "$(go env CC)" --version
+          stat --format='%s bytes %n' tmp/performance/web
+          go list -deps -f '{{range .EmbedFiles}}{{printf "%s/%s\n" $.Dir .}}{{end}}' ./cmd/web |
+            sort -u | sed '/^$/d' | xargs -d '\n' du --bytes --total | sort -rn | sed -n '1,11p'
+
   chromium:
     name: Chromium browser smoke checks
     runs-on: ubuntu-24.04
