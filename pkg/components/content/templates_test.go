@@ -253,6 +253,30 @@ func TestPreparedTemplatesCompositionAndEscaping(t *testing.T) {
 	}
 }
 
+func TestPreparedViewProtectsLayoutBody(t *testing.T) {
+	files := fstest.MapFS{
+		"layouts/page.html":     {Data: []byte("<main>{{renderPartial .PartialName .}}</main>")},
+		"layouts/fragment.html": {Data: []byte("{{renderPartial .PartialName .}}")},
+	}
+	cm := NewManager()
+	cm.AddLayout(PageType, files, "layouts/page.html")
+	cm.AddLayout(HTMXType, files, "layouts/fragment.html")
+	for _, name := range []string{"page.html", "fragment.html"} {
+		path := "feature/" + name
+		feature := TemplatePath{FS: files, Path: path}
+		const body = `{{define "feature"}}Feature{{end}}`
+		files[path] = &fstest.MapFile{Data: []byte("  " + body)}
+		if _, err := PrepareView(cm, "feature", feature); err != nil {
+			t.Fatalf("definition-only file %s: %v", path, err)
+		}
+		files[path] = &fstest.MapFile{Data: []byte("replacement" + body)}
+		_, err := PrepareView(cm, "feature", feature)
+		if !errors.Is(err, ErrParsingTemplates) || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "layouts/"+name) {
+			t.Fatalf("expected both layout paths in collision error, got %v", err)
+		}
+	}
+}
+
 func TestPreparedLayoutSelection(t *testing.T) {
 	files := &countingTemplateFS{FS: fstest.MapFS{
 		"page.html":     {Data: []byte(`<main>{{renderPartial .PartialName .}}</main>{{define "compact"}}<article>{{renderPartial .PartialName .}}</article>{{end}}`)},

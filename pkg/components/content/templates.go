@@ -24,12 +24,18 @@ type parsedTemplates struct {
 	root     string
 }
 
-// PrepareTemplates parses both response variants in this order: manager layouts,
-// manager content, supplied content, then manager components. Configure cm before
-// calling this during module initialization and return any error to startup.
-// A nil cm uses only the supplied files. The returned sets contain no request data
-// and retain cm for view callbacks. To reload template files, prepare new
-// sets and replace them only after draining requests, such as on server restart.
+// PrepareTemplates builds separate page and HTMX template sets at startup.
+// Each set parses the manager's layouts, its content, the supplied files and
+// its components, in that order. A nil manager uses only the supplied files.
+//
+// The first file's base name selects the root template. If a layout is
+// registered, replacing its root body returns an error matching [ErrParsingTemplates].
+// Later files may still override other named definitions. Use [Templates.WithLayouts]
+// to select alternative roots without parsing again.
+//
+// Configure cm before preparation. The sets retain it for view callbacks and
+// can be shared across requests. To reload files, prepare a new set and
+// replace the old one after draining requests.
 func PrepareTemplates(cm *Manager, contents ...TemplatePath) (*Templates, error) {
 	prepare := func(kind string) (*parsedTemplates, error) {
 		var files []TemplatePath
@@ -41,7 +47,7 @@ func PrepareTemplates(cm *Manager, contents ...TemplatePath) (*Templates, error)
 		if cm != nil {
 			files = append(files, cm.Components[kind]...)
 		}
-		return parseTemplates(files)
+		return parseTemplates(files, cm != nil && len(cm.Layouts[kind]) > 0)
 	}
 	page, err := prepare(PageType)
 	if err != nil {
@@ -83,7 +89,7 @@ func (t *Templates) WithLayouts(page, fragment string) (*Templates, error) {
 	return &Templates{manager: t.manager, page: selectedPage, fragment: selectedFragment}, nil
 }
 
-func parseTemplates(files []TemplatePath) (*parsedTemplates, error) {
+func parseTemplates(files []TemplatePath, hasLayout bool) (*parsedTemplates, error) {
 	if len(files) == 0 {
 		return nil, hs_errors.WithCause(ErrNoTemplates, fmt.Errorf("No templates have been set"))
 	}
@@ -115,12 +121,17 @@ func parseTemplates(files []TemplatePath) (*parsedTemplates, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file.Path, hs_errors.WithCause(ErrParsingTemplates, err))
 		}
+		layout := tmpl.Tree
 		target := tmpl
 		if name := path.Base(file.Path); name != root {
 			target = tmpl.New(name)
 		}
 		if _, err := target.Parse(string(data)); err != nil {
 			return nil, fmt.Errorf("%s: %w", file.Path, hs_errors.WithCause(ErrParsingTemplates, err))
+		}
+		// Parse preserves the root tree when a file only adds named definitions.
+		if hasLayout && layout != nil && tmpl.Tree != layout {
+			return nil, fmt.Errorf("%w: %q replaces the layout from %q", ErrParsingTemplates, file.Path, files[0].Path)
 		}
 	}
 	return &parsedTemplates{template: tmpl, root: root}, nil
