@@ -72,8 +72,8 @@ func (markdownImages) Transform(document *ast.Document, reader text.Reader, _ pa
 	})
 }
 
-// The editor needs image offsets and safe image markup. It can find both
-// without rendering the post or resolving its components.
+// ImagePreview renders only Markdown images and records their source byte
+// offsets for the editor. It skips component rendering.
 func ImagePreview(source string) (template.HTML, error) {
 	data := []byte(source)
 	document := goldmark.DefaultParser().Parse(text.NewReader(data))

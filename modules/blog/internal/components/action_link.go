@@ -14,6 +14,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// ActionLink pairs a destination with an author-supplied action label.
 type ActionLink struct {
 	Label string `json:"label"`
 	URL   string `json:"url"`

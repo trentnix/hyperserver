@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 )
 
+// WebURL checks the syntax of an absolute HTTP or HTTPS URL without credentials.
+// It does not resolve the host or check whether it is safe to contact.
 func WebURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > 2048 || !utf8.ValidString(raw) || u == nil || u.Opaque != "" || u.User != nil || u.Hostname() == "" ||

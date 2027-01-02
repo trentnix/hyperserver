@@ -13,21 +13,22 @@ import (
 	"github.com/trentnix/hyperserver/pkg/util"
 )
 
-// Render dispatches a page, HTMX fragment, or local redirect using Content as the
-// response description. RedirectURL takes precedence and skips notification loading
-// and rendering. HTMX.Response and OutOfBand apply only to fragment requests.
-// For fragments, NoContent skips rendering and notification loading and sends HTTP 204.
-// Otherwise, templates and out-of-band updates finish before response headers or
-// body are written. Notifications are acknowledged after rendering succeeds and
-// before headers are written. HEAD and empty bodies do not acknowledge notifications.
-// HTMX refresh responses skip notification loading because the browser discards their body.
-// Delivery errors wrap ErrDeliveringResponse and can follow partial writes.
-// Use HandleRenderError for failures. Call Render before committing the response.
-// Use http.ResponseWriter directly for streaming and other specialized responses.
-// History restoration and full-document HTMX requests use the page layout.
-// Responses vary on HTMX request, request-type, and history headers and default to no-store.
-// An existing cache policy takes precedence over Content.Headers.
-// ResponseStatusCode defaults to 200.
+// Render writes a page, HTMX fragment or local redirect. Call it before
+// committing the response. RedirectURL takes precedence. For fragments,
+// HTMX.Response controls response headers and NoContent selects HTTP 204.
+// Both redirects and 204 responses skip templates and notifications.
+//
+// Render buffers the selected layout and any out-of-band fragments before
+// writing headers. It acknowledges notifications only after rendering a
+// nonempty body, before delivery. HEAD and HTMX refresh responses skip
+// notification loading.
+//
+// Rendered responses vary on HTMX request, request-type and history headers.
+// Cache-Control defaults to no-store. A policy already set on w takes precedence
+// over Content.Headers.
+//
+// Delivery errors wrap [ErrDeliveringResponse] and may follow a partial write.
+// Use [Content.HandleRenderError] to handle failures.
 func (c *Content) Render(w http.ResponseWriter, r *http.Request) error {
 	if c.RedirectURL != "" {
 		util.RedirectToURL(w, r, c.RedirectURL)

@@ -16,8 +16,8 @@ import (
 )
 
 type (
-	// ApplicationServer is the application container that contains various services and
-	// utilities that will be shared and used by the application
+	// ApplicationServer holds one application's configuration, HTTP routes,
+	// rendering settings and shutdown hooks. Construct it with [NewApplicationServer].
 	ApplicationServer struct {
 		Config *config.Config
 

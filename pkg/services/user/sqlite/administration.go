@@ -12,6 +12,8 @@ import (
 var _ user.AdministrationRepository = (*AccountRepository)(nil)
 var _ user.InvitationRepository = (*AccountRepository)(nil)
 
+// ListUsers returns accounts with a role, including pending invitations,
+// in normalized email order.
 func (s *AccountRepository) ListUsers(ctx context.Context) ([]user.User, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT "+accountColumns+" FROM user WHERE role<>'' ORDER BY email_key")
 	if err != nil {
@@ -32,6 +34,8 @@ func (s *AccountRepository) ListUsers(ctx context.Context) ([]user.User, error) 
 // Keep transactional checks in sync with user.User.EligibleForRole.
 const eligibleForRole = `id<>'' AND registration_auth_type<>'' AND verified=1 AND invited=0`
 
+// InitializeRole assigns role to the eligible account identified by email
+// only if no account has a role. It returns nil if no assignment is needed.
 func (s *AccountRepository) InitializeRole(ctx context.Context, email, role string) error {
 	if role == "" || user.EmailKey(email) == "" {
 		return user.ErrAccessDenied
@@ -60,6 +64,9 @@ func authorizeAdministrator(ctx context.Context, tx *sql.Tx, id, role string) er
 	return err
 }
 
+// InviteUser creates a pending account when u.SessionVersion is zero or
+// reinvites a pending or removed account at the supplied version. It replaces
+// prior invitation tokens and updates u after commit.
 func (s *AccountRepository) InviteUser(ctx context.Context, actorID, administratorRole string, u *user.User, token user.TokenMetadata) error {
 	if u == nil || u.ID == "" || u.Role == "" || token.AccountID != u.ID ||
 		token.Purpose != user.InvitationTokenPurpose || token.TokenHash == "" ||
@@ -125,6 +132,9 @@ func (s *AccountRepository) InviteUser(ctx context.Context, actorID, administrat
 	return nil
 }
 
+// ChangeUserRole applies u.Role at the supplied session version and updates u
+// after commit. An empty role removes access and outstanding tokens. The actor
+// cannot remove their own access or demote the last eligible administrator.
 func (s *AccountRepository) ChangeUserRole(ctx context.Context, actorID, administratorRole string, u *user.User) error {
 	if u == nil || u.ID == "" {
 		return user.ErrUserNotSpecified

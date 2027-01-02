@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// One bounded, per-application budget follows accounts rather than IP addresses.
-// Expired windows are removed on admission. Active accounts are never evicted.
+// Budget limits preview requests per account. Its zero value is ready for
+// concurrent use. Share one budget across the application.
 type Budget struct {
 	mu      sync.Mutex
 	windows map[string]budgetWindow
@@ -17,6 +17,8 @@ type budgetWindow struct {
 	count int
 }
 
+// Allow counts an admitted request against the account's one-minute window.
+// It rejects requests after ten admissions and tracks at most 1024 active accounts.
 func (b *Budget) Allow(id string, now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

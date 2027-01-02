@@ -7,10 +7,13 @@ import (
 	_ "time/tzdata" // Resolve time zones on hosts without a zoneinfo database.
 )
 
+// LocalTimeLayout is the minute-precision format used by the writing forms.
 const LocalTimeLayout = "2006-01-02 15:04"
 
+// ErrRepeatedTime indicates that two instants share the submitted local time.
 var ErrRepeatedTime = errors.New("This time occurs twice when clocks change.")
 
+// LoadTimeZone loads a named location and rejects the host-dependent "Local" zone.
 func LoadTimeZone(name string) (*time.Location, error) {
 	if name == "" || name == "Local" || len(name) > 80 {
 		return nil, fmt.Errorf("invalid time zone %q", name)
@@ -18,6 +21,8 @@ func LoadTimeZone(name string) (*time.Location, error) {
 	return time.LoadLocation(name)
 }
 
+// ParseLocalTime parses [LocalTimeLayout] in zone. It rejects skipped clock
+// times and returns [ErrRepeatedTime] for ambiguous ones.
 func ParseLocalTime(value string, zone *time.Location) (time.Time, error) {
 	at, err := time.ParseInLocation(LocalTimeLayout, value, zone)
 	if err != nil || at.Format(LocalTimeLayout) != value {
@@ -29,8 +34,8 @@ func ParseLocalTime(value string, zone *time.Location) (time.Time, error) {
 	return at, nil
 }
 
-// The other offset from either adjacent interval can map the same clock time
-// to another instant when the clock moves backward.
+// RepeatedLocalTime reports whether the local date and minute at the given
+// instant occur twice when clocks move back.
 func RepeatedLocalTime(at time.Time) bool {
 	since, until := at.ZoneBounds()
 	_, offset := at.Zone()

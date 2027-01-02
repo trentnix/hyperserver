@@ -141,8 +141,9 @@ func (c *Manager) RegisterComponents(contentType string, files fs.FS, names ...s
 	c.AddComponent(contentType, files, names...)
 }
 
-// AddLayout appends layout paths relative to files for contentType, in order.
-// With no names, it leaves the paths unchanged.
+// AddLayout registers layout paths relative to files for [PageType] or [HTMXType].
+// The first layout supplies the default root. [PrepareTemplates] rejects a
+// later file that replaces that root's body.
 func (c *Manager) AddLayout(contentType string, files fs.FS, names ...string) {
 	for _, name := range names {
 		c.Layouts[contentType] = append(c.Layouts[contentType], TemplatePath{FS: files, Path: name})

@@ -27,6 +27,7 @@ func eventDefinition() Definition {
 	}
 }
 
+// Event records calendar dates and, for timed events, local times and a time zone.
 type Event struct {
 	Title     string `json:"title"`
 	StartDate string `json:"startDate"`

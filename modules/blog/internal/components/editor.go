@@ -13,9 +13,11 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/writing"
 )
 
-// Submitted component fields are discovered from the same catalog as rendering.
+// Input maps editor field names and component instance IDs to submitted values.
 type Input map[string]string
 
+// Form extracts known component fields and the optional componentOrder
+// from submitted values. It preserves explicitly empty fields.
 func Form(values url.Values) Input { return defaultCatalog.form(values) }
 
 func (catalog Catalog) form(values url.Values) Input {
@@ -38,6 +40,7 @@ func (catalog Catalog) form(values url.Values) Input {
 	return input
 }
 
+// EditorForm holds the editable Markdown body and the component fields for a post or page.
 type EditorForm struct {
 	BodyMarkdown     string
 	RequireBody      bool
@@ -49,6 +52,8 @@ type EditorForm struct {
 	AudioFilenames   map[string]string
 }
 
+// NewEditorForm populates editor fields from stored source. Submitted input
+// takes precedence so a failed save preserves the author's changes.
 func NewEditorForm(source string, input Input) EditorForm {
 	body, components, _ := Split(source)
 	fields := make(Input, len(defaultCatalog.definitions)+1)
@@ -63,14 +68,18 @@ func NewEditorForm(source string, input Input) EditorForm {
 	return EditorForm{BodyMarkdown: body, HasComponents: len(components.Components) > 0, Fields: fields}
 }
 
+// Baseline returns an independent snapshot of the body and component fields
+// for comparing edits.
 func (p EditorForm) Baseline() Input {
 	fields := maps.Clone(p.Fields)
 	fields["content"] = p.BodyMarkdown
 	return fields
 }
 
+// ComponentOrderJSON returns the editor's component order as submitted or loaded.
 func (p EditorForm) ComponentOrderJSON() string { return p.Fields["componentOrder"] }
 
+// ExtraComponents returns the fields for instances with their own IDs.
 func (p EditorForm) ExtraComponents() map[string]string {
 	extra := make(map[string]string)
 	for field, value := range p.Fields {
@@ -81,16 +90,19 @@ func (p EditorForm) ExtraComponents() map[string]string {
 	return extra
 }
 
+// Editor pairs a component definition with its template data.
 type Editor struct {
 	Definition
 	Data any
 }
 
+// EditorData supplies the source and shared settings for a component editor.
 type EditorData struct {
 	Source, FileStorageLimit, SignInURL string
 	NoLibrary                           bool
 }
 
+// ComponentChoices lists non-alias definitions alphabetically by display name.
 func (EditorForm) ComponentChoices() []Definition {
 	choices := make([]Definition, 0, len(defaultCatalog.definitions))
 	for _, definition := range defaultCatalog.definitions {
@@ -104,6 +116,8 @@ func (EditorForm) ComponentChoices() []Definition {
 	return choices
 }
 
+// EditorComponents lists base kinds in submitted order followed by the
+// remaining kinds in catalog order. [EditorForm.ExtraComponents] holds instances.
 func (p EditorForm) EditorComponents() []string {
 	order, err := parseComponentOrder(p.ComponentOrderJSON())
 	if err != nil {
@@ -118,6 +132,7 @@ func (p EditorForm) EditorComponents() []string {
 	return order
 }
 
+// ComponentEditors builds template data in [EditorForm.EditorComponents] order.
 func (p EditorForm) ComponentEditors() []Editor {
 	result := make([]Editor, 0, len(defaultCatalog.definitions))
 	for _, kind := range p.EditorComponents() {
@@ -137,8 +152,8 @@ func (p EditorForm) ComponentEditors() []Editor {
 	return result
 }
 
-// Ordinary module imports finish before editor initialization. Generate the entry
-// point from the catalog once when routes bind, without a second registration list.
+// EditorScript builds the handler for the catalog's JavaScript entry point.
+// Call it once when binding routes.
 func (catalog Catalog) EditorScript() http.Handler {
 	var script strings.Builder
 	seen := make(map[string]bool)

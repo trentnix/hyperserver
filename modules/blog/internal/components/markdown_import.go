@@ -23,6 +23,8 @@ type ImportImage struct {
 	After  string `json:"after"`
 }
 
+// ImportImages finds local image replacements in source order without
+// reading files. It rejects blog component blocks and placement markers.
 func ImportImages(source []byte) ([]ImportImage, error) {
 	linkParser := &importImageParser{
 		InlineParser: parser.NewLinkParser(),

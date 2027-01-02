@@ -56,8 +56,8 @@ func additionalSocialPostURL(provider socialProvider, u *url.URL) (string, error
 	return "", writing.Error("Enter a full public " + provider.Name + " post URL.")
 }
 
-// Mastodon runs on independent servers. Accept public DNS names and the native
-// status URL shapes, without fetching an arbitrary server during editing or Save.
+// MastodonPostURL checks the hostname and post path and returns a canonical
+// HTTPS URL. It does not resolve the host or fetch the post.
 func MastodonPostURL(u *url.URL) (string, error) {
 	invalid := writing.Error("Enter a full public Mastodon post URL.")
 	host := strings.ToLower(u.Hostname())

@@ -10,6 +10,7 @@ import (
 	"github.com/trentnix/hyperserver/pkg/server"
 )
 
+// Module supplies login and registration routes for tests when authentication is enabled.
 func Module() handlers.Descriptor {
 	return handlers.Descriptor{Name: "auth-pages", Requires: []handlers.Requirement{{Capability: auth.ManagerCapability, Optional: true}}, New: func() handlers.Handler { return &pages{} }}
 }

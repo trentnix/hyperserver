@@ -1,3 +1,5 @@
+// Command hello serves a greeting as a full page or an HTMX fragment
+// using one route and a shared template partial.
 package main
 
 import (

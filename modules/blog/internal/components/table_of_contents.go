@@ -14,6 +14,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// TableOfContents selects Markdown heading levels for navigation. Omitted levels default to H2 and H3.
 type TableOfContents struct {
 	Levels []int `json:"levels,omitempty"`
 }

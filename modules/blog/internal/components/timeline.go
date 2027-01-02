@@ -18,6 +18,7 @@ const maxTimelineMilestones = 20
 
 const maxMilestoneDetailRunes = 2000
 
+// TimelineMilestone records a date with year, month or day precision.
 type TimelineMilestone struct {
 	Date   string `json:"date"`
 	Title  string `json:"title"`
@@ -26,6 +27,7 @@ type TimelineMilestone struct {
 	dateLabel string
 }
 
+// Timeline preserves author order in storage and displays milestones chronologically.
 type Timeline struct {
 	Title      string              `json:"title,omitempty"`
 	Style      string              `json:"style,omitempty"`

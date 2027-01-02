@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Audio references an uploaded MP3 and its optional transcript and playback labels.
 type Audio struct {
 	ID           string `json:"id"`
 	Size         int64  `json:"size"`
@@ -22,6 +23,8 @@ type Audio struct {
 	HideDownload bool   `json:"hideDownload,omitempty"`
 }
 
+// ParseAudio validates the audio fields without loading the referenced file.
+// Blank input returns nil, nil.
 func ParseAudio(source string) (*Audio, error) {
 	if strings.TrimSpace(source) == "" {
 		return nil, nil

@@ -23,6 +23,8 @@ func At(err error, field string) error { return fieldError{err, field} }
 
 func (e fieldError) Unwrap() error { return e.error }
 
+// Fields returns the field named by [At], including its parent component
+// first for a dotted field name. Unscoped errors return nil.
 func Fields(err error) []string {
 	var invalid fieldError
 	if errors.As(err, &invalid) {

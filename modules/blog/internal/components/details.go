@@ -12,6 +12,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Details displays a Markdown body under an expandable heading.
 type Details struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`

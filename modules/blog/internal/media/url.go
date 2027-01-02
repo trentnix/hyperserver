@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// URL returns the site-relative path for a validated download or image ID.
 func URL(id string) string {
 	if ValidDownloadID(id) {
 		return "/files/" + id

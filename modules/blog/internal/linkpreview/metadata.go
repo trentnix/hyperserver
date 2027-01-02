@@ -9,9 +9,11 @@ import (
 	"golang.org/x/net/html"
 )
 
+// Metadata holds the final destination and untrusted preview text.
 type Metadata struct{ URL, Title, Description, SiteName string }
 
-// Metadata is untrusted text. Ignore embed markup, og:url, and document base URLs.
+// ParseMetadata extracts preview text and the optional og:image value.
+// It uses destination as the link URL and ignores document base URLs and og:url.
 func ParseMetadata(data []byte, destination *url.URL) (Metadata, string) {
 	link := Metadata{URL: destination.String()}
 	values := make(map[string]string)

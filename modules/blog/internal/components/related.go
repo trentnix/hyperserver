@@ -12,10 +12,14 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// MaxRelatedLinks limits the total posts and pages in one related content block.
 const MaxRelatedLinks = 12
 
+// RelatedPagePrefix distinguishes page references from bare post IDs.
 const RelatedPagePrefix = "page:"
 
+// Related stores an ordered list of post and page references. Supply either
+// Links or the older post-only Posts field.
 type Related struct {
 	Title string   `json:"title,omitempty"`
 	Posts []string `json:"posts,omitempty"` // Existing post-only components.
@@ -66,10 +70,12 @@ func parseRelated(source string) (*Related, error) {
 	return value, nil
 }
 
+// ValidRelatedLink checks ID syntax only. Callers check existence and access.
 func ValidRelatedLink(id string) bool {
 	return writing.ValidID(strings.TrimPrefix(id, RelatedPagePrefix))
 }
 
+// RelatedContentID prefixes a nonempty page ID and leaves post IDs unchanged.
 func RelatedContentID(kind, id string) string {
 	if kind == "page" && id != "" {
 		return RelatedPagePrefix + id
@@ -77,6 +83,8 @@ func RelatedContentID(kind, id string) string {
 	return id
 }
 
+// RelatedReferences returns the stored links in display order, falling back
+// to Posts when Links is absent. The returned slice belongs to value.
 func (value *Related) RelatedReferences() []string {
 	if value.Links != nil {
 		return value.Links
@@ -110,8 +118,11 @@ func (*relatedNode) Kind() ast.NodeKind { return relatedKind }
 
 func (n *relatedNode) Dump(source []byte, level int) { ast.DumpHelper(n, source, level, nil, nil) }
 
+// RelatedLink contains the title and path resolved for a reader.
 type RelatedLink struct{ Title, Path string }
 
+// RelatedRenderer displays references in author order. The caller supplies
+// only links visible to the reader. Missing references are skipped.
 type RelatedRenderer struct{ Links map[string]RelatedLink }
 
 func (reader RelatedRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {
@@ -137,13 +148,17 @@ func (reader RelatedRenderer) RegisterFuncs(register renderer.NodeRendererFuncRe
 	})
 }
 
+// RelatedReferences extracts distinct references from stored Markdown.
+// It returns no references if the component block cannot be decoded.
 func RelatedReferences(source string) []string {
 	_, components, _ := Split(source)
 	return DocumentReferences(components)
 }
 
+// RelatedReferencesProvider lets a component declare links to other posts and pages.
 type RelatedReferencesProvider interface{ RelatedReferences() []string }
 
+// DocumentReferences returns distinct content IDs in order of first appearance.
 func DocumentReferences(components Document) []string {
 	var ids []string
 	seen := make(map[string]bool)

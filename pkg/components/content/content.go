@@ -1,6 +1,9 @@
-// Package content combines page data and templates into full-page or HTMX responses.
-// Templates must be prepared at startup before rendering requests.
-// Template output is buffered before delivery.
+// Package content renders full pages and HTMX fragments from shared templates.
+//
+// Use [PrepareView] at startup for a named partial, or [PrepareTemplates] and
+// [Templates.Views] for several partials. For each request, call [View.Content]
+// and then [Content.Render]. History restoration and full-document HTMX requests
+// use the page layout.
 package content
 
 import (
@@ -15,10 +18,10 @@ import (
 
 // Content holds template inputs and HTTP response metadata for a page or fragment.
 type Content struct {
-	// Site name
+	// Site is the application name shown in the layout.
 	Site string
 
-	// Title of the content, if any
+	// Title is the page title supplied to templates.
 	Title string
 
 	// PartialName is the named template fragment to render from the layout.
@@ -27,13 +30,14 @@ type Content struct {
 	// Templates holds reusable page and fragment templates prepared at startup.
 	Templates *Templates
 
-	// URL of the displayed content - optional
+	// URL is the optional content address supplied to templates.
 	URL string
 
-	// Headers stores a list of HTTP headers and values to be set on the response
+	// Headers supplies additional response headers. Initialize the map before
+	// assigning entries. Render merges Vary and preserves an existing Cache-Control.
 	Headers map[string]string
 
-	// ResponseStatusCode stores the HTTP status code that will be returned
+	// ResponseStatusCode defaults to HTTP 200. Use RedirectURL for redirects.
 	ResponseStatusCode int
 
 	// RedirectURL selects a local redirect instead of rendering templates.
@@ -44,14 +48,14 @@ type Content struct {
 	OutOfBand []string
 
 	HTMX struct {
-		// Request contains the information provided by HTMX about the current request
+		// Request describes the HTMX headers for this request.
 		Request htmx.Request
 
-		// Response contains values to pass back to HTMX
+		// Response configures HTMX headers for fragment responses.
 		Response *htmx.Response
 	}
 
-	// Data contains the data that should be rendered to any available templates
+	// Data is the value available to templates as .Data.
 	Data any
 
 	// LayoutData holds request-specific layout inputs, separate from page Data.
@@ -60,14 +64,16 @@ type Content struct {
 	// ContentManager supplies shared response settings and callbacks.
 	ContentManager *Manager
 
-	// Messages that should be written/rendered
+	// Messages holds messages for this response.
 	Messages []messages.Message
 
-	// Notifications that should be written/rendered
+	// Notifications includes any items supplied before [Content.Render] loads more.
 	Notifications []messages.Notification
 }
 
-// NewContent extracts Content data from the provided request
+// NewContent creates a response with default site and title values. If r is
+// non-nil, it also reads the HTMX request headers. Use [View.Content] to
+// include prepared templates and the manager's settings.
 func NewContent(r *http.Request) *Content {
 	c := &Content{Site: DefaultAppName, Title: DefaultAppTitle, ResponseStatusCode: http.StatusOK}
 	if r != nil {

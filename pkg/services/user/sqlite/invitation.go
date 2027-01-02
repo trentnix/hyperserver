@@ -9,6 +9,10 @@ import (
 	"github.com/trentnix/hyperserver/pkg/services/user"
 )
 
+// RegisterInvited adds credentials to a pending invitation matched by email.
+// The caller supplies a password hash or an authenticated external identity.
+// Without a token or verified identity, u.VerificationRequired determines
+// whether access stays pending. Success replaces u with the saved account.
 func (s *AccountRepository) RegisterInvited(ctx context.Context, u *user.User, token *user.TokenMetadata, identity *user.ExternalIdentity) error {
 	if u == nil || u.Email == "" || u.RegistrationAuthType == "" || (identity == nil && u.Password == "") {
 		return user.ErrUserNotSpecified
@@ -73,6 +77,10 @@ func (s *AccountRepository) RegisterInvited(ctx context.Context, u *user.User, t
 	return nil
 }
 
+// AcceptInvitation grants the pending role to an authenticated account at
+// u.SessionVersion. A valid invitation token also verifies the email. Without
+// a token, the account must already be verified or exempt from verification.
+// Success updates u and invalidates prior sessions.
 func (s *AccountRepository) AcceptInvitation(ctx context.Context, u *user.User, token *user.TokenMetadata) error {
 	if u == nil || u.ID == "" || u.RegistrationAuthType == "" {
 		return user.ErrUserNotSpecified

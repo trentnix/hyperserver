@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	// EmbedFramePath is the local route for the frame wrapper used by approved embeds.
 	EmbedFramePath      = "/embed/frame"
 	maxEmbedURLBytes    = 2048
 	maxEmbedDescription = 2000
@@ -43,8 +44,11 @@ func embedURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// EmbedOrigins is the set of normalized hostnames allowed to load in HTTPS frames.
 type EmbedOrigins map[string]struct{}
 
+// ParseEmbedOrigins accepts HTTPS origins on the standard port with no path
+// beyond the root, query or fragment.
 func ParseEmbedOrigins(values []string) (EmbedOrigins, error) {
 	origins := make(EmbedOrigins, len(values))
 	for _, value := range values {
@@ -58,6 +62,7 @@ func ParseEmbedOrigins(values []string) (EmbedOrigins, error) {
 	return origins, nil
 }
 
+// Embed stores an HTTPS destination, title and optional Markdown description.
 type Embed struct {
 	URL         string `json:"url"`
 	Title       string `json:"title"`
@@ -94,6 +99,8 @@ func parseEmbed(source string) (*Embed, error) {
 	return embed, nil
 }
 
+// Validate checks and normalizes the URL and title in place. The caller
+// must check the returned host against [EmbedOrigins] before framing it.
 func (e *Embed) Validate() (*url.URL, error) {
 	u, err := embedURL(strings.TrimSpace(e.URL))
 	if err != nil {
@@ -107,6 +114,7 @@ func (e *Embed) Validate() (*url.URL, error) {
 	return u, nil
 }
 
+// FrameURL builds the local wrapper URL for a validated embed.
 func (e Embed) FrameURL() string {
 	return EmbedFramePath + "?" + url.Values{"title": {e.Title}, "url": {e.URL}}.Encode()
 }
@@ -132,6 +140,7 @@ func (*embedNode) Kind() ast.NodeKind { return embedKind }
 
 func (n *embedNode) Dump(source []byte, level int) { ast.DumpHelper(n, source, level, nil, nil) }
 
+// EmbedRenderer adds an interactive frame only for hosts listed in Origins.
 type EmbedRenderer struct{ Origins EmbedOrigins }
 
 func (reader EmbedRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegisterer) {

@@ -1,5 +1,8 @@
 // Package blog provides a Markdown blog with role-based publishing.
-// The module owns its configuration, authorization rules, templates, and content storage.
+//
+// Create one [Site] per application. Use [Site.AuthenticationPolicy] for the
+// authentication policy and call [Site.Configure] from the module selection
+// callback. Select both the returned descriptor and the authentication module.
 package blog
 
 import (

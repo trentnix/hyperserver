@@ -69,6 +69,7 @@ type siteTheme struct{ ID, Label string }
 
 const darkThemeSuffix = "-dark"
 
+// Themes lists the base themes in display order. Each has a dark variant.
 func (Profile) Themes() []siteTheme {
 	return []siteTheme{
 		{"default", "Default"},
@@ -78,12 +79,18 @@ func (Profile) Themes() []siteTheme {
 	}
 }
 
+// ThemeID returns the configured theme, including its dark suffix, or
+// "default" when the profile has no theme preference.
 func (p Profile) ThemeID() string { return cmp.Or(p.Theme, "default") }
 
+// BaseThemeID returns [Profile.ThemeID] without the optional "-dark" suffix.
 func (p Profile) BaseThemeID() string { return strings.TrimSuffix(p.ThemeID(), darkThemeSuffix) }
 
+// DarkMode reports whether the profile selects a dark theme by default.
 func (p Profile) DarkMode() bool { return strings.HasSuffix(p.Theme, darkThemeSuffix) }
 
+// ThemeLabel returns the display name including the dark variant, or an
+// empty string for an unknown theme.
 func (p Profile) ThemeLabel() string {
 	for _, theme := range p.Themes() {
 		if theme.ID == p.BaseThemeID() {

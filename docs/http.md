@@ -26,7 +26,15 @@ The standard stack includes security headers and `http.CrossOriginProtection`. S
 
 ## Responses and body limits
 
-[Rendered pages and fragments](../pkg/components/readme.md#htmx-responses) default to `Cache-Control: no-store` and vary by `HX-Request`, `HX-History-Restore-Request` and `HX-Request-Type`. Keep this policy for personalized content. To allow caching on a public response, set `Cache-Control` in `page.Headers` before rendering. Redirect paths must start with a single `/`.
+[Rendered pages and fragments](../pkg/components/readme.md#htmx-responses) default to `Cache-Control: no-store` and vary by `HX-Request`, `HX-History-Restore-Request` and `HX-Request-Type`. Keep this policy for personalized content. For a new public response, initialize the header map before rendering.
+
+```go
+page.Headers = map[string]string{"Cache-Control": "public, max-age=60"}
+```
+
+If the response also depends on the HTMX target, add `page.Headers["Vary"] = "HX-Target"`.
+
+Redirect paths must start with a single `/`.
 
 The module’s `*routing.Routes` caps body reads at 64 KiB by default. Direct mux registration bypasses this limit and inherited rate limits.
 

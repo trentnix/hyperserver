@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Link stores a link preview and an optional local image reference.
 type Link struct {
 	URL         string `json:"url"`
 	Title       string `json:"title"`

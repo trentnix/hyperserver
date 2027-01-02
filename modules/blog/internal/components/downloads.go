@@ -60,6 +60,7 @@ type fileEditor struct {
 	MaxFiles                                int
 }
 
+// Download describes an uploaded file and its presentation in a component.
 type Download struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
@@ -71,10 +72,12 @@ type Download struct {
 	Presentation bool `json:"presentation,omitempty"`
 }
 
+// TypeLabel returns the uppercase file extension without its leading dot.
 func (d Download) TypeLabel() string {
 	return strings.ToUpper(strings.TrimPrefix(filepath.Ext(d.ID), "."))
 }
 
+// SizeLabel formats the stored byte count for display.
 func (d Download) SizeLabel() string { return media.SizeLabel(d.Size) }
 
 func parseDownloads(source string) ([]Download, error) {

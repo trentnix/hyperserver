@@ -12,6 +12,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Callout highlights a Markdown passage with an optional title and style.
 type Callout struct {
 	Title string `json:"title,omitempty"`
 	Body  string `json:"body"`

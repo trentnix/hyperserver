@@ -1,4 +1,9 @@
-// Package components parses, validates and renders Markdown and embedded blog components.
+// Package components parses, validates and renders Markdown and blog components.
+//
+// [Split] separates stored Markdown into an editable body and a [Document].
+// [Join] combines the body with submitted [Form] fields. Check the size of
+// the combined source against [MaxMarkdownBytes] before saving or previewing.
+// Pass the stored source directly to [Render].
 package components
 
 import (
@@ -13,8 +18,8 @@ import (
 	"github.com/yuin/goldmark/renderer"
 )
 
-// The blog owns its component catalog. Definitions are immutable application
-// metadata, not a process-wide plugin registry or a framework extension point.
+// Definition describes how the blog edits, stores and renders a component kind.
+// Parse reads editor input. Decode, when provided, reads the stored payload instead.
 type Definition struct {
 	Kind, Field, Payload                 string
 	Name, Summary, EmptyMessage          string
@@ -28,14 +33,21 @@ type Definition struct {
 	EditorData                           func(EditorData) any
 }
 
+// Content supplies the different representations of a component's payload.
 type Content interface {
+	// Empty reports whether the component has no content to save.
 	Empty() bool
+	// EditorSource returns the value for the component's form field.
 	EditorSource() string
+	// SearchText supplies the component text used by blog search.
 	SearchText() string
+	// Media includes all referenced uploads, even those hidden from readers.
 	Media() []Media
+	// Node builds the Goldmark node consumed by the component's renderer.
 	Node() ast.Node
 }
 
+// Media identifies an upload referenced by a component.
 type Media struct {
 	ID string
 	// Bytes is present when saving must verify the recorded file size.
@@ -76,6 +88,7 @@ func Default() Catalog { return defaultCatalog }
 // Definitions returns a copy for template preparation.
 func (catalog Catalog) Definitions() []Definition { return slices.Clone(catalog.definitions) }
 
+// ForFeed returns a copy that uses each component's feed renderer when available.
 func (catalog Catalog) ForFeed() Catalog {
 	feed := slices.Clone(catalog.definitions)
 	for i, definition := range feed {
@@ -86,6 +99,7 @@ func (catalog Catalog) ForFeed() Catalog {
 	return Catalog{definitions: feed}
 }
 
+// Find looks up a component kind by its exact stored name.
 func (catalog Catalog) Find(kind string) (Definition, bool) {
 	for _, definition := range catalog.definitions {
 		if definition.Kind == kind {
@@ -95,6 +109,8 @@ func (catalog Catalog) Find(kind string) (Definition, bool) {
 	return Definition{}, false
 }
 
+// Instance accepts a kind or a kind followed by a colon and a 32-digit
+// lowercase hexadecimal instance ID.
 func (catalog Catalog) Instance(id string) (Definition, bool) {
 	kind, suffix, extra := strings.Cut(id, ":")
 	if extra {
@@ -108,8 +124,7 @@ func (catalog Catalog) Instance(id string) (Definition, bool) {
 	return catalog.Find(kind)
 }
 
-// A decoded component keeps its typed content. Only its definition knows the
-// envelope key, so another component never expands a shared tagged union.
+// Component pairs a stored kind and optional instance ID with its decoded content.
 type Component struct {
 	ID      string
 	Type    string
@@ -117,6 +132,7 @@ type Component struct {
 	Content Content
 }
 
+// Key returns the instance ID when present, otherwise the component kind.
 func (component Component) Key() string {
 	if component.ID != "" {
 		return component.ID
@@ -124,6 +140,7 @@ func (component Component) Key() string {
 	return component.Type
 }
 
+// Field returns the instance ID or the kind's editor field name.
 func (catalog Catalog) Field(component Component) string {
 	if component.ID != "" {
 		return component.ID
@@ -132,6 +149,8 @@ func (catalog Catalog) Field(component Component) string {
 	return definition.Field
 }
 
+// MarshalJSON encodes the component under its definition's payload key.
+// Empty components cannot be stored.
 func (component Component) MarshalJSON() ([]byte, error) {
 	if component.payload == "" || component.Content == nil || component.Content.Empty() {
 		return nil, fmt.Errorf("cannot encode an empty component")

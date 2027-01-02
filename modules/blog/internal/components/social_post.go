@@ -98,6 +98,7 @@ func (provider socialProvider) editorData(data EditorData) any {
 	}{data, provider}
 }
 
+// SocialPost stores a provider URL and optional fallback text and screenshot.
 type SocialPost struct {
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`

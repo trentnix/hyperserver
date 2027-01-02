@@ -16,13 +16,14 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Save the author's fields. Derive provider URLs locally instead of storing embed HTML.
+// Video stores the author's URL and text. The renderer derives the provider's embed URL.
 type Video struct {
 	URL     string `json:"url"`
 	Title   string `json:"title,omitempty"`
 	Caption string `json:"caption,omitempty"`
 }
 
+// VideoSource identifies a provider video and its start offset in seconds.
 type VideoSource struct {
 	Provider, ID, Hash string
 	Start              int
@@ -34,6 +35,7 @@ var vimeoVideoID = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
 var vimeoVideoHash = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
 
+// ParseVideoURL extracts a YouTube or Vimeo video reference without contacting the provider.
 func ParseVideoURL(raw string) (VideoSource, error) {
 	unsupported := writing.Error("Enter a YouTube or Vimeo video URL.")
 	u, err := writing.LinkURL(raw)
@@ -120,6 +122,7 @@ func ParseVideoURL(raw string) (VideoSource, error) {
 	return source, nil
 }
 
+// ViewingURL returns the provider's watch page for the video.
 func (v VideoSource) ViewingURL() string {
 	if v.Provider == "YouTube" {
 		u := "https://www.youtube.com/watch?v=" + v.ID

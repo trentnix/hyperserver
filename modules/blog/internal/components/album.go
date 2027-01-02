@@ -20,17 +20,20 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// MaxAlbumPhotos limits the number of distinct uploads in one album.
 const MaxAlbumPhotos = 50
 
 // Albums remain part of the writing, so existing revisions, backups, image
 // permissions, and cleanup use the same content and reference transaction.
 var albumLine = regexp.MustCompile(`^!\[((?:\\.|[^\]\\])*)\]\(/images/([a-f0-9]{64}\.(?:png|jpeg|gif))\)$`)
 
+// AlbumPhoto references an uploaded image by ID and carries its optional caption.
 type AlbumPhoto struct {
 	ID      string `json:"id"`
 	Caption string `json:"caption,omitempty"`
 }
 
+// ParseAlbum reads one local Markdown image per nonblank line and rejects duplicates.
 func ParseAlbum(source string) ([]AlbumPhoto, error) {
 	var photos []AlbumPhoto
 	seen := make(map[string]bool)
@@ -93,6 +96,8 @@ func splitPostAlbum(source string) (string, string) {
 	return strings.TrimRight(source[:start], "\r\n"), string(block.Lines().Value(data))
 }
 
+// JoinPostAlbum appends a standalone album block and checks that Markdown
+// parsing can recover it. An empty album leaves body unchanged.
 func JoinPostAlbum(body, source string) (string, error) {
 	photos, err := ParseAlbum(source)
 	if err != nil {
@@ -135,6 +140,8 @@ func (albumTransformer) Transform(document *ast.Document, reader text.Reader, _ 
 	document.ReplaceChild(document, block, &albumNode{Photos: photos})
 }
 
+// AlbumRenderer links photos to the viewer at URL. For unsaved content,
+// set Preview and leave URL empty to use the preview route.
 type AlbumRenderer struct {
 	URL     string
 	Preview bool
@@ -193,6 +200,7 @@ func (r AlbumRenderer) RegisterFuncs(register renderer.NodeRendererFuncRegistere
 	})
 }
 
+// Album stores photos in display order.
 type Album []AlbumPhoto
 
 func albumDefinition() Definition {
@@ -256,6 +264,7 @@ func validateComponentAlbum(photos []AlbumPhoto) error {
 	return nil
 }
 
+// AlbumSource converts photos to the Markdown lines accepted by [ParseAlbum].
 func AlbumSource(photos []AlbumPhoto) string {
 	var lines []string
 	for _, photo := range photos {

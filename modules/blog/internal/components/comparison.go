@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Comparison pairs before and after images with labels and alternative text.
 type Comparison struct {
 	BeforeID    string `json:"beforeID"`
 	AfterID     string `json:"afterID"`

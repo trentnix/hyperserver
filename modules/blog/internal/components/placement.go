@@ -75,6 +75,8 @@ func canPlaceComponent(body string, position int) bool {
 	return false
 }
 
+// Placement describes zero-based editor lines for Markdown blocks, component
+// markers and drop targets. A nil End means appending a marker is unsafe.
 type Placement struct {
 	Blocks     []int             `json:"blocks"`
 	Drops      []int             `json:"drops"`
@@ -105,8 +107,8 @@ func startsIndented(source []byte, position int) bool {
 	return start < len(source) && (source[start] == ' ' || source[start] == '\t')
 }
 
-// Describe component markers and legal destinations together. Drop targets
-// include the blank lines before each block.
+// Layout finds top-level markers and legal insertion lines, including
+// available blank lines before each block.
 func Layout(body string) Placement {
 	result := Placement{Blocks: []int{}, Drops: []int{}, Markers: make(map[string]int)}
 	bodyLines := strings.Split(body, "\n")

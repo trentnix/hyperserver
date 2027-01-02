@@ -16,13 +16,15 @@ import (
 
 const unsupportedComponents = writing.Error("An unsupported component is preserved in the Markdown. Update or remove it before saving.")
 
-// Components stay in each writing revision. Version 2 records their display
-// order. Version 3 adds placement markers. Version 4 supports instance IDs.
+// Document holds the components stored with a writing revision. Version 2
+// records display order, version 3 adds placement markers and version 4
+// supports instance IDs.
 type Document struct {
 	Version    int         `json:"version"`
 	Components []Component `json:"components"`
 }
 
+// Order returns component keys in stored order.
 func (p Document) Order() []string {
 	order := make([]string, 0, len(p.Components))
 	for _, component := range p.Components {
@@ -145,10 +147,14 @@ func (catalog Catalog) order(source string) ([]string, error) {
 	return order, nil
 }
 
+// Split uses the default catalog to separate an editable body and its
+// trailing component data. On error it returns the original source intact.
 func Split(source string) (string, Document, error) {
 	return defaultCatalog.Split(source)
 }
 
+// Split decodes the final top-level component or photo album block using
+// the catalog. Earlier and nested blocks remain part of the body.
 func (catalog Catalog) Split(source string) (string, Document, error) {
 	if !strings.Contains(source, "post-components") && !strings.Contains(source, "photo-album") {
 		return source, Document{Version: 2}, nil
@@ -178,6 +184,9 @@ func (catalog Catalog) Split(source string) (string, Document, error) {
 	return body, result, nil
 }
 
+// Join validates component fields and placement markers, then appends the
+// encoded components to body. It returns the original body on error.
+// The caller enforces [MaxMarkdownBytes] on the result.
 func Join(body string, input Input) (string, error) {
 	return defaultCatalog.join(body, input)
 }
@@ -253,6 +262,8 @@ func (catalog Catalog) join(body string, input Input) (string, error) {
 	return combined, nil
 }
 
+// RequiredComponent parses the submitted field for a known kind or instance
+// and reports a field error if its content is empty.
 func (catalog Catalog) RequiredComponent(id string, input Input) (Component, error) {
 	component, err := catalog.submittedComponent(id, input)
 	if err == nil && (component.Content == nil || component.Content.Empty()) {

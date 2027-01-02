@@ -18,17 +18,21 @@ import (
 	"golang.org/x/net/html"
 )
 
+// Timeout bounds a preview request including redirects and response reads.
 const Timeout = 5 * time.Second
 
+// MaxHTML limits the bytes read while looking for the end of the document head.
 const MaxHTML = 1024 * 1024
 
-// Address checks apply to every connection, including redirects and thumbnails.
-// Dialing the checked IP avoids a second DNS lookup. Proxies are never used.
+// PublicDialer checks all resolved addresses before dialing a preview host.
+// Supply both Lookup and Dial.
 type PublicDialer struct {
 	Lookup func(context.Context, string, string) ([]netip.Addr, error)
 	Dial   func(context.Context, string, string) (net.Conn, error)
 }
 
+// DialContext accepts ports 80 and 443. It dials checked IP addresses
+// directly to avoid a second DNS lookup.
 func (d PublicDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil || port != "80" && port != "443" {
@@ -75,6 +79,8 @@ func publicPreviewAddress(address netip.Addr) bool {
 	return address.Is4() || netip.MustParsePrefix("2000::/3").Contains(address)
 }
 
+// NewClient builds a preview client with [PublicDialer] and no proxy.
+// It follows at most three redirects and rejects HTTPS downgrades.
 func NewClient() *http.Client {
 	dialer := PublicDialer{net.DefaultResolver.LookupNetIP, (&net.Dialer{Timeout: 3 * time.Second}).DialContext}
 	return &http.Client{
@@ -121,6 +127,9 @@ func openLinkResponse(ctx context.Context, client *http.Client, raw, accept stri
 	return response, nil
 }
 
+// FetchBytes returns the response body, final URL and declared content type.
+// It requires HTTP 200 and rejects bodies larger than limit bytes. Use
+// [NewClient] to enforce address and redirect checks.
 func FetchBytes(ctx context.Context, client *http.Client, raw, accept string, limit int64) ([]byte, *url.URL, string, error) {
 	response, err := openLinkResponse(ctx, client, raw, accept)
 	if err != nil {
@@ -137,7 +146,8 @@ func FetchBytes(ctx context.Context, client *http.Client, raw, accept string, li
 	return data, response.Request.URL, response.Header.Get("Content-Type"), nil
 }
 
-// Only the head supplies preview metadata. Stop before a potentially large body.
+// FetchHead returns the UTF-8 HTML prefix through the end of the head or
+// start of the body, along with the final URL. Use [NewClient] for untrusted URLs.
 func FetchHead(ctx context.Context, client *http.Client, raw string) ([]byte, *url.URL, error) {
 	response, err := openLinkResponse(ctx, client, raw, "text/html, application/xhtml+xml")
 	if err != nil {

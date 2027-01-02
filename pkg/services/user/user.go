@@ -38,8 +38,8 @@ const (
 	UserContextKey contextKey = "auth-user"
 )
 
-// NeedsVerification determines whether the specified user is not verified and needs to be
-// verified to access resources available to authenticated, verified users
+// NeedsVerification reports whether the account requires email verification
+// and is still unverified. Use [User.EligibleForRole] to check role eligibility.
 func (user *User) NeedsVerification() bool {
 	if !user.VerificationRequired || user.Verified {
 		return false
@@ -48,7 +48,7 @@ func (user *User) NeedsVerification() bool {
 	return true
 }
 
-// AddUserToRequestContext adds the specified user to the provided request
+// AddUserToRequestContext returns a copy of r with user in its context.
 func AddUserToRequestContext(r *http.Request, user *User) *http.Request {
 	ctx := r.Context()
 	ctx = context.WithValue(ctx, UserContextKey, user)

@@ -18,7 +18,8 @@ const (
 
 var errSeriesMembership = writing.Error("A selected post already belongs to another series. Remove it from that series first.")
 
-// A series is shared metadata. Its order and membership never enter post Markdown.
+// Series groups posts in reading order. Membership and order are stored
+// separately from each post's Markdown.
 type Series struct {
 	ID, Title, AuthorID string
 	Version             int64

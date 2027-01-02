@@ -1,6 +1,8 @@
 // Package session manages named sessions through application-supplied stores.
-// Attach a SessionManager to each request before calling Get or New. Session data
-// uses bounded serialization, defaulting to JSON. Each manager owns its initialized providers.
+//
+// Use [WithSessionManager] to attach a manager to each request. [Get] reuses
+// the named session within a request. Call [Session.Save] before writing the
+// response to persist changes. [Session.Rotate] requires a [RotatingStore].
 package session
 
 import (
@@ -18,7 +20,8 @@ import (
 )
 
 type (
-	// SessionManager is used to manage sessions
+	// SessionManager maps session names to stores and owns the providers it
+	// initializes. Call [SessionManager.Close] after all consumers stop.
 	SessionManager struct {
 		// Types maps session names to provider names, with "default" as the fallback.
 		// Configure mappings before serving requests. Providers are fixed at construction.
@@ -210,7 +213,7 @@ func (m *SessionManager) Store(sessionName string) (SessionStore, error) {
 	return store, nil
 }
 
-// AddSessionManagerToRequestContext adds a SessionManager instance to the specified request context
+// AddSessionManagerToRequestContext returns a copy of r with s in its context.
 func AddSessionManagerToRequestContext(r *http.Request, s *SessionManager) *http.Request {
 	ctx := r.Context()
 	ctx = context.WithValue(ctx, SessionContextKey, s)

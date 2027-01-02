@@ -1,6 +1,9 @@
 // Package application assembles configured services and modules around the core server.
-// New is the usual entry point, including for applications without optional services.
-// Use server directly when an application needs to control assembly itself.
+//
+// Call [New] with the application's configuration and [Options]. Select modules
+// in [Options.Modules]. A nil callback starts an application with no modules.
+// Serve the returned [Application.Handler] with [server.NewHTTPServer] and
+// use the embedded [server.ApplicationServer.Run] to manage shutdown.
 package application
 
 import (
@@ -65,9 +68,10 @@ type Options struct {
 	ProviderSelections map[string]string
 }
 
-// Application owns initialized modules and the services it creates, but not
-// services supplied in Options. Run drains requests before closing modules and
-// then services. Without Run, call Shutdown after consumers stop.
+// Application owns the modules and services it creates. The caller retains
+// ownership of services supplied in [Options]. Use [server.ApplicationServer.Run]
+// to drain requests before cleanup. If serving separately, call
+// [server.ApplicationServer.Shutdown] after all consumers stop.
 type Application struct {
 	*server.ApplicationServer
 	Services

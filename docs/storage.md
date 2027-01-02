@@ -17,7 +17,8 @@ For a custom provider, add a [user.StorageProvider](../pkg/services/user/storage
 | Email sign-in | `PasswordRepository`, `PasswordResetRepository` and `VerificationRepository` |
 | Google sign-in | `ExternalIdentityRepository` |
 | Password enrollment | `PasswordSetupRepository` |
-| Blog invitations | `InvitationRepository` |
+| Blog, including single-user mode | [`AdministrationRepository`](../pkg/services/user/administration.go) |
+| Multi-user blog | Also requires `InvitationRepository` |
 
 Even with registration closed, existing accounts may still need verification. Wrappers must forward optional methods explicitly. Missing required capabilities stop startup.
 

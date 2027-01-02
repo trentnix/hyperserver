@@ -17,8 +17,11 @@ import (
 	"github.com/trentnix/hyperserver/pkg/routing"
 )
 
+// MaxDownloadBytes limits a single downloadable file, including audio.
 const MaxDownloadBytes = 32 * routing.MiB
 
+// DownloadType returns the content type for a supported file extension,
+// or an empty string for an unknown extension.
 func DownloadType(id string) string {
 	switch filepath.Ext(id) {
 	case ".mp3":
@@ -33,6 +36,7 @@ func DownloadType(id string) string {
 	return ""
 }
 
+// ValidDownloadID checks the digest and extension format without reading the file.
 func ValidDownloadID(id string) bool {
 	digest, extension, ok := strings.Cut(id, ".")
 	if !ok || len(digest) != 64 || (extension != "pdf" && extension != "zip" && extension != "txt" && extension != "mp3") {
@@ -75,11 +79,14 @@ func ValidateDownload(data []byte, filename string) (string, error) {
 	return extension, nil
 }
 
+// DownloadID combines the content digest with the dotted extension returned
+// by [ValidateDownload].
 func DownloadID(data []byte, extension string) string {
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:]) + extension
 }
 
+// SizeLabel formats a byte count in bytes, KiB or MiB.
 func SizeLabel(size int64) string {
 	switch {
 	case size >= 1024*1024:

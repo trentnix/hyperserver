@@ -6,10 +6,14 @@ import (
 )
 
 var (
+	// ErrLastAdministrator protects the last eligible administrator from losing that role.
 	ErrLastAdministrator = errors.New("Keep at least one active admin.")
-	ErrAccessDenied      = errors.New("You don't have permission to manage users.")
-	ErrAlreadyActive     = errors.New("This user already has site access.")
-	ErrRemoveSelf        = errors.New("You can't remove your own access.")
+	// ErrAccessDenied indicates insufficient authority to manage accounts.
+	ErrAccessDenied = errors.New("You don't have permission to manage users.")
+	// ErrAlreadyActive indicates an invitation targeted an account with accepted access.
+	ErrAlreadyActive = errors.New("This user already has site access.")
+	// ErrRemoveSelf indicates an administrator tried to remove their own access.
+	ErrRemoveSelf = errors.New("You can't remove your own access.")
 )
 
 // EligibleForRole reports whether a registered account has verified its email
@@ -18,25 +22,25 @@ func (u *User) EligibleForRole() bool {
 	return u != nil && u.ID != "" && u.RegistrationAuthType != "" && u.Verified && !u.Invited
 }
 
-// AdministrationRepository is optional account administration. The application
-// defines role names and supplies its administrator role. Mutations must recheck
-// the actor's current, verified, accepted access inside the write transaction.
-// Role changes use SessionVersion and revoke sessions. Empty roles remove access
-// without deleting accounts or content. The last administrator who satisfies
-// EligibleForRole is protected.
+// AdministrationRepository manages application-defined roles and invitations.
+// After initial setup, writes must recheck the actor's administrator role and
+// [User.EligibleForRole] in the transaction. Role changes check SessionVersion
+// and invalidate existing sessions. An empty role removes access while retaining
+// the account and its content. The last eligible administrator must keep that role.
 type AdministrationRepository interface {
+	// ListUsers returns accounts with a role, including pending invitations.
 	ListUsers(context.Context) ([]User, error)
 	// InitializeRole assigns the initial role only if the account satisfies
 	// EligibleForRole and no account has a role. Otherwise it leaves accounts unchanged.
 	InitializeRole(ctx context.Context, email, role string) error
-	// InviteUser inserts a credential-free account or reinvites a removed/pending
-	// account. Existing credentials and verification requirements stay unchanged.
-	// u carries the expected version.
-	// The invitation replaces all earlier invitation tokens atomically.
+	// InviteUser creates a pending account or reinvites a pending or removed
+	// account. Set u.SessionVersion to zero for a new account or supply the
+	// version read from storage. Replace earlier invitation tokens atomically
+	// and preserve existing credentials and verification requirements.
 	InviteUser(ctx context.Context, actorID, administratorRole string, u *User, token TokenMetadata) error
-	// ChangeUserRole returns ErrUserNotFound for accounts without a role.
-	// Restore removed access through InviteUser.
-	// Removing the actor's own access returns ErrRemoveSelf.
+	// ChangeUserRole applies u.Role at the supplied session version. It returns
+	// [ErrUserNotFound] for accounts without a role and [ErrRemoveSelf] if the
+	// actor tries to remove their own access. Use InviteUser to restore access.
 	ChangeUserRole(ctx context.Context, actorID, administratorRole string, u *User) error
 }
 
