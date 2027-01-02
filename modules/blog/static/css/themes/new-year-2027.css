@@ -1,5 +1,5 @@
 :root:is([data-theme|="new-year-2027"]:not([data-theme-preview]), [data-theme-preview|="new-year-2027"]) {
-  --theme-background: url('/assets/img/site-bg-new-year-2027.webp');
+  --theme-background: linear-gradient(#fff4, #fff4), url('/assets/img/site-bg-new-year-2027.webp');
 
   @media (width < 768px) {
     & :is(.site-sidebar, .header-menu) { background-color: var(--surface); }
