@@ -13,7 +13,8 @@ import (
 )
 
 type (
-	// Session is used to manage a user or usage session
+	// Session holds one request's data for a named session. Use [Get] to load
+	// or reuse it. A Session must not be shared between concurrent requests.
 	Session struct {
 		// ID is a bearer credential for server-side stores. Never log it.
 		ID string
@@ -88,29 +89,36 @@ func LoadSession(id string, name string, expiration time.Time, s SessionStore, v
 	return &session, nil
 }
 
-// Save saves the specified session to its corresponding store and writes the
-// session to a http cookie.
+// Save persists the session and sets its cookie. Call it before writing the
+// response. Successful saves clear IsNew and preserve an existing expiration.
 func (s *Session) Save(w http.ResponseWriter, r *http.Request) error {
 	if s.Store == nil {
 		return ErrSessionStoreNotFound
 	}
 
-	// save the session to the store
 	return s.Store.Save(w, r, s)
 }
 
-// RotatingStore atomically replaces a stored session with a new ID and data.
-// A failure must leave storage unchanged and must not issue a cookie.
-// An expired or revoked stored session must not be rotated. Concurrent rotation
-// of the same stored session must succeed at most once. End must revoke it, and
-// Save must not recreate it after revocation. Implement this capability only when
-// the provider can enforce all these guarantees.
+// RotatingStore is the optional [SessionStore] capability for revocable sessions.
+// Only one concurrent rotation of a stored session may succeed. End must revoke
+// the session. Neither Save nor Rotate may revive a revoked session.
 type RotatingStore interface {
+	// Rotate atomically replaces the stored session, then issues its cookie.
+	// Return a separate, saved [Session] with the same name, a fresh ID and
+	// the supplied values. Its Data map must survive [Session.Rotate] clearing
+	// the old map, even when the caller passed the old map as input.
+	// Reject expired or revoked sessions. On failure, leave storage unchanged
+	// and issue no cookie.
 	Rotate(http.ResponseWriter, *http.Request, *Session, map[string]any) (*Session, error)
 }
 
-// Rotate replaces the session and its request-local cache only after the store
-// commits the replacement. Providers without server-side revocation are rejected.
+// Rotate replaces the session ID and data, sets the new cookie and updates
+// the request cache. Call it before writing the response. The store must
+// implement [RotatingStore].
+//
+// Rotate checks the returned session before clearing the old Data map and
+// updating s in place. Rejecting an invalid result cannot undo storage or
+// cookie changes already made by the provider.
 func (s *Session) Rotate(w http.ResponseWriter, r *http.Request, data map[string]any) error {
 	store, ok := s.Store.(RotatingStore)
 	if !ok {
@@ -123,6 +131,9 @@ func (s *Session) Rotate(w http.ResponseWriter, r *http.Request, data map[string
 	replacement, err := store.Rotate(w, r, s, data)
 	if err != nil {
 		return err
+	}
+	if !usableSession(replacement, s.Name) || replacement.ID == s.ID || replacement.IsNew {
+		return errors.New("session store Rotate returned an invalid replacement")
 	}
 
 	clear(s.Data)

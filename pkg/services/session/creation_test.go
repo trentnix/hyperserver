@@ -96,6 +96,45 @@ func TestGetRejectsIncompleteSessionsWithoutCreatingReplacements(t *testing.T) {
 	}
 }
 
+type rotationStore struct {
+	SessionStore
+	next *Session
+}
+
+func (s *rotationStore) Rotate(http.ResponseWriter, *http.Request, *Session, map[string]any) (*Session, error) {
+	return s.next, nil
+}
+
+func TestRotateRejectsInvalidReplacement(t *testing.T) {
+	store := &rotationStore{}
+	current := NewSession(store, "session")
+	current.Data["key"] = "original"
+	id := current.ID
+	for _, tc := range []struct {
+		name string
+		next *Session
+	}{
+		{"nil", nil},
+		{"wrong name", &Session{Name: "other", ID: "new", Store: store, Data: map[string]any{}}},
+		{"missing ID", &Session{Name: "session", Store: store, Data: map[string]any{}}},
+		{"nil store", &Session{Name: "session", ID: "new", Data: map[string]any{}}},
+		{"nil data", &Session{Name: "session", ID: "new", Store: store}},
+		{"unchanged ID", &Session{Name: "session", ID: id, Store: store, Data: map[string]any{}}},
+		{"unsaved", NewSession(store, "session")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/", nil)
+			store.next = tc.next
+			if err := current.Rotate(httptest.NewRecorder(), r, nil); err == nil {
+				t.Fatal("accepted invalid replacement")
+			}
+			if current.ID != id || current.Data["key"] != "original" || getCachedSession(r, "session") != nil || getCachedSession(r, "other") != nil {
+				t.Fatal("failed rotation changed the session or request cache")
+			}
+		})
+	}
+}
+
 func TestEndCreatesReplacementBeforeRevocation(t *testing.T) {
 	failure := errors.New("provider failure")
 	for _, outcome := range []string{"success", "creation error", "nil replacement", "revocation error"} {

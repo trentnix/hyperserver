@@ -149,8 +149,10 @@ func RunCommon(t *testing.T, open func(*testing.T) session.SessionStore) {
 	}
 }
 
-// Run checks the common contract and server-side revocation through RotatingStore.
-// Its factory has the same requirements as RunCommon.
+// Run checks [RunCommon] and the [session.RotatingStore] contract, including
+// revocation, concurrent rotation and replay of old cookies. It checks that
+// the replacement data survives clearing the original session's map.
+// The factory has the same requirements as in [RunCommon].
 func Run(t *testing.T, open func(*testing.T) session.SessionStore) {
 	t.Helper()
 	RunCommon(t, open)
@@ -220,9 +222,15 @@ func Run(t *testing.T, open func(*testing.T) session.SessionStore) {
 		store := open(t)
 		old, r := saved(t, store)
 		w := httptest.NewRecorder()
-		next, err := rotating(t, store).Rotate(w, r, old, map[string]any{"value": "rotated"})
-		if err != nil || next == nil || next.ID == old.ID || next.IsNew {
-			t.Fatalf("rotation = %+v, %v", next, err)
+		old.Data["value"] = "rotated"
+		next, err := rotating(t, store).Rotate(w, r, old, old.Data)
+		checkSession(t, next, old.Name, err)
+		clear(old.Data) // Session.Rotate clears the original data on success.
+		if next.Data["value"] != "rotated" {
+			t.Fatal("replacement data must survive clearing the original session")
+		}
+		if next.ID == old.ID || next.IsNew {
+			t.Fatal("rotation must return the persisted replacement with its new ID and data")
 		}
 		loaded := load(t, store, cookieRequest(t, w), old.Name)
 		if loaded.ID != next.ID || loaded.Data["value"] != "rotated" {
@@ -266,9 +274,9 @@ func Run(t *testing.T, open func(*testing.T) session.SessionStore) {
 				continue
 			}
 			successes++
-			if got.next == nil {
-				t.Error("successful rotation returned no session")
-				continue
+			checkSession(t, got.next, original.Name, got.err)
+			if got.next.Data["value"] != "rotated" {
+				t.Error("winning rotation did not return the supplied data")
 			}
 			loaded := load(t, store, cookieRequest(t, got.writer), original.Name)
 			if loaded.ID != got.next.ID || loaded.Data["value"] != "rotated" {

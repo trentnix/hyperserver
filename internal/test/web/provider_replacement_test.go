@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -347,7 +348,7 @@ func (s *replacementSessionStore) Rotate(w http.ResponseWriter, r *http.Request,
 	}
 
 	replacement := session.NewSession(s, old.Name)
-	replacement.Data = data
+	maps.Copy(replacement.Data, data)
 	if err := s.save(w, r, replacement); err != nil {
 		return nil, err
 	}
