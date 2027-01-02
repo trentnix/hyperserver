@@ -70,7 +70,12 @@ type siteTheme struct{ ID, Label string }
 const darkThemeSuffix = "-dark"
 
 func (Profile) Themes() []siteTheme {
-	return []siteTheme{{"default", "Default"}, {"thanksgiving", "Thanksgiving"}, {"christmas", "Christmas"}}
+	return []siteTheme{
+		{"default", "Default"},
+		{"thanksgiving", "Thanksgiving"},
+		{"christmas", "Christmas"},
+		{"new-year-2027", "New Year 2027"},
+	}
 }
 
 func (p Profile) ThemeID() string { return cmp.Or(p.Theme, "default") }

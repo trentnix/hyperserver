@@ -10,6 +10,8 @@
     'thanksgiving-dark': {page: 'rgb(33, 27, 23)', panel: 'rgb(54, 43, 36)'},
     'christmas-dark': {page: 'rgb(21, 30, 27)', panel: 'rgb(39, 54, 46)'},
   };
+  palettes['new-year-2027'] = palettes.default;
+  palettes['new-year-2027-dark'] = palettes['default-dark'];
   const palette = palettes[expectedTheme];
   const siteThemeAfterSave = savedTheme === 'default' ? savedTheme : expectedTheme;
   const isDark = theme => theme.endsWith('-dark');
@@ -87,9 +89,9 @@
     if (innerWidth < 768) {
       const menu = getComputedStyle(document.querySelector('.header-menu'));
       const sidebar = getComputedStyle(document.querySelector('.site-sidebar'));
-      if (baseTheme(expectedTheme) === 'default') {
+      if (['default', 'new-year-2027'].includes(baseTheme(expectedTheme))) {
         const gray = isDark(expectedTheme) ? 'rgb(35, 41, 51)' : 'rgb(243, 244, 248)';
-        assert(sidebar.backgroundColor === gray && menu.backgroundColor === gray, 'Default should use one gray background across the mobile header.');
+        assert(sidebar.backgroundColor === gray && menu.backgroundColor === gray, 'Expected one gray background across the mobile header.');
       }
       assert(menu.borderBottomWidth === '0px' && divider.content === 'none', 'Mobile headers must have no dividers below the menu or profile.');
       if (innerWidth >= 400 && baseTheme(expectedTheme) === 'christmas') {

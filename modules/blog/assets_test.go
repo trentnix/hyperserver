@@ -35,16 +35,18 @@ func TestThemeLinkContrast(t *testing.T) {
 		}
 		return result
 	}
+	defaults, err := blogModuleFS.ReadFile("static/css/blog.css")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, theme := range (Profile{}).Themes() {
 		t.Run(theme.ID, func(t *testing.T) {
-			filename := "static/css/themes/" + theme.ID + ".css"
-			if theme.ID == "default" {
-				filename = "static/css/blog.css"
-			}
-			css, err := blogModuleFS.ReadFile(filename)
+			css, err := blogModuleFS.ReadFile("static/css/themes/" + theme.ID + ".css")
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Look up theme overrides first, then inherited colors.
+			css = append(css, defaults...)
 			color := func(property string) []byte {
 				t.Helper()
 				match := regexp.MustCompile(property + `: #([0-9a-f]{6});`).FindSubmatch(css)

@@ -177,6 +177,7 @@ func TestBrowserThemePreview(t *testing.T) {
 		{"default", "thanksgiving", "430"}, {"thanksgiving-dark", "default", "390"},
 		{"thanksgiving", "default", "320"}, {"thanksgiving", "christmas", "1100"}, {"thanksgiving", "default", "2560"},
 		{"christmas", "default", "320"}, {"christmas", "thanksgiving", "1100"}, {"christmas", "default", "2560"},
+		{"new-year-2027", "christmas", "430"}, {"new-year-2027-dark", "default", "1920"},
 		{"default-dark", "christmas", "320"}, {"thanksgiving-dark", "default-dark", "1100"}, {"christmas-dark", "thanksgiving-dark", "2560"},
 		{"christmas-dark", "default", "430"},
 		{"thanksgiving", "christmas-dark", "320"}, {"christmas", "default-dark", "2560"},
