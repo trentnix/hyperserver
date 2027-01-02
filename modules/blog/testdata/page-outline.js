@@ -13,9 +13,9 @@
       throw new Error('The outline must stay inline with Preview blocks and use the right rail with Preview list.');
     }
     if (page.classList.contains('page-blocks')) {
-      const inset = Math.max(0, (innerWidth - Math.max(1680, innerHeight * 21 / 9)) / 2);
+      const inset = Math.max(0, (innerWidth - 1920) / 2);
       const main = document.querySelector('#main-content').getBoundingClientRect();
-      if (Math.abs(main.right - (viewport - inset)) > 1) throw new Error('Preview blocks must fit inside the 21:9 layout.');
+      if (Math.abs(main.right - (viewport - inset)) > 1) throw new Error('Preview blocks must fit inside the 1920px layout.');
     }
     await report('PASS');
   } catch (error) { await report(error.message + '\n' + (error.stack || '')); }

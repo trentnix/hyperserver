@@ -184,8 +184,8 @@ body:has(> .setup-panel) { --theme-background: none; }
 /* Equal outer tracks center the article. At 1680px, each outer track starts at 360px. */
 @media (min-width: 1680px) {
   body {
-    /* Allow for browser chrome on 21:9 displays. Ease into the full buffer between 3:1 and 32:9. */
-    --layout-buffer: clamp(0px, calc((100vw - 300vh) * 1.1), calc((100vw - max(1680px, 100vh * 21 / 9)) / 2));
+    /* Center the sidebar, article and artwork within 1920px. */
+    --layout-buffer: max(0px, (100vw - 1920px) / 2);
     --art-position: right var(--layout-buffer) bottom;
     --art-width: calc(25% - var(--layout-buffer) / 2);
   }
