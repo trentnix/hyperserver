@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/net/html"
 )
 
+// MaxMarkdownBytes limits the UTF-8 source including serialized components.
 const MaxMarkdownBytes = 256 * 1024
 
 // Component fields use plain Markdown without the document's component transformers.
@@ -21,12 +23,15 @@ var writeComponentMarkdown = goldmark.New(goldmark.WithParserOptions(parser.With
 	util.Prioritized(markdownImages{}, 100),
 ))).Convert
 
-// Render is the trust boundary for rendered blog content. Goldmark omits raw
-// HTML and unsafe URL schemes. Previews and published pages use the same renderer.
+// Render converts Markdown with the default catalog. Goldmark omits raw HTML
+// and filters unsafe URL schemes. Component renderers must escape user input.
 func Render(source string) (template.HTML, error) {
 	return RenderWithCatalog(source, defaultCatalog)
 }
 
+// RenderWithCatalog renders Markdown with the supplied component definitions.
+// Overrides take precedence over catalog renderers. All renderers must produce
+// HTML safe for direct inclusion in a template.
 func RenderWithCatalog(source string, catalog Catalog, overrides ...renderer.NodeRenderer) (template.HTML, error) {
 	var out bytes.Buffer
 	var renderers []util.PrioritizedValue
@@ -59,11 +64,18 @@ func RenderWithCatalog(source string, catalog Catalog, overrides ...renderer.Nod
 	return template.HTML(out.String()), nil
 }
 
-// PrepareFeedHTML resolves feed links against the published post, including fragment-only links.
+// PrepareFeedHTML adapts rendered article HTML for a feed. It resolves
+// relative URLs, including fragment links, against the absolute postURL.
 func PrepareFeedHTML(rendered template.HTML, postURL *url.URL) (template.HTML, error) {
 	return ResolveURLs(rendered, postURL, false)
 }
 
+// ResolveURLs adapts trusted, rendered HTML for a feed or revision preview.
+// It drops reader-only controls, replaces supported video frames with links
+// and resolves relative links and images against base. If keepLocalFragments
+// is true, links starting with # stay within the current document.
+//
+// Use [ResolveReaderURLs] for interactive article pages.
 func ResolveURLs(rendered template.HTML, base *url.URL, keepLocalFragments bool) (template.HTML, error) {
 	tokens := html.NewTokenizer(strings.NewReader(string(rendered)))
 	var out strings.Builder
@@ -120,21 +132,74 @@ func ResolveURLs(rendered template.HTML, base *url.URL, keepLocalFragments bool)
 				}
 				continue
 			}
-			for i, attr := range token.Attr {
-				if attr.Val == "" || !(token.Data == "a" && attr.Key == "href" || token.Data == "img" && attr.Key == "src") {
-					continue
-				}
-				if keepLocalFragments && token.Data == "a" && strings.HasPrefix(attr.Val, "#") {
-					continue
-				}
-				ref, err := url.Parse(attr.Val)
-				if err == nil && !ref.IsAbs() {
-					token.Attr[i].Val = base.ResolveReference(ref).String()
-				}
-			}
+			resolveLink(&token, base, keepLocalFragments)
 			out.WriteString(token.String())
 		default:
 			out.Write(tokens.Raw())
 		}
 	}
+}
+
+// ResolveReaderURLs makes relative links and images on an alternate route
+// resolve against the article's permalink path, such as "/post/s/example".
+// It preserves interactive markup, root-relative URLs and local fragment links.
+// The browser resolves path segments against the permalink directory.
+// The input must already be safe to render as HTML.
+func ResolveReaderURLs(rendered template.HTML, path string) (template.HTML, error) {
+	base := &url.URL{Path: path}
+	tokens := html.NewTokenizer(strings.NewReader(string(rendered)))
+	var out strings.Builder
+	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		// Token decodes entities in the tokenizer buffer. Copy untouched markup
+		// from the original input so even attribute escaping stays intact.
+		size := len(tokens.Raw())
+		raw := rendered[:size]
+		rendered = rendered[size:]
+		if kind == html.StartTagToken || kind == html.SelfClosingTagToken {
+			token := tokens.Token()
+			if resolveLink(&token, base, true) {
+				out.WriteString(token.String())
+				continue
+			}
+		}
+		out.WriteString(string(raw))
+	}
+	if tokens.Err() != io.EOF {
+		return "", tokens.Err()
+	}
+	return template.HTML(out.String()), nil
+}
+
+// A colon in a relative path such as "12:30/notes" does not start a URL scheme.
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+
+func resolveLink(token *html.Token, base *url.URL, keepLocalFragments bool) bool {
+	for i, attr := range token.Attr {
+		if !(token.Data == "a" && attr.Key == "href" || token.Data == "img" && attr.Key == "src") {
+			continue
+		}
+		if attr.Val == "" || keepLocalFragments && token.Data == "a" && strings.HasPrefix(attr.Val, "#") {
+			return false
+		}
+		if base.Host != "" {
+			ref, err := url.Parse(attr.Val)
+			if err != nil || ref.IsAbs() {
+				return false
+			}
+			token.Attr[i].Val = base.ResolveReference(ref).String()
+		} else {
+			if strings.HasPrefix(attr.Val, "/") || urlScheme.MatchString(attr.Val) {
+				return false
+			}
+			// Leave dot segments and repeated slashes for the browser. Query-only
+			// references need the whole permalink, not just its directory.
+			prefix := base.EscapedPath()
+			if attr.Val[0] != '?' && attr.Val[0] != '#' {
+				prefix = prefix[:strings.LastIndexByte(prefix, '/')+1]
+			}
+			token.Attr[i].Val = prefix + attr.Val
+		}
+		return true
+	}
+	return false
 }

@@ -11,6 +11,41 @@ import (
 	"github.com/trentnix/hyperserver/modules/blog/internal/components"
 )
 
+func TestArticleLinksAcrossRoutes(t *testing.T) {
+	h := newHarness(t)
+	const body = "[Earlier](first) ![Map](map.png) [Section](#section)"
+	seriesPost(t, h, "First")
+	post, err := h.blog.persistPost(t.Context(), Post{Title: "Second", Markdown: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.blog.persistPage(t.Context(), Page{Title: "Guide", Markdown: body, Published: true, ChildrenDisplay: "hidden"}); err != nil {
+		t.Fatal(err)
+	}
+	about, err := h.blog.pageStore.GetPageBySlug(t.Context(), "about", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	about.Markdown = body
+	if _, err := h.blog.persistPage(t.Context(), about); err != nil {
+		t.Fatal(err)
+	}
+	for path, prefix := range map[string]string{
+		"/post/s/second": "", "/": "/post/s/", "/post/id/" + post.ID: "/post/s/",
+		"/page/guide": "", "/project/s/guide": "/page/", "/page/about": "/", "/about": "",
+	} {
+		for _, hx := range []bool{false, true} {
+			w := h.request("GET", path, nil, hx)
+			requireStatus(t, w, http.StatusOK)
+			for _, want := range []string{`href="` + prefix + `first">Earlier`, `src="` + prefix + `map.png"`, `href="#section">Section`} {
+				if !strings.Contains(w.Body.String(), want) {
+					t.Errorf("%s HTMX=%t: missing %s", path, hx, want)
+				}
+			}
+		}
+	}
+}
+
 func TestMarkdownImagePreview(t *testing.T) {
 	h := registeredHarness(t)
 	h.login(t)

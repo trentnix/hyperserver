@@ -105,7 +105,8 @@ func (m *module) renderPost(w http.ResponseWriter, r *http.Request, p Post) {
 	if m.renderAlbumViewer(w, r, p.Markdown) {
 		return
 	}
-	html, err := m.renderWriting(r.Context(), p.Markdown, p.ID, components.AlbumRenderer{URL: "/post/id/" + p.ID})
+	permalink := "/post/s/" + p.Slug
+	html, err := m.renderArticle(r, p.Markdown, p.ID, permalink, "/post/id/"+p.ID)
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this post.", err, http.StatusInternalServerError)
 		return
@@ -132,7 +133,7 @@ func (m *module) renderPost(w http.ResponseWriter, r *http.Request, p Post) {
 		path = "/"
 		m.setSharing(page, r, sharingPreview{URL: "/", Type: "website"}, "")
 	} else if !p.Draft && !data.Scheduled {
-		path = "/post/s/" + p.Slug
+		path = permalink
 		m.setSharing(page, r, sharingPreview{Title: p.Title, Description: p.Summary, URL: path, Image: p.PreviewURL(), Type: "article"}, html)
 	}
 	m.renderPublicReading(w, r, page, path)

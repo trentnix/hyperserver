@@ -155,7 +155,7 @@ func (m *module) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	html, err := m.renderWriting(r.Context(), p.Markdown, components.RelatedContentID("page", p.ID), components.AlbumRenderer{URL: p.URL()})
+	html, err := m.renderArticle(r, p.Markdown, components.RelatedContentID("page", p.ID), p.URL(), p.URL())
 	if err != nil {
 		m.app.ContentManager.HandleError(w, r, "Unable to display this page.", err, http.StatusInternalServerError)
 		return

@@ -136,6 +136,36 @@ func renderFeed(source string, base *url.URL) (template.HTML, error) {
 	return PrepareFeedHTML(rendered, base)
 }
 
+func TestReaderURLsPreserveInteractiveMarkup(t *testing.T) {
+	const controls = `<div data-reader-only><audio controls src="/clip"></audio><iframe src="https://example.org"></iframe></div>`
+	const unchanged = `<a href="//cdn.example/a">CDN</a><a href="https://example.org/">Site</a><a href="">Blocked</a>`
+	const link = `<a href="other?x=1&amp;y=2#part">Café</a>`
+	got, err := ResolveReaderURLs(controls+link+unchanged, "/post/s/hello")
+	if err != nil || got != controls+`<a href="/post/s/other?x=1&amp;y=2#part">Café</a>`+unchanged {
+		t.Fatalf("reader HTML=%q, error=%v", got, err)
+	}
+}
+
+func TestReaderURLsLeavePathResolutionToBrowser(t *testing.T) {
+	for _, tc := range []struct{ markdown, want string }{
+		{`[Earlier](12:30/../first)`, `href="/post/s/12:30/../first"`},
+		{`![Map](2027-01-01T18:30:00Z.jpg)`, `src="/post/s/2027-01-01T18:30:00Z.jpg"`},
+		{`[Open](web+app:guide)`, `href="web+app:guide"`},
+		{`[Earlier](%2e%2e/../first)`, `href="/post/s/%2e%2e/../first"`},
+		{`![Map](../..//another)`, `src="/post/s/../..//another"`},
+		{`[Options](?view=all#posts)`, `href="/post/s/hello?view=all#posts"`},
+	} {
+		rendered, err := Render(tc.markdown)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ResolveReaderURLs(rendered, "/post/s/hello")
+		if err != nil || !strings.Contains(string(got), tc.want) {
+			t.Errorf("%s: HTML=%q, error=%v, want %s", tc.markdown, got, err, tc.want)
+		}
+	}
+}
+
 // TestFeedHTML keeps feed references equivalent to links on the post page.
 func TestFeedHTML(t *testing.T) {
 	base, _ := url.Parse("https://blog.example/post/s/hello")

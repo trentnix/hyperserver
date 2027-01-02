@@ -38,6 +38,14 @@ func (m *module) renderWritingWithCatalog(ctx context.Context, source, exclude s
 	return components.RenderWithCatalog(source, catalog, readers...)
 }
 
+func (m *module) renderArticle(r *http.Request, source, exclude, permalink, albumURL string) (template.HTML, error) {
+	rendered, err := m.renderWriting(r.Context(), source, exclude, components.AlbumRenderer{URL: albumURL})
+	if err != nil || r.URL.Path == permalink {
+		return rendered, err
+	}
+	return components.ResolveReaderURLs(rendered, permalink)
+}
+
 func (m *module) renderRevisionWriting(ctx context.Context, source, exclude string, base *url.URL) (template.HTML, error) {
 	rendered, err := m.renderWriting(ctx, source, exclude, components.AlbumRenderer{Preview: true})
 	if err != nil {
